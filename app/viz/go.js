@@ -240,9 +240,23 @@
     let view = api ? 'play' : 'watch'
     let pwood = null
     let pgeo = null
+    let ptable = null
+    let ptableKey = ''
     let painted = null
     let hover = -1
     let rings = []
+    let gust = 0
+    const petals = Array.from({ length: 18 }, (_, i) => ({
+      x: hash(i * 11 + 1),
+      y: hash(i * 11 + 2),
+      vx: 0.015 + 0.025 * hash(i * 11 + 3),
+      vy: 0.008 + 0.018 * hash(i * 11 + 4),
+      ang: hash(i * 11 + 5) * Math.PI * 2,
+      spin: (hash(i * 11 + 6) - 0.5) * 1.4,
+      sz: 3 + 3.5 * hash(i * 11 + 7),
+      cls: i % 6,
+      tint: 0
+    }))
     // The play board's top, below the page's bar, or 0 for 30 px of
     // text size 1.
     let inset = 0
@@ -425,15 +439,120 @@
       dirty = false
     }
 
-    // The play board of side n in a w by h pane, below the top bar and
-    // above the caption, the text size t.
+    // The play board of side n in a w by h pane, zoomed out slightly so
+    // the tatami table, bowls and drifting petals frame the goban from
+    // above, below the top bar and above the caption.
     function playLayout (w, h, n, t) {
       const top = inset || Math.round(30 * t)
       const bottom = Math.round(20 * t)
       const room = Math.max(8, h - top - bottom)
-      const size = Math.max(8, Math.floor(Math.min(w, room) * 0.96))
+      const scale = w >= 360 ? 0.82 : 0.88
+      const size = Math.max(8, Math.floor(Math.min(w, room) * scale))
       const step = size / (n + 0.6)
       return { n, w, h, t, top, size, step, x: Math.floor((w - size) / 2), y: top + Math.floor((room - size) / 2), m: step * 0.8, sprites: sprites(step) }
+    }
+
+    // Cached overhead tatami surround and goban drop shadow, repainted
+    // only on resize or board size change.
+    function paintTable (w, h, geo) {
+      if (typeof document === 'undefined') return null
+      const key = `${w},${h},${geo.x},${geo.y},${geo.size}`
+      if (ptable && ptableKey === key) return ptable
+      if (!ptable) ptable = document.createElement('canvas')
+      ptable.width = w
+      ptable.height = h
+      const tg = ptable.getContext('2d')
+      const base = tg.createLinearGradient(0, 0, w, h)
+      base.addColorStop(0, '#2a261c')
+      base.addColorStop(0.5, '#242117')
+      base.addColorStop(1, '#1c1912')
+      tg.fillStyle = base
+      tg.fillRect(0, 0, w, h)
+      // Fine woven tatami rush lines.
+      tg.strokeStyle = 'rgba(180, 168, 126, 0.045)'
+      tg.lineWidth = 1
+      tg.beginPath()
+      for (let y = 2; y < h; y += 4) {
+        tg.moveTo(0, y + 0.5)
+        tg.lineTo(w, y + 0.5)
+      }
+      tg.stroke()
+      // Subtle woven mat border bands.
+      tg.fillStyle = 'rgba(18, 28, 22, 0.42)'
+      tg.fillRect(0, 0, w, 10)
+      tg.fillRect(0, h - 10, w, 10)
+      // Drop shadow under the raised goban.
+      tg.fillStyle = 'rgba(0, 0, 0, 0.45)'
+      tg.fillRect(geo.x + 6, geo.y + 8, geo.size, geo.size)
+      tg.fillStyle = 'rgba(0, 0, 0, 0.22)'
+      tg.fillRect(geo.x + 11, geo.y + 13, geo.size, geo.size)
+      ptableKey = key
+      return ptable
+    }
+
+    // A wooden stone bowl (goke) on the side of the board, with a lid
+    // showing up to 12 captured stones.
+    function drawBowl (cx, cy, r, stoneColor, captured) {
+      g.fillStyle = 'rgba(0, 0, 0, 0.38)'
+      g.beginPath()
+      g.arc(cx + r * 0.14, cy + r * 0.16, r * 1.04, 0, Math.PI * 2)
+      g.fill()
+      const rim = g.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r)
+      rim.addColorStop(0, stoneColor === BLACK ? '#5a3a22' : '#8a5d36')
+      rim.addColorStop(0.75, stoneColor === BLACK ? '#3a2212' : '#5e3b1e')
+      rim.addColorStop(1, '#221308')
+      g.fillStyle = rim
+      g.beginPath()
+      g.arc(cx, cy, r, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = stoneColor === BLACK ? '#1a1a1c' : '#e6e2d8'
+      g.beginPath()
+      g.arc(cx, cy, r * 0.68, 0, Math.PI * 2)
+      g.fill()
+      // Captured stones resting on the bowl's lid.
+      const shown = Math.min(12, captured || 0)
+      const capColor = 3 - stoneColor
+      for (let i = 0; i < shown; i++) {
+        const ang = i * 2.39996
+        const rad = r * 0.46 * Math.sqrt((i + 0.5) / 12)
+        g.fillStyle = capColor === BLACK ? '#141416' : '#f0ece2'
+        g.beginPath()
+        g.arc(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, Math.max(2, r * 0.16), 0, Math.PI * 2)
+        g.fill()
+      }
+    }
+
+    // Porcelain teacup beside the board with rising steam driven by
+    // agent activity.
+    function drawTea (cx, cy, r, t, activity) {
+      g.fillStyle = 'rgba(0, 0, 0, 0.32)'
+      g.beginPath()
+      g.arc(cx + r * 0.15, cy + r * 0.18, r * 1.05, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#c8c2b2'
+      g.beginPath()
+      g.arc(cx, cy, r, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#5c7244'
+      g.beginPath()
+      g.arc(cx, cy, r * 0.76, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = `rgba(235, 240, 232, ${0.14 + 0.18 * activity})`
+      g.lineWidth = Math.max(1, r * 0.12)
+      g.lineCap = 'round'
+      for (let k = 0; k < 3; k++) {
+        const phase = t * (0.9 + 1.4 * activity) + k * 2.1
+        const ox = (k - 1) * r * 0.32
+        g.beginPath()
+        for (let s = 0; s <= 12; s++) {
+          const u = s / 12
+          const sx = cx + ox + Math.sin(phase + u * 4.5) * r * (0.22 + 0.25 * activity) * u
+          const sy = cy - u * r * (1.8 + 1.1 * activity)
+          if (s) g.lineTo(sx, sy)
+          else g.moveTo(sx, sy)
+        }
+        g.stroke()
+      }
     }
 
     // The play board's wood, grid and stones for state st.
@@ -466,13 +585,16 @@
     // The user's turn in state st: legal moves may be played.
     const open = st => st && !st.over && !st.thinking && st.toMove === st.humanColor
 
-    function drawPlay (synth, w, h) {
+    function drawPlay (synth, w, h, dt) {
       const t = synth.t
       const st = api.state()
       const L = synth.level
-      g.fillStyle = `rgb(${10 + 14 * L.busy}, ${8 + 8 * L.busy}, 6)`
-      g.fillRect(0, 0, w, h)
+      const V = synth.vis || L
+      const activity = Math.min(1, 0.5 * L.busy + 0.5 * V.bass + 0.4 * V.treble)
+      gust = Math.max(0, gust - dt * 0.7)
       if (!st || !st.size) {
+        g.fillStyle = `rgb(${18 + 10 * L.busy}, ${16 + 8 * L.busy}, 12)`
+        g.fillRect(0, 0, w, h)
         out.drawImage(layer, 0, 0)
         return
       }
@@ -483,18 +605,94 @@
       }
       if (painted !== st) paintPlay(st)
       const { step, m, size, n } = pgeo
-      g.drawImage(pwood, pgeo.x, pgeo.y)
-      const at = i => [pgeo.x + m + (i % n) * step, pgeo.y + m + Math.floor(i / n) * step]
-      // The agent's events, as rings about the board in the tool class's
-      // colour, so the pane still shows the session's work.
-      rings = rings.filter(r => t - r.t < 1.2)
+      const tbl = paintTable(w, h, pgeo)
+      if (tbl) g.drawImage(tbl, 0, 0)
+      else {
+        g.fillStyle = '#242117'
+        g.fillRect(0, 0, w, h)
+      }
+      // Ambient paper-lantern warmth that deepens at idle and brightens
+      // as the agent works.
+      const glow = g.createRadialGradient(w * 0.14, h * 0.18, 10, w * 0.14, h * 0.18, Math.max(w, h) * 0.85)
+      glow.addColorStop(0, `rgba(255, ${Math.round(205 + 30 * activity)}, ${Math.round(130 + 45 * activity)}, ${0.12 + 0.1 * activity})`)
+      glow.addColorStop(1, `rgba(8, 10, 16, ${0.28 * L.idle})`)
+      g.fillStyle = glow
+      g.fillRect(0, 0, w, h)
+
+      // Side props on the tatami when the pane has horizontal margin.
+      const margin = pgeo.x
+      if (margin >= 40) {
+        const br = Math.min(margin * 0.36, size * 0.11, 34)
+        const lx = margin * 0.5
+        const rx = pgeo.x + size + margin * 0.5
+        drawBowl(lx, pgeo.y + size * 0.25, br, BLACK, st.captures.black)
+        drawBowl(rx, pgeo.y + size * 0.72, br, WHITE, st.captures.white)
+        drawTea(lx, pgeo.y + size * 0.76, br * 0.62, t, activity)
+      }
+
+      // Drifting petals along the tatami margins, sped up by agent
+      // activity and tool-call gusts.
       const vc = typeof window !== 'undefined' && window.VizColor
+      const breeze = 0.6 + 2.2 * activity + 2.6 * gust
+      for (const p of petals) {
+        p.x += p.vx * breeze * dt
+        p.y += (p.vy * breeze + 0.012 * Math.sin(t * 1.4 + p.ang)) * dt
+        p.ang += p.spin * (0.5 + activity) * dt
+        if (p.x > 1.05) { p.x = -0.05; p.y = hash(Math.floor(t * 100) + p.cls * 31) }
+        if (p.y > 1.05) p.y = -0.05
+        if (p.y < -0.05) p.y = 1.05
+        const px = p.x * w
+        const py = p.y * h
+        // Keep the board itself clear so reading the position is easy.
+        const onBoard = px > pgeo.x - 4 && px < pgeo.x + size + 4 && py > pgeo.y - 4 && py < pgeo.y + size + 4
+        if (onBoard) continue
+        const alpha = 0.28 + 0.28 * activity
+        g.save()
+        g.translate(px, py)
+        g.rotate(p.ang)
+        g.fillStyle = p.tint > 0 && vc ? vc.classRgba(p.cls, alpha) : `rgba(246, 206, 214, ${alpha})`
+        if (p.tint > 0) p.tint = Math.max(0, p.tint - dt * 0.25)
+        g.beginPath()
+        g.ellipse(0, 0, p.sz, p.sz * 0.48, 0, 0, Math.PI * 2)
+        g.fill()
+        g.restore()
+      }
+
+      g.drawImage(pwood, pgeo.x, pgeo.y)
+
+      // Subtle animated warmth flowing along the kaya wood grain in
+      // response to agent progress, never obscuring the stones.
+      if (activity > 0.04) {
+        g.save()
+        g.beginPath()
+        g.rect(pgeo.x, pgeo.y, size, size)
+        g.clip()
+        g.strokeStyle = `rgba(255, 224, 150, ${(0.045 * activity).toFixed(3)})`
+        g.lineWidth = Math.max(1.5, step * 0.14)
+        for (let k = 0; k < 5; k++) {
+          const y0 = pgeo.y + (k + 0.5) * size / 5
+          const drift = t * (0.8 + 1.8 * activity) + k * 1.3
+          g.beginPath()
+          for (let x = 0; x <= size; x += 16) {
+            const y = y0 + 5 * Math.sin(x / 55 + drift) + 2.5 * Math.sin(x / 23 - drift * 0.6)
+            if (x) g.lineTo(pgeo.x + x, y)
+            else g.moveTo(pgeo.x + x, y)
+          }
+          g.stroke()
+        }
+        g.restore()
+      }
+
+      const at = i => [pgeo.x + m + (i % n) * step, pgeo.y + m + Math.floor(i / n) * step]
+      // The agent's events, as soft rings about the board in the tool
+      // class's colour.
+      rings = rings.filter(r => t - r.t < 1.2)
       for (const r of rings) {
         const u = (t - r.t) / 1.2
-        const a = 0.5 * (1 - u) * (1 - u)
+        const a = 0.42 * (1 - u) * (1 - u)
         g.strokeStyle = vc ? vc.classRgba(r.cls, a) : `hsla(${CLASS_HUE[r.cls] ?? 200}, 95%, 60%, ${a})`
-        g.lineWidth = Math.max(1, step / 10)
-        const d = 3 + u * step * 0.6
+        g.lineWidth = Math.max(1, step / 11)
+        const d = 3 + u * step * 0.55
         g.strokeRect(pgeo.x - d, pgeo.y - d, size + 2 * d, size + 2 * d)
       }
       if (st.last) {
@@ -557,8 +755,12 @@
         // Every frame drains the events, so the watch view does not
         // replay those heard in the play view.
         if (view === 'play') {
-          for (const e of synth.since(mark)) rings.push({ t, cls: e.cls })
-          drawPlay(synth, w, h)
+          for (const e of synth.since(mark)) {
+            rings.push({ t, cls: e.cls })
+            gust = Math.min(1, gust + 0.35)
+            for (const p of petals) if (p.cls === (e.cls % 6)) p.tint = 1
+          }
+          drawPlay(synth, w, h, dt || 1 / 60)
           return
         }
         for (const e of synth.since(mark)) {
