@@ -23,6 +23,7 @@ const pages = require('./pages')
 const profiles = require('./profiles')
 const snapshots = require('./snapshots')
 const proc = require('./metrics/proc')
+const antigravity = require('./metrics/antigravity')
 const { split } = require('./argv')
 // SKINNED_SKINS_DIR points the skin list elsewhere, for checks over fixtures.
 const skins = createRegistry({ shippedDir: process.env.SKINNED_SKINS_DIR || path.join(__dirname, '..', 'skins') })
@@ -518,7 +519,9 @@ function chooserState (fresh = true) {
       line: (own ? [opts.cmd[0], ...c.args] : cli.defaultCommand([a.cmd])).map(identity.quote).join(' '),
       dropped: c.dropped.map(identity.quote).join(' '),
       profiles: profiles.list(kind, records, open, found).map(p => Object.assign(p, { shown: identity.tildify(p.dir) })),
-      profile: from && kindOf(from.cmd) === kind ? profiles.of(from.env, kind) : profiles.defaultDir(kind)
+      profile: from && kindOf(from.cmd) === kind ? profiles.of(from.env, kind) : profiles.defaultDir(kind),
+      // The models of `agy models`, for the Model row (Antigravity alone).
+      models: kind === 'antigravity' ? antigravity.listModels(process.env) : null
     }
   })
   const fromKind = from && kindOf(from.cmd)
@@ -901,6 +904,8 @@ handle('skin:open', async e => {
 handle('house:get', () => ({ problems, unseen: problems.length - problemsSeen }))
 on('house:seen', () => { problemsSeen = problems.length })
 handle('house:forget', () => {
+  // The models of New tab... for Antigravity, read in the background.
+  antigravity.listModels(process.env)
   try { last.forget(lastDir) } catch (e) { return { error: `forget: ${e.message}` } }
   return { note: 'Forgotten. The next launch opens the default skin, unless a window records another.' }
 })

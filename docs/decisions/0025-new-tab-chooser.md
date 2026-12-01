@@ -2,7 +2,8 @@
 
 Status: accepted 2026-10-12. The scan of the home directory
 added 2026-10-13 on the maintainer's word. Antigravity added
-2026-11-15, issue #240. Code Mode added 2026-11-17, issue #242.
+2026-11-15, issue #240. Code Mode added 2026-11-17, issue #242. The bare New tab removed, the
+Model row added and Code Mode limited to Claude Code 2026-12-01.
 
 ## Context
 
@@ -18,9 +19,9 @@ layout of config dirs.
   skin and the tab strip, under the identity strip, out of reach of skin
   CSS (decision 0005): the agent (Claude Code, Codex or Antigravity), its profile, the
   folder, and the command line the tab will run. The tab strip's `+` opens
-  it too. The plain New tab and its shortcut stay as decision 0023
-  has them, a new tab at once. Enter opens, Escape
-  cancels. While the dialog is open the terminal has no focus, the tab
+  it too, and so does Ctrl+Shift+T. There is no plain New tab that opens a
+  tab at once (owner, 2026-12-01: the owner always chose New tab...).
+  Enter opens, Escape cancels. While the dialog is open the terminal has no focus, the tab
   chords do nothing and a dropped file is not pasted.
 - A profile is a config dir. The tab runs with `CLAUDE_CONFIG_DIR` or
   `CODEX_HOME` set to it, as a user would for the bare CLI (decision
@@ -76,14 +77,21 @@ layout of config dirs.
   Code Mode. Checked, the tab runs with
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`. Clear, the variable is unset
   and the profile's own settings decide. The box starts as the active
-  Claude Code tab runs, else as the window runs. It is disabled for
-  Codex and Antigravity, and in a snapshot, whose tool scrubs every
-  `CLAUDE` variable. Reopen and Duplicate keep the tab's environment,
+  Claude Code tab runs, else as the window runs. The row and its hint
+  show for Claude Code alone, and the box is disabled in a snapshot,
+  whose tool scrubs every `CLAUDE` variable. Reopen and Duplicate keep the tab's environment,
   so a Code Mode session resumes with Code Mode on, as it must. In a
   Code Mode tab, on by the variable or by the user or managed
   settings, the injected hooks carry `onFailure: "continue"`: there a
   hook that times out on a call from code would refuse the call, and
   the relay only observes.
+- For Antigravity a **Model** row lists the models of `agy models`:
+  the Gemini 4 models, the three Orchestrators (Neon, Carbon and Argon)
+  and the Claude models it passes through. Picking one sets the line's
+  `--model`, and editing the line moves the row, a model the list lacks
+  kept as typed. The list is the last `agy models` read, taken in the
+  background at launch and at most once a minute, since it takes about
+  4 s, else a built-in copy. The row shows for Antigravity alone.
 - Each tab has its own environment, so its label names its own profile
   (decision 0004), its statusline relay chains to its own profile's
   statusline (decisions 0010, 0020), and a Codex tab follows rollouts

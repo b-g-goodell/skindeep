@@ -54,7 +54,7 @@ const answer = (app, dir) => app.evaluate(({ dialog }, d) => {
 
 async function chooser (win) {
   await openMenu(win)
-  await win.locator('#menu .item').filter({ hasText: /^New tab\.\.\.$/ }).click()
+  await win.locator('#menu .item').filter({ hasText: /^New tab\.\.\.Ctrl\+Shift\+T$/ }).click()
   await sleep(600)
   return read(win)
 }
@@ -274,10 +274,14 @@ async function snapshot () {
 
 // An Antigravity tab: its default line on Gemini 4 Carbon, its one
 // profile with the Profile row disabled, the window's environment as it
-// is, and a plain New tab in an agy window carrying its setup options.
+// is, the Model row with every model of agy, orchestrators too, setting
+// the line's --model, no Code Mode row, and the chord in an agy window
+// opening the dialog on the options it carries.
 async function antigravity () {
   let { app, win } = await start()
   let c = await chooser(win)
+  const rowOf = sel => win.evaluate(s => { const e = document.querySelector('#chooser ' + s); return { shown: !e.closest('.row').hidden && e.closest('.row').getBoundingClientRect().height > 0 } }, sel)
+  check(!(await rowOf('.model')).shown, 'want no Model row for Claude Code')
   await win.locator('#chooser input[value=antigravity]').check()
   await sleep(200)
   c = await read(win)
@@ -286,13 +290,22 @@ async function antigravity () {
   const gemini = path.join(os.homedir(), '.gemini')
   check(c.agent === 'antigravity' && c.line === 'agy --dangerously-skip-permissions --model gemini-4-carbon-medium', 'want the default Antigravity line on Gemini 4 Carbon')
   check(c.profiles.join() === gemini && c.env === 'Antigravity has one profile, ~/.gemini: agy reads no config dir variable' && off.every(Boolean), 'want one profile, ~/.gemini, with the Profile row disabled')
+  const models = await win.evaluate(() => ({ shown: !document.querySelector('#chooser .model').closest('.row').hidden, ids: [...document.querySelectorAll('#chooser .model option')].map(o => o.value), chosen: document.querySelector('#chooser .model').value, code: document.querySelector('#chooser .codemode').closest('.row').hidden, hint: document.querySelector('#chooser .codemode-hint').hidden }))
+  console.log('antigravity models', JSON.stringify(models))
+  check(models.shown && models.chosen === 'gemini-4-carbon-medium', 'want the Model row shown on the line\'s model')
+  for (const id of ['gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'gemini-pro-orchestrator-argon', 'gemini-4-neon-high']) check(models.ids.includes(id), `want ${id} among the models`)
+  check(models.code && models.hint, 'want no Code Mode row and hint for Antigravity')
+  await win.selectOption('#chooser .model', 'gemini-pro-orchestrator-neon')
+  await sleep(200)
+  c = await read(win)
+  check(c.line === 'agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon', `want the Model row to set the line, saw ${c.line}`)
   await shot(win, path.join(out, 'chooser-antigravity.png'))
   await click(win, 'Open')
   await sleep(3000)
   let pr = await probe(app)
   const t = pr.tabs[1]
   check(pr.tabs.length === 2 && t.label === 'agy' && t.active, `want an active tab agy, saw ${JSON.stringify(pr.tabs.map(t => t.label))}`)
-  check(t.argv.join(' ') === 'agy --dangerously-skip-permissions --model gemini-4-carbon-medium', `want the default line on the agy child, saw ${JSON.stringify(t.argv)}`)
+  check(t.argv.join(' ') === 'agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon', `want the chosen model on the agy child, saw ${JSON.stringify(t.argv)}`)
   check(environ(t.childPid).CLAUDE_CONFIG_DIR === lab, 'want the window\'s environment on the agy child as it is')
   c = await chooser(win)
   check(c.agent === 'antigravity', 'want the chooser to start on the active agy tab\'s agent')
@@ -303,37 +316,46 @@ async function antigravity () {
   ;({ app, win } = await launch([agy, '--model', 'gemini-4-carbon-high', '--continue'], { appArgs: ['--skin', 'deck', '--no-viz'], env }))
   await sleep(2500)
   await win.keyboard.press('Control+Shift+T')
+  await sleep(800)
+  c = await read(win)
+  check(c && c.agent === 'antigravity' && c.line === `${agy} --model gemini-4-carbon-high`, `want the chord to open the dialog on the carried --model and without --continue, saw ${JSON.stringify(c)}`)
+  await win.keyboard.press('Enter')
   await sleep(2500)
   pr = await probe(app)
-  console.log('agy window, New tab', JSON.stringify(pr.tabs.map(t => t.argv)))
-  check(pr.tabs.length === 2 && pr.tabs[1].argv.slice(1).join(' ') === '--model gemini-4-carbon-high', `want New tab to carry --model and drop --continue, saw ${JSON.stringify(pr.tabs.map(t => t.argv))}`)
+  console.log('agy window, New tab...', JSON.stringify(pr.tabs.map(t => t.argv)))
+  check(pr.tabs.length === 2 && pr.tabs[1].argv.slice(1).join(' ') === '--model gemini-4-carbon-high', `want New tab... to carry --model and drop --continue, saw ${JSON.stringify(pr.tabs.map(t => t.argv))}`)
   await end(app)
 }
 
 // #242: the Code Mode box sets the variable on a Claude Code tab, its
 // hooks then carry onFailure continue, the next dialog starts checked
-// on that tab, and the box is disabled for Codex.
+// on that tab, and the box is absent for Codex and Antigravity.
 async function codemode () {
   const { app, win } = await start()
   let c = await chooser(win)
   const box = () => win.evaluate(() => {
     const b = document.querySelector('#chooser .codemode')
-    return { checked: b.checked, disabled: b.disabled, hint: document.querySelector('#chooser .codemode-hint').textContent }
+    const h = document.querySelector('#chooser .codemode-hint')
+    return { checked: b.checked, disabled: b.disabled, hint: h.textContent, row: !b.closest('.row').hidden && b.closest('.row').getBoundingClientRect().height > 0, hintShown: !h.hidden && h.getBoundingClientRect().height > 0 }
   })
   let b = await box()
   console.log('codemode box at start', JSON.stringify(b))
-  check(!b.checked && !b.disabled && /unset/.test(b.hint), 'want the box enabled and clear for a window without Code Mode')
+  check(!b.checked && !b.disabled && b.row && b.hintShown && /unset/.test(b.hint), 'want the box shown, enabled and clear for a window without Code Mode')
   await win.locator('#chooser .codemode').check()
   b = await box()
   check(b.hint === 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1', `want the hint to show the variable, saw ${b.hint}`)
   await win.locator('#chooser input[value=codex]').check()
   await sleep(200)
   b = await box()
-  check(b.disabled && !b.checked, 'want the box disabled and clear for Codex')
+  check(b.disabled && !b.checked && !b.row && !b.hintShown, 'want no Code Mode row for Codex')
+  await win.locator('#chooser input[value=antigravity]').check()
+  await sleep(200)
+  b = await box()
+  check(b.disabled && !b.checked && !b.row && !b.hintShown, 'want no Code Mode row for Antigravity')
   await win.locator('#chooser input[value=claude]').check()
   await sleep(200)
   b = await box()
-  check(!b.disabled && b.checked, 'want the choice back for Claude Code')
+  check(!b.disabled && b.checked && b.row && b.hintShown, 'want the row and the choice back for Claude Code')
   await shot(win, path.join(out, 'chooser-codemode.png'))
   await click(win, 'Open')
   await sleep(3000)

@@ -2,7 +2,17 @@
 'use strict'
 // Fake of the Antigravity CLI for the live checks: named `agy` so the
 // app dispatches the Antigravity adapter. It prints its argv and a line
-// a second until a hangup, and spends nothing.
+// a second until a hangup, and spends nothing. `agy models` prints a
+// short list and ends.
+if (process.argv[2] === 'models') {
+  process.stdout.write('gemini-4-neon-high             Gemini 4 Neon (High)\n')
+  process.stdout.write('gemini-4-carbon-medium         Gemini 4 Carbon (Medium)\n')
+  process.stdout.write('gemini-4-carbon-high           Gemini 4 Carbon (High)\n')
+  process.stdout.write('gemini-pro-orchestrator-neon   Orchestrator (Neon)\n')
+  process.stdout.write('gemini-pro-orchestrator        Orchestrator (Carbon)\n')
+  process.stdout.write('gemini-pro-orchestrator-argon  Orchestrator (Argon)\n')
+  process.exit(0)
+}
 process.stdout.write(`fake agy ${JSON.stringify(process.argv.slice(2))}\r\n`)
 let n = 0
 setInterval(() => process.stdout.write(`agy line ${++n}\r\n`), 1000)
