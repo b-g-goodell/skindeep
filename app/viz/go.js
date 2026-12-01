@@ -249,24 +249,85 @@
     function layout (w, h) {
       const size = Math.floor(Math.min(w, h) * 0.96)
       const step = size / (N + 0.6)
-      return { size, step, x: Math.floor((w - size) / 2), y: Math.floor((h - size) / 2), m: step * 0.8 }
+      return { size, step, x: Math.floor((w - size) / 2), y: Math.floor((h - size) / 2), m: step * 0.8, sprites: sprites(step) }
+    }
+
+    // The sprites of a board of step px: for a stone of radius R a
+    // shadow and a black and a white body on canvases of half side
+    // HALF * R about their centres, and two soft discs for territory. A
+    // stone of another radius scales its sprite, so a frame makes no
+    // gradient.
+    const HALF = 1.4
+    function sprites (step) {
+      const R = step * 0.47
+      const half = Math.ceil(HALF * R) + 1
+      const make = (h, draw) => {
+        const c = document.createElement('canvas')
+        c.width = c.height = 2 * h
+        draw(c.getContext('2d'))
+        return c
+      }
+      const body = (top, bottom) => make(half, c => {
+        const grad = c.createRadialGradient(half - R * 0.35, half - R * 0.35, R * 0.1, half, half, R)
+        grad.addColorStop(0, top)
+        grad.addColorStop(1, bottom)
+        c.fillStyle = grad
+        c.beginPath()
+        c.arc(half, half, R, 0, Math.PI * 2)
+        c.fill()
+      })
+      // A disc of the territory's colour with a soft edge.
+      const dh = Math.ceil(step * 0.24) + 1
+      const disc = (rgb, alpha) => make(dh, c => {
+        const grad = c.createRadialGradient(dh, dh, 0, dh, dh, dh)
+        grad.addColorStop(0, `rgba(${rgb}, ${alpha})`)
+        grad.addColorStop(0.55, `rgba(${rgb}, ${alpha * 0.85})`)
+        grad.addColorStop(1, `rgba(${rgb}, 0)`)
+        c.fillStyle = grad
+        c.fillRect(0, 0, 2 * dh, 2 * dh)
+      })
+      return {
+        R,
+        half,
+        dh,
+        // Dark, down and right of the stone by 0.12 R, gone by 1.25 R.
+        shadow: make(half, c => {
+          const o = half + 0.12 * R
+          const grad = c.createRadialGradient(o, o, 0, o, o, 1.25 * R)
+          grad.addColorStop(0, 'rgba(0, 0, 0, 0.35)')
+          grad.addColorStop(0.6, 'rgba(0, 0, 0, 0.28)')
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+          c.fillStyle = grad
+          c.fillRect(0, 0, 2 * half, 2 * half)
+        }),
+        [BLACK]: body('#666', '#080808'),
+        [WHITE]: body('#fff', '#b8b4aa'),
+        dark: disc('10, 10, 10', 0.75),
+        light: disc('250, 250, 245', 0.85)
+      }
+    }
+
+    // A sprite canvas of half side d, centred at x, y.
+    function stamp (c, sprite, x, y, d, alpha) {
+      c.globalAlpha = alpha
+      c.drawImage(sprite, x - d, y - d, 2 * d, 2 * d)
+      c.globalAlpha = 1
+    }
+
+    // The shadow of a stone of radius r.
+    function cast (c, x, y, r, alpha) {
+      const sp = geo.sprites
+      stamp(c, sp.shadow, x, y, sp.half * r / sp.R, alpha)
+    }
+
+    function body (c, x, y, r, color, alpha) {
+      const sp = geo.sprites
+      stamp(c, sp[color], x, y, sp.half * r / sp.R, alpha)
     }
 
     function stone (c, x, y, r, color, alpha) {
-      c.globalAlpha = alpha
-      const grad = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r)
-      if (color === BLACK) {
-        grad.addColorStop(0, '#666')
-        grad.addColorStop(1, '#080808')
-      } else {
-        grad.addColorStop(0, '#fff')
-        grad.addColorStop(1, '#b8b4aa')
-      }
-      c.fillStyle = grad
-      c.beginPath()
-      c.arc(x, y, r, 0, Math.PI * 2)
-      c.fill()
-      c.globalAlpha = 1
+      cast(c, x, y, r, alpha)
+      body(c, x, y, r, color, alpha)
     }
 
     // The wood, the grid and the stones, redrawn when a move lands.
@@ -313,9 +374,12 @@
         wg.fill()
       }
       const fresh = new Set(moving ? moving.split(',').map(Number) : [])
-      for (let i = 0; i < N * N; i++) {
-        if (!board.cells[i] || fresh.has(i)) continue
-        stone(wg, m + (i % N) * step, m + Math.floor(i / N) * step, step * 0.47, board.cells[i], 1)
+      // Every shadow first, so none falls on a neighbour's body.
+      for (const draw of [cast, body]) {
+        for (let i = 0; i < N * N; i++) {
+          if (!board.cells[i] || fresh.has(i)) continue
+          draw(wg, m + (i % N) * step, m + Math.floor(i / N) * step, step * 0.47, board.cells[i], 1)
+        }
       }
       // A region larger than a quarter of the board is open ground, not
       // yet anyone's.
