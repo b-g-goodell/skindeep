@@ -168,7 +168,8 @@
       milk.loadPreset(VizPresets[mode.id], prev && prev.kind === 'milk' ? 1.5 : 0)
       p.flat = null
     } else {
-      const g = p.flatCanvas.getContext('2d')
+      // Opaque: every mode paints its own ground.
+      const g = p.flatCanvas.getContext('2d', { alpha: false })
       g.fillStyle = '#000'
       g.fillRect(0, 0, p.flatCanvas.width, p.flatCanvas.height)
       p.flat = VizCanvas[mode.kind === 'milk' ? 'scope' : mode.id](p.flatCanvas, env)
