@@ -119,13 +119,23 @@ drop-down at its top left to pick its mode, and space steps through
 them all, six of which [docs/viz-modes.png](docs/viz-modes.png) shows.
 A click goes to the mode: in Quantum a drag throws a packet, a press
 held still paints a barrier and a click measures, a click in Go plays
-a stone, and a click on Carbon's level diagram excites the
+a stone against the computer, and a click on Carbon's level diagram excites the
 atom to that level.
+
+Go offers a playable game on 9x9, 13x13 or 19x19 beside its Watch mode,
+framed from above on a tatami table whose lantern light, tea steam,
+drifting petals and subtle wood-grain flow respond to agent activity.
+A top bar holds New, Pass, Undo, Resign, difficulty (Auto or levels 1 to
+10) and Stats, tracking your Elo rating and game history under
+`$XDG_STATE_HOME/claude-skins/go/`. It uses KataGo, Pachi or GNU Go over
+GTP when found on `PATH`, and falls back to a built-in MCTS player.
 
 Sunset clouds keeps a Southwest landscape beneath clouds that drift and
 change shape even at idle. Activity strengthens their movement.
 Chromatic cells and Living filaments form colored particle clusters and
-trails. Click or drag through either to push the particles aside.
+trails. Trails runs a mirror-symmetric flow-trail simulation inspired by
+Fluoddity, where cohorts mutate on prompts and tool calls and a drag
+paints flow. Click or drag through them to interact.
 In Gravity 3D, **Gravitational waves** in the Visualization menu offers
 **lensing**: passing fronts distort the stars and matter behind them
 instead of painting a field of colour or smoke.
