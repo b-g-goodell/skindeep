@@ -854,6 +854,24 @@
     return { stars, haze }
   }
 
+  // A star's sprite: a pale core and a soft halo, in hue, kept by hue.
+  const starSprites = new Map()
+  function starSprite (hue) {
+    let c = starSprites.get(hue)
+    if (c) return c
+    c = document.createElement('canvas')
+    c.width = c.height = 32
+    const g = c.getContext('2d', { willReadFrequently: true })
+    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
+    grad.addColorStop(0, `hsla(${hue}, 40%, 92%, 1)`)
+    grad.addColorStop(0.25, `hsla(${hue}, 60%, 78%, 0.55)`)
+    grad.addColorStop(1, `hsla(${hue}, 60%, 60%, 0)`)
+    g.fillStyle = grad
+    g.fillRect(0, 0, 32, 32)
+    starSprites.set(hue, c)
+    return c
+  }
+
   // A sprite of a soft dot, white at its centre, in hue.
   function sprite (hue) {
     const c = document.createElement('canvas')
@@ -943,6 +961,11 @@
         const y = (p[1] + 1) * F / 2
         if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
         g.globalAlpha = s.b
+        if (s.b >= 0.7) {
+          // The brighter stars, a small radial sprite, built once here.
+          g.drawImage(starSprite(s.hue), x - 1.75 * sz, y - 1.75 * sz, 3.5 * sz, 3.5 * sz)
+          continue
+        }
         g.fillStyle = `hsl(${s.hue}, ${s.sat | 0}%, 85%)`
         g.fillRect(x - sz / 2, y - sz / 2, sz, sz)
       }
