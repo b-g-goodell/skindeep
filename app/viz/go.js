@@ -224,14 +224,14 @@
       if (ending) return
       const i = choose(board, color, kind, last)
       if (i < 0) passes++
-      else place(i, board.play(i, color), kind === 2 ? CLASS_HUE[cls] ?? 200 : null, t)
+      else place(i, board.play(i, color), kind === 2 ? CLASS_HUE[cls] ?? 200 : null, t, cls)
       turn(t)
     }
 
     // Color's stone at i, which took the stones taken.
-    function place (i, taken, hue, t) {
+    function place (i, taken, hue, t, cls) {
       passes = 0
-      placed.push({ i, color, t, hue })
+      placed.push({ i, color, t, hue, cls })
       for (const s of taken) fallen.push({ i: s, color: 3 - color, t })
       last = i
       dirty = true
@@ -439,31 +439,38 @@
         }
         const at = i => [geo.x + m + (i % N) * step, geo.y + m + Math.floor(i / N) * step]
 
-        // Territory, as small squares, fading in while idle or counting.
-        const shade = Math.max(L.idle, ending ? Math.min(1, (t - ending) / 0.8) : 0)
-        if (shade > 0.02) {
-          const q = step * 0.36
+        // Territory, as small soft discs, fading in while idle or counting.
+        const fade = Math.max(L.idle, ending ? Math.min(1, (t - ending) / 0.8) : 0)
+        if (fade > 0.02) {
+          const sp = geo.sprites
           for (let i = 0; i < N * N; i++) {
             if (!owner[i] || board.cells[i]) continue
             const [x, y] = at(i)
-            g.fillStyle = owner[i] === BLACK ? `rgba(10, 10, 10, ${0.75 * shade})` : `rgba(250, 250, 245, ${0.85 * shade})`
-            g.fillRect(x - q / 2, y - q / 2, q, q)
+            stamp(g, owner[i] === BLACK ? sp.dark : sp.light, x, y, sp.dh, fade)
           }
         }
+        // A captured stone falls in: slow at first, then faster.
         for (const f of fallen) {
           const [x, y] = at(f.i)
-          const a = 1 - (t - f.t) / 0.8
-          stone(g, x, y - (1 - a) * step * 0.6, step * 0.47 * (1 + 0.3 * (1 - a)), f.color, a)
+          const u = (t - f.t) / 0.8
+          stone(g, x, y + u * u * step * 0.6, step * 0.47 * (1 + 0.3 * u), f.color, 1 - u)
         }
+        const vc = typeof window !== 'undefined' && window.VizColor
         for (const p of placed) {
           const [x, y] = at(p.i)
           const a = Math.min(1, (t - p.t) / 0.3)
-          if (t - p.t < 0.3 && board.cells[p.i] === p.color) stone(g, x, y, step * 0.47 * (1.4 - 0.4 * a), p.color, a)
+          // A placed stone settles in by an ease-out from 1.4 r to r.
+          if (t - p.t < 0.3 && board.cells[p.i] === p.color) stone(g, x, y, step * 0.47 * (1.4 - 0.4 * (1 - Math.pow(1 - a, 3))), p.color, a)
           if (p.hue !== null) {
-            g.strokeStyle = `hsla(${p.hue}, 95%, 60%, ${Math.max(0, 1 - (t - p.t) / 1.2)})`
-            g.lineWidth = Math.max(2, step / 8)
+            // The tool ring spreads by an ease-out, thins as it grows and
+            // fades by the square of what is left.
+            const u = Math.min(1, (t - p.t) / 1.2)
+            const e = 1 - Math.pow(1 - u, 3)
+            const ra = (1 - u) * (1 - u)
+            g.strokeStyle = vc ? vc.classRgba(p.cls, ra) : `hsla(${p.hue}, 95%, 60%, ${ra})`
+            g.lineWidth = Math.max(1, Math.max(2, step / 8) * (1 - 0.7 * e))
             g.beginPath()
-            g.arc(x, y, step * (0.5 + 0.8 * (t - p.t)), 0, Math.PI * 2)
+            g.arc(x, y, step * (0.5 + 0.96 * e), 0, Math.PI * 2)
             g.stroke()
           }
         }
