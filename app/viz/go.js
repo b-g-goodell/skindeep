@@ -10,7 +10,12 @@
 // so groups with two live. When neither side has a move, or the board
 // is nearly full, it is counted and cleared. While the agent idles the
 // board shades the territory each side holds. A click on a point plays
-// it for the side to move, if the rules allow.
+// it for the side to move, if the rules allow. That is the watch view.
+// When the page has a game against the computer (app/go-engine.js) the
+// pane opens in the play view instead: the game's board of 9, 13 or 19
+// lines, a preview stone under the pointer on a legal point, the last
+// move ringed, the status in a corner, and a click sends the user's
+// move. The agent's events then ring the board's edge.
 
 ;(function (root) {
   const N = 13
@@ -18,6 +23,12 @@
   const BLACK = 1
   const WHITE = 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
+  // The star points of each board size.
+  const STARS = {
+    9: [[2, 2], [2, 6], [6, 2], [6, 6], [4, 4]],
+    13: [[3, 3], [3, 9], [9, 3], [9, 9], [6, 6]],
+    19: [3, 9, 15].flatMap(a => [3, 9, 15].map(b => [a, b]))
+  }
 
   // A fixed pseudo-random value in [0, 1) of the integer n.
   function hash (n) {
@@ -192,7 +203,11 @@
     return own
   }
 
-  function create (canvas) {
+  // env.go, when the page has a game against the computer: state() its
+  // newest state, play(x, y) the user's move. With it the pane opens in
+  // the play view, without it in the watch view alone.
+  function create (canvas, env) {
+    const api = env && env.go
     // Drawn on a canvas of the CPU, then blitted to the pane: under
     // swiftshader the pane's canvas rasterizes paths and gradients in
     // software GL, several times slower.
@@ -219,6 +234,15 @@
     // The signal's clock at the last frame, and the moves clicked.
     let tick = 0
     let clicks = 0
+    // The play view: the game's state as last painted, its board's
+    // geometry and wood, the point under the pointer, and the agent's
+    // events as rings about the board.
+    let view = api ? 'play' : 'watch'
+    let pwood = null
+    let pgeo = null
+    let painted = null
+    let hover = -1
+    let rings = []
 
     function move (kind, cls, t) {
       if (ending) return
@@ -330,10 +354,11 @@
       body(c, x, y, r, color, alpha)
     }
 
-    // The wood, the grid and the stones, redrawn when a move lands.
-    function paint () {
-      const { size, step, m } = geo
-      wood.width = wood.height = size
+    // The wood and an n by n grid with its star points on c, a canvas
+    // of side size.
+    function grid (c, size, step, m, n, stars) {
+      const wg = c.getContext('2d')
+      c.width = c.height = size
       const grad = wg.createLinearGradient(0, 0, size, size)
       grad.addColorStop(0, '#d9a85c')
       grad.addColorStop(1, '#b9823e')
@@ -359,20 +384,27 @@
       wg.strokeStyle = '#2a1a08'
       wg.lineWidth = Math.max(1, step / 22)
       wg.beginPath()
-      for (let k = 0; k < N; k++) {
+      for (let k = 0; k < n; k++) {
         const p = Math.round(m + k * step) + 0.5
         wg.moveTo(m, p)
-        wg.lineTo(m + (N - 1) * step, p)
+        wg.lineTo(m + (n - 1) * step, p)
         wg.moveTo(p, m)
-        wg.lineTo(p, m + (N - 1) * step)
+        wg.lineTo(p, m + (n - 1) * step)
       }
       wg.stroke()
       wg.fillStyle = '#2a1a08'
-      for (const [a, b] of [[3, 3], [3, 9], [9, 3], [9, 9], [6, 6]]) {
+      for (const [a, b] of stars) {
         wg.beginPath()
         wg.arc(Math.round(m + a * step) + 0.5, Math.round(m + b * step) + 0.5, Math.max(1.5, step / 9), 0, Math.PI * 2)
         wg.fill()
       }
+      return wg
+    }
+
+    // The wood, the grid and the stones, redrawn when a move lands.
+    function paint () {
+      const { size, step, m } = geo
+      grid(wood, size, step, m, N, STARS[N])
       const fresh = new Set(moving ? moving.split(',').map(Number) : [])
       // Every shadow first, so none falls on a neighbour's body.
       for (const draw of [cast, body]) {
@@ -385,6 +417,117 @@
       // yet anyone's.
       owner = territory(board, N * N / 4)
       dirty = false
+    }
+
+    // The play board of side n in a w by h pane, below the top bar and
+    // above the caption, the text size t.
+    function playLayout (w, h, n, t) {
+      const top = Math.round(30 * t)
+      const bottom = Math.round(20 * t)
+      const room = Math.max(8, h - top - bottom)
+      const size = Math.max(8, Math.floor(Math.min(w, room) * 0.96))
+      const step = size / (n + 0.6)
+      return { n, w, h, t, size, step, x: Math.floor((w - size) / 2), y: top + Math.floor((room - size) / 2), m: step * 0.8, sprites: sprites(step) }
+    }
+
+    // The play board's wood, grid and stones for state st.
+    function paintPlay (st) {
+      const { size, step, m, n } = pgeo
+      pwood = pwood || document.createElement('canvas')
+      const c = grid(pwood, size, step, m, n, STARS[n] || [])
+      for (const draw of [cast, body]) {
+        for (let i = 0; i < n * n; i++) {
+          if (st.board[i]) draw(c, m + (i % n) * step, m + Math.floor(i / n) * step, step * 0.47, st.board[i], 1)
+        }
+      }
+      painted = st
+    }
+
+    // The point of the play board at canvas (x, y), or -1.
+    function pointAt (x, y) {
+      if (!pgeo) return -1
+      const { step, m, n } = pgeo
+      const gx = Math.round((x - pgeo.x - m) / step)
+      const gy = Math.round((y - pgeo.y - m) / step)
+      if (gx < 0 || gy < 0 || gx >= n || gy >= n) return -1
+      if (Math.hypot(x - pgeo.x - m - gx * step, y - pgeo.y - m - gy * step) > step / 2) return -1
+      return gy * n + gx
+    }
+
+    // The user's turn in state st: legal moves may be played.
+    const open = st => st && !st.over && !st.thinking && st.toMove === st.humanColor
+
+    function drawPlay (synth, w, h) {
+      const t = synth.t
+      const st = api.state()
+      const L = synth.level
+      g.fillStyle = `rgb(${10 + 14 * L.busy}, ${8 + 8 * L.busy}, 6)`
+      g.fillRect(0, 0, w, h)
+      if (!st || !st.size) {
+        out.drawImage(layer, 0, 0)
+        return
+      }
+      const ts = env && env.text ? env.text() : 1
+      if (!pgeo || pgeo.w !== w || pgeo.h !== h || pgeo.n !== st.size || pgeo.t !== ts) {
+        pgeo = playLayout(w, h, st.size, ts)
+        painted = null
+      }
+      if (painted !== st) paintPlay(st)
+      const { step, m, size, n } = pgeo
+      g.drawImage(pwood, pgeo.x, pgeo.y)
+      const at = i => [pgeo.x + m + (i % n) * step, pgeo.y + m + Math.floor(i / n) * step]
+      // The agent's events, as rings about the board in the tool class's
+      // colour, so the pane still shows the session's work.
+      rings = rings.filter(r => t - r.t < 1.2)
+      const vc = typeof window !== 'undefined' && window.VizColor
+      for (const r of rings) {
+        const u = (t - r.t) / 1.2
+        const a = 0.5 * (1 - u) * (1 - u)
+        g.strokeStyle = vc ? vc.classRgba(r.cls, a) : `hsla(${CLASS_HUE[r.cls] ?? 200}, 95%, 60%, ${a})`
+        g.lineWidth = Math.max(1, step / 10)
+        const d = 3 + u * step * 0.6
+        g.strokeRect(pgeo.x - d, pgeo.y - d, size + 2 * d, size + 2 * d)
+      }
+      if (st.last) {
+        const [x, y] = at(st.last[1] * n + st.last[0])
+        g.strokeStyle = st.board[st.last[1] * n + st.last[0]] === BLACK ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.75)'
+        g.lineWidth = Math.max(1, step / 14)
+        g.beginPath()
+        g.arc(x, y, step * 0.22, 0, Math.PI * 2)
+        g.stroke()
+      }
+      if (open(st) && hover >= 0 && hover < n * n && st.legal[hover]) {
+        const [x, y] = at(hover)
+        body(g, x, y, step * 0.47, st.humanColor, 0.45)
+      }
+      // The status: whose turn, the captures, the result.
+      const you = st.humanColor === BLACK ? 'black' : 'white'
+      let line = st.over
+        ? `${st.over.text}  ${st.over.winner === st.humanColor ? 'you win' : st.over.winner ? 'you lose' : 'draw'}`
+        : st.thinking ? 'thinking...' : st.toMove === st.humanColor ? `your move (${you})` : 'waiting'
+      if (!st.over && st.lastPass) line += '  (pass)'
+      const caps = `captures B ${st.captures.black}  W ${st.captures.white}`
+      const fs = Math.round(11 * ts)
+      g.font = `${fs}px "DejaVu Sans Mono", monospace`
+      g.textAlign = 'right'
+      g.textBaseline = 'alphabetic'
+      g.fillStyle = 'rgba(0, 0, 0, 0.5)'
+      g.fillRect(w - 8 - 30 * fs * 0.62, h - 24 * ts - 2 * fs, 30 * fs * 0.62 + 4, 2 * fs + 6)
+      g.fillStyle = 'rgba(225, 255, 235, 0.85)'
+      g.fillText(line, w - 8, h - 24 * ts - fs)
+      g.fillStyle = 'rgba(200, 255, 220, 0.6)'
+      g.fillText(caps, w - 8, h - 24 * ts)
+      g.textAlign = 'left'
+      if (st.over) {
+        g.fillStyle = 'rgba(0, 0, 0, 0.35)'
+        g.fillRect(pgeo.x, pgeo.y, size, size)
+        g.font = `bold ${Math.round(fs * 2)}px "DejaVu Sans Mono", monospace`
+        g.textAlign = 'center'
+        g.fillStyle = 'rgba(255, 255, 240, 0.92)'
+        g.fillText(st.over.text, pgeo.x + size / 2, pgeo.y + size / 2)
+        g.textAlign = 'left'
+      }
+      out.drawImage(layer, 0, 0)
     }
 
     return {
@@ -401,6 +544,13 @@
           layer.height = h
           geo = layout(w, h)
           dirty = true
+        }
+        // Every frame drains the events, so the watch view does not
+        // replay those heard in the play view.
+        if (view === 'play') {
+          for (const e of synth.since(mark)) rings.push({ t, cls: e.cls })
+          drawPlay(synth, w, h)
+          return
         }
         for (const e of synth.since(mark)) {
           move(e.kind, e.cls, t)
@@ -490,7 +640,17 @@
       },
 
       // A click within half a step of a point plays it, if it is legal.
+      // In the play view the pointer's point shows a preview stone, and a
+      // click on a legal point sends the user's move.
       pointer (kind, x, y) {
+        if (view === 'play') {
+          hover = pointAt(x, y)
+          const st = api.state()
+          if (kind !== 'down' || hover < 0 || !open(st) || !st.legal[hover]) return
+          clicks++
+          api.play(hover % st.size, Math.floor(hover / st.size))
+          return
+        }
         if (kind !== 'down' || !geo || ending) return
         const { step, m } = geo
         const gx = Math.round((x - geo.x - m) / step)
@@ -505,16 +665,38 @@
         turn(tick)
       },
 
-      // For the live checks: the stones on the board and the clicks
-      // played.
+      // The view, 'play' or 'watch', set when v names one the pane has.
+      view (v) {
+        if (v === 'watch' || (v === 'play' && api)) {
+          if (v !== view) dirty = true
+          view = v
+          hover = -1
+        }
+        return view
+      },
+
+      // For the live checks: the canvas point of board point (x, y) in
+      // the view shown.
+      where (x, y) {
+        const q = view === 'play' ? pgeo : geo
+        return q ? [q.x + q.m + x * q.step, q.y + q.m + y * q.step] : null
+      },
+
+      // For the live checks: the view, its board's side, the stones on
+      // the board shown and the clicks played.
       probe () {
         let stones = 0
+        if (view === 'play') {
+          const st = api.state()
+          if (st && st.board) for (const c of st.board) if (c) stones++
+          return { clicks, stones, view, size: st ? st.size : 0 }
+        }
         for (const c of board.cells) if (c) stones++
-        return { clicks, stones }
+        return { clicks, stones, view, size: N }
       }
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { Board, choose, territory, BLACK, WHITE }
+  if (typeof module === 'object' && module.exports) module.exports = { Board, choose, territory, BLACK, WHITE, EMPTY }
   else (root.VizCanvas = root.VizCanvas || {}).go = create
 })(this)
