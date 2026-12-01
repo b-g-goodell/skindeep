@@ -21,6 +21,10 @@
 // frame equations put k in q32, which the pixel equations and the warp
 // shader read. Terms in time, and the warp's animation in time, need
 // none.
+//
+// A preset's own warp shader replaces butterchurn's default one, the
+// only code that reads decay, so the decay in baseVals does nothing here
+// and the warp shader alone sets the fade.
 
 window.VizStep = { k: 1 }
 
@@ -34,7 +38,13 @@ window.VizPresets = (function () {
   // After a custom wave's frame equations: its alpha.
   const LIGHT = `a.a = a.a*${K};`
   const WARP = 'shader_body {\nret = texture2D(sampler_main, uv).rgb;\nret -= 0.004*q32;\n}\n'
+  // Geiss's exponential tail with a floor, (ret - 0.002)*0.99 a frame, in
+  // steps of q32, for drift, rings and plasma. It still reaches black.
+  const WARP_TAIL = 'shader_body {\nret = texture2D(sampler_main, uv).rgb;\nret = (ret - 0.002*q32) * pow(0.99, q32);\n}\n'
   const COMP = 'shader_body {\nret = texture2D(sampler_main, uv).rgb;\nret *= hue_shader;\n}\n'
+  // The default composite and Geiss's thresholded glow from the first
+  // blur, which butterchurn declares and computes when a shader names it.
+  const GLOW = 'shader_body {\nvec3 m = texture2D(sampler_main, uv).rgb;\nvec3 b = texture2D(sampler_blur1, uv).rgb;\nret = m*hue_shader + max(b - 0.35, 0.0)*1.2;\n}\n'
 
   function preset (baseVals, frame, pixel, extra) {
     const p = Object.assign({
@@ -61,12 +71,15 @@ window.VizPresets = (function () {
   'a.q1 = 0.9*a.q1 + 0.1*a.mid_att;' +
   'a.zoom = 1.01 + 0.05*a.bass_att;' +
   'a.rot = 0.015*Math.sin(a.time*0.4) + 0.04*a.q1;' +
-  'a.wave_r = 0.5 + 0.5*Math.sin(a.time*0.7);' +
-  'a.wave_g = 0.6 + 0.4*Math.sin(a.time*0.53 + 1.3);' +
-  'a.wave_b = 0.4 + 0.6*a.treb_att;' +
+  // One phase through a cosine palette (Quilez), warm to cool.
+  'a.q2 = a.time*0.05 + 0.3*a.q1;' +
+  'a.wave_r = 0.5 + 0.5*Math.cos(6.2832*a.q2);' +
+  'a.wave_g = 0.5 + 0.5*Math.cos(6.2832*(a.q2 + 0.1));' +
+  'a.wave_b = 0.5 + 0.5*Math.cos(6.2832*(a.q2 + 0.2));' +
   'a.warp = 0.2 + 0.6*a.mid_att;',
   'a.zoom = a.zoom + 0.03*a.rad*a.bass;' +
-  'a.rot = a.rot + 0.02*Math.sin(a.ang*3 + a.time)*a.mid;')
+  'a.rot = a.rot + 0.02*Math.sin(a.ang*3 + a.time)*a.mid;',
+  { warp: WARP_TAIL, comp: GLOW })
 
   const rings = preset({
     decay: 0.94, gammaadj: 2.0, wave_mode: 0, additivewave: 1, wave_a: 1.0, wave_scale: 0.9, wave_smoothing: 0.7,
@@ -75,13 +88,16 @@ window.VizPresets = (function () {
   },
   'a.zoom = 0.96 + 0.04*a.bass_att;' +
   'a.rot = 0.03*Math.cos(a.time*0.3) + 0.05*a.mid;' +
-  'a.wave_r = 0.5 + 0.5*Math.sin(a.time*1.1);' +
-  'a.wave_g = 0.5 + 0.5*Math.sin(a.time*0.9 + 2);' +
-  'a.wave_b = 0.5 + 0.5*Math.sin(a.time*0.7 + 4);' +
+  // Quilez's cosine palette of phases 0.3, 0.2 and 0.2.
+  'a.q2 = a.time*0.07 + 0.2*a.mid_att;' +
+  'a.wave_r = 0.5 + 0.5*Math.cos(6.2832*(a.q2 + 0.3));' +
+  'a.wave_g = 0.5 + 0.5*Math.cos(6.2832*(a.q2 + 0.2));' +
+  'a.wave_b = 0.5 + 0.5*Math.cos(6.2832*(a.q2 + 0.2));' +
   'a.cx = 0.5 + 0.1*Math.sin(a.time*0.21);' +
   'a.cy = 0.5 + 0.1*Math.cos(a.time*0.17);',
   'a.dx = 0.005*Math.sin(a.y*12 + a.time)*a.treb;' +
-  'a.dy = 0.005*Math.cos(a.x*12 + a.time)*a.treb;')
+  'a.dy = 0.005*Math.cos(a.x*12 + a.time)*a.treb;',
+  { warp: WARP_TAIL, comp: GLOW })
 
   const plasma = preset({
     decay: 0.99, gammaadj: 1.6, wave_mode: 6, additivewave: 1, wave_a: 0.6, wave_scale: 2.0, wave_smoothing: 0.3,
@@ -90,11 +106,14 @@ window.VizPresets = (function () {
   },
   'a.warp = 0.5 + 1.5*a.bass_att;' +
   'a.zoom = 1.0 + 0.02*Math.sin(a.time*0.6) + 0.03*a.treb;' +
-  'a.wave_r = 0.6 + 0.4*Math.sin(a.time*0.31);' +
-  'a.wave_g = 0.3 + 0.3*a.mid_att;' +
-  'a.wave_b = 0.7 + 0.3*Math.sin(a.time*0.43 + 1);',
+  // A cosine palette biased to violet, 0.6, 0.3 and 0.7, of small amplitude.
+  'a.q2 = a.time*0.04 + 0.1*a.mid_att;' +
+  'a.wave_r = 0.6 + 0.3*Math.cos(6.2832*a.q2);' +
+  'a.wave_g = 0.3 + 0.25*Math.cos(6.2832*(a.q2 + 0.33));' +
+  'a.wave_b = 0.7 + 0.3*Math.cos(6.2832*(a.q2 + 0.67));',
   'a.rot = 0.04*Math.sin(a.rad*6 - a.time*1.5)*(0.3 + a.mid);' +
-  'a.sx = 1 + 0.02*Math.sin(a.ang*2 + a.time)*a.bass;')
+  'a.sx = 1 + 0.02*Math.sin(a.ang*2 + a.time)*a.bass;',
+  { warp: WARP_TAIL, comp: GLOW })
 
   // A swarm of dots: each frame, `samples` dots at random places, dimmer
   // or brighter at random, added to what is there. thick: 1 for 2 px dots.
