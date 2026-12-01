@@ -1045,22 +1045,51 @@
         else {
           const R = 1.6 * Math.max(W, H)
           const s = pal.sun
+          const rgb = `${Math.round(255 * s[0])}, ${Math.round(255 * s[1])}, ${Math.round(220 * s[2])}`
+          const ray = k => [-Math.PI / 2 + (k - 2.5) * 0.3 + 0.08 * Math.sin(rays.a + k * 1.7), 0.06 + 0.03 * Math.sin(rays.a * 2 + k)]
           g.globalCompositeOperation = 'lighter'
-          for (let k = 0; k < 6; k++) {
-            const a = -Math.PI / 2 + (k - 2.5) * 0.3 + 0.08 * Math.sin(rays.a + k * 1.7)
-            const wdt = 0.06 + 0.03 * Math.sin(rays.a * 2 + k)
-            const gr = g.createRadialGradient(sxs, sys, 0, sxs, sys, R)
-            gr.addColorStop(0, `rgba(${Math.round(255 * s[0])}, ${Math.round(255 * s[1])}, ${Math.round(220 * s[2])}, ${0.035 * env * pal.I})`)
-            gr.addColorStop(0.6, `rgba(${Math.round(255 * s[0])}, ${Math.round(255 * s[1])}, ${Math.round(220 * s[2])}, ${0.012 * env * pal.I})`)
-            gr.addColorStop(1, 'rgba(0, 0, 0, 0)')
-            g.fillStyle = gr
-            for (const sp of [1, 0.75, 0.5, 0.25]) {
-              g.beginPath()
-              g.moveTo(sxs, sys)
-              g.lineTo(sxs + R * Math.cos(a - wdt * sp), sys + R * Math.sin(a - wdt * sp))
-              g.lineTo(sxs + R * Math.cos(a + wdt * sp), sys + R * Math.sin(a + wdt * sp))
-              g.closePath()
-              g.fill()
+          if (typeof g.createConicGradient === 'function') {
+            // One conic fill about the sun: each ray a Gaussian lobe of
+            // alpha in angle, the lobes summed at stops taken about each.
+            // The conic starts at -pi, so the upward rays never wrap.
+            const lobes = []
+            for (let k = 0; k < 6; k++) {
+              const [a, wdt] = ray(k)
+              lobes.push([a, 0.5 * wdt])
+            }
+            const peak = 0.08 * env * pal.I
+            const alpha = t => {
+              let v = 0
+              for (const [a, sd] of lobes) v += Math.exp(-0.5 * ((t - a) / sd) ** 2)
+              return peak * Math.min(1, v)
+            }
+            const ts = []
+            for (const [a, sd] of lobes) for (let q = -6; q <= 6; q++) ts.push(a + 0.5 * q * sd)
+            ts.sort((p, q) => p - q)
+            const cg = g.createConicGradient(-Math.PI, sxs, sys)
+            cg.addColorStop(0, `rgba(${rgb}, 0)`)
+            for (const t of ts) cg.addColorStop(clamp((t + Math.PI) / (2 * Math.PI), 0, 1), `rgba(${rgb}, ${alpha(t).toFixed(4)})`)
+            cg.addColorStop(1, `rgba(${rgb}, 0)`)
+            g.fillStyle = cg
+            g.fillRect(0, 0, W, H)
+          } else {
+            // The old wedges, four widths a ray, where a canvas has no
+            // conic gradient.
+            for (let k = 0; k < 6; k++) {
+              const [a, wdt] = ray(k)
+              const gr = g.createRadialGradient(sxs, sys, 0, sxs, sys, R)
+              gr.addColorStop(0, `rgba(${rgb}, ${0.035 * env * pal.I})`)
+              gr.addColorStop(0.6, `rgba(${rgb}, ${0.012 * env * pal.I})`)
+              gr.addColorStop(1, 'rgba(0, 0, 0, 0)')
+              g.fillStyle = gr
+              for (const sp of [1, 0.75, 0.5, 0.25]) {
+                g.beginPath()
+                g.moveTo(sxs, sys)
+                g.lineTo(sxs + R * Math.cos(a - wdt * sp), sys + R * Math.sin(a - wdt * sp))
+                g.lineTo(sxs + R * Math.cos(a + wdt * sp), sys + R * Math.sin(a + wdt * sp))
+                g.closePath()
+                g.fill()
+              }
             }
           }
           g.globalCompositeOperation = 'source-over'
