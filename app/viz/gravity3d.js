@@ -854,6 +854,13 @@
     return { stars, haze }
   }
 
+  // A hash of an integer to [0, 1).
+  function jit (n) {
+    let h = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+  }
+
   // A star's sprite: a pale core and a soft halo, in hue, kept by hue.
   const starSprites = new Map()
   function starSprite (hue) {
@@ -1111,8 +1118,11 @@
 
     // A grain, every one of the same shape, which keeps the loops over
     // them fast.
+    // Each carries a fixed offset in [0, 1) that its alpha and heat steps
+    // add before the floor, so the steps show as a stipple.
+    let grains = 0
     function grain (o) {
-      return Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hue: 0, disc: false, gone: false, px: 0, py: 0, pd: 1, on: true, heat: 0, g: 1, lum: 1 }, o)
+      return Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hue: 0, disc: false, gone: false, px: 0, py: 0, pd: 1, on: true, heat: 0, g: 1, lum: 1, off: jit(++grains) }, o)
     }
 
     // Grains on circular orbits about hole h, in its equator.
@@ -1335,9 +1345,9 @@
     // Squares of side s centred at (x, y) on slice L, a grain at depth
     // z, batched by fill and alpha and filled one path a batch: on a
     // canvas of the CPU a call costs more than its few pixels.
-    function rect (L, fill, a, x, y, s, z) {
+    function rect (L, fill, a, x, y, s, z, off = 0.5) {
       paint('dust', L, z)
-      const k = Math.min(20, Math.round(a * 20))
+      const k = Math.min(20, Math.floor(a * 20 + off))
       if (k <= 0) return
       let bins = L.batch.get(fill)
       if (!bins) {
@@ -1397,23 +1407,27 @@
     // A body's trail: its places, kept in the world as the camera moves,
     // fading with age, in CH chunks, each on the slice of its middle
     // place, drawn there as its images (lensed).
+    const CH = 6
     function trails (b, dim, keep, put) {
       const tr = b.trail
       const n = Math.min(tr.length / 3, Math.ceil(keep * tr.length / 3))
       if (n < 2) return
-      const CH = 6
+      // The chunks' edges shift by a fixed fraction of a chunk per body,
+      // and the alpha of each is the trail's ramp at its newer edge, so
+      // the contours of neighbouring trails fall apart.
       const per = Math.ceil(n / CH)
       const start = tr.length / 3 - n
-      for (let c = 0; c < CH; c++) {
-        const i0 = start + c * per
-        const i1 = Math.min(start + n - 1, i0 + per)
+      const slide = Math.round(jit(b.id | 0) * per)
+      for (let c = 0; c <= CH; c++) {
+        const i0 = Math.max(start, start + c * per - slide)
+        const i1 = Math.min(start + n - 1, start + (c + 1) * per - slide)
         if (i1 <= i0) continue
         const m = 3 * ((i0 + i1) >> 1)
         project(tr[m], tr[m + 1], tr[m + 2])
         // Shifted as the body's light was at the chunk's middle place.
         const tv = b.tv
         const g = tv.length === tr.length ? emit(tr[m], tr[m + 1], tr[m + 2], tv[m], tv[m + 1], tv[m + 2]) : b.g
-        put(P.d, { b, i0, i1, a: (c + 1) / CH * 0.9 * dim, end: i1 === start + n - 1, g })
+        put(P.d, { b, i0, i1, a: Math.min(CH, c + 1 - slide / per) / CH * 0.9 * dim, end: i1 === start + n - 1, g })
       }
     }
 
@@ -1422,9 +1436,10 @@
       const tr = b.trail
       const n = Math.min(tr.length / 3, Math.ceil(keep * tr.length / 3))
       if (n < 2) return 0
-      const per = Math.ceil(n / 6)
+      const per = Math.ceil(n / CH)
+      const slide = Math.round(jit(b.id | 0) * per)
       let k = 0
-      for (let c = 0; c < 6; c++) if (Math.min(n - 1, c * per + per) > c * per) k++
+      for (let c = 0; c <= CH; c++) if (Math.min(n - 1, (c + 1) * per - slide) > Math.max(0, c * per - slide)) k++
       return k
     }
 
@@ -1881,11 +1896,11 @@
         c.globalCompositeOperation = 'lighter'
         for (const d of L.dust) {
           const heat = d.heat
-          const [hue, sat, light] = hot(d.hue, 70, 75, Math.round(heat * 12) / 12)
+          const [hue, sat, light] = hot(d.hue, 70, 75, Math.floor(heat * 12 + d.off) / 12)
           const fog = Math.max(0.5, Math.min(1.1, 1.3 - 0.5 * d.pd / V.D))
           const a = (0.55 + 0.45 * heat) * dim * fog * d.lum
           const s = 1.2 + 1.3 * heat
-          rect(L, style(shift(hue, d.g), sat, light, 1), a, d.px, d.py, s, d.pd)
+          rect(L, style(shift(hue, d.g), sat, light, 1), a, d.px, d.py, s, d.pd, (d.off + 0.618034) % 1)
           mark(L, d.px - s, d.py - s, d.px + s, d.py + s)
         }
         flush(L)
