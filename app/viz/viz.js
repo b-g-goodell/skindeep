@@ -6,10 +6,13 @@
 // the sessions, the sound output's samples, which every pane shares, or
 // both. The main process
 // owns the modes, and sees the space bar that steps them and the presses
-// on each pane's mode drop-down, so the page sends nothing: it draws the
-// drop-downs where layout.js puts them, open as the frame says. The
-// panes tile the window by layout.js. The pointer goes to the mode in the
-// pane under it, read here and never sent, save a press on a drop-down.
+// on each pane's mode drop-down, so the page sends nothing of them: it
+// draws the drop-downs where layout.js puts them, open as the frame
+// says. The panes tile the window by layout.js. The pointer goes to the
+// mode in the pane under it, read here and never sent, save a press on a
+// drop-down. The one exception is the Go game against the computer,
+// window.vizGo: a Go pane's top bar and its board's clicks send the
+// game's requests, and the main process answers with the game's state.
 
 ;(function () {
   // Butterchurn panes at most: each holds a WebGL2 context, and Chromium
@@ -41,6 +44,19 @@
   let trace = 0
   let waves = 0
   const env = { text: () => text, trace: () => trace, waves: () => ['colour', 'smoke', 'lensing'][waves] || 'colour' }
+  // The Go game against the computer, kept by the main process: its
+  // newest view, { game, setting, rating, rank }, which a Go pane draws
+  // in its play view and its top bar controls.
+  const vizGo = window.vizGo || null
+  let goNow = null
+  if (vizGo) {
+    env.go = {
+      state: () => goNow && goNow.game,
+      play: (x, y) => vizGo.play(x, y).then(take)
+    }
+    vizGo.onUpdate(take)
+    vizGo.getState().then(take)
+  }
 
   try {
     const probe = document.createElement('canvas').getContext('webgl2')
@@ -124,7 +140,188 @@
       if (lose) lose.loseContext()
     }
     if (held === p) held = null
+    unbar(p)
     p.el.remove()
+  }
+
+  // A view of the Go game from the main process: kept, and every Go
+  // pane's bar brought up to date.
+  function take (v) {
+    if (!v || !v.game) return
+    const ended = !!v.game.over && !(goNow && goNow.game.over && goNow.game.id === v.game.id)
+    goNow = v
+    for (const p of panes.values()) {
+      if (!p.go) continue
+      p.go.sync()
+      if (ended && p.go.open) p.go.load()
+    }
+  }
+
+  function unbar (p) {
+    if (!p.go) return
+    p.go.bar.remove()
+    p.go.stats.remove()
+    p.go = null
+  }
+
+  // A control of the Go bar: its click or change runs fn, then gives the
+  // focus back, so that the space bar steps the mode, not the control.
+  function control (tag, label, cls, fn) {
+    const c = el(tag, cls)
+    if (label) c.textContent = label
+    c.addEventListener(tag === 'select' ? 'change' : 'click', e => {
+      fn(e)
+      c.blur()
+    })
+    return c
+  }
+
+  // The Go pane's top bar beside the mode button and its stats overlay,
+  // made when pane p shows Go with a game to play and removed when it
+  // shows another mode.
+  function goBar (p) {
+    const want = vizGo && p.shown >= 0 && VizModes[p.shown].id === 'go' && p.flat && p.flat.view
+    if (!want) return unbar(p)
+    if (p.go) return p.go.sync()
+    const bar = el('div', 'gobar')
+    const stats = el('div', 'gostats')
+    stats.hidden = true
+    const opt = (v, label) => {
+      const o = el('option')
+      o.value = v
+      o.textContent = label
+      return o
+    }
+    const go = { bar, stats, open: false }
+    const run = call => call.then(take)
+    const viewBtn = control('button', '', '', () => {
+      p.flat.view(p.flat.view() === 'play' ? 'watch' : 'play')
+      go.sync()
+    })
+    const size = el('select', 'g')
+    for (const n of [9, 13, 19]) size.appendChild(opt(n, `${n}x${n}`))
+    // A size picked holds until New starts a game of it.
+    size.addEventListener('change', () => {
+      go.picked = true
+      size.blur()
+    })
+    const fresh = control('button', 'New', 'g', () => run(vizGo.newGame({ size: Number(size.value) })))
+    const pass = control('button', 'Pass', 'g', () => run(vizGo.pass()))
+    const undo = control('button', 'Undo', 'g', () => run(vizGo.undo()))
+    const resign = control('button', 'Resign', 'g', () => run(vizGo.resign()))
+    const level = control('select', '', 'g', () => run(vizGo.setDifficulty(level.value === 'auto' ? 'auto' : Number(level.value))))
+    level.appendChild(opt('auto', 'Auto'))
+    for (let d = 1; d <= 10; d++) level.appendChild(opt(d, `Lv ${d}`))
+    const statsBtn = control('button', 'Stats', '', () => {
+      go.open = !go.open
+      stats.hidden = !go.open
+      statsBtn.classList.toggle('on', go.open)
+      if (go.open) go.load()
+    })
+    bar.append(viewBtn, size, fresh, pass, undo, resign, level, statsBtn)
+    // The pane's modes hear no press, move or wheel on the bar or the
+    // overlay.
+    for (const node of [bar, stats]) {
+      for (const kind of ['mousedown', 'wheel']) node.addEventListener(kind, e => e.stopPropagation())
+    }
+    go.sync = () => {
+      const view = p.flat && p.flat.view ? p.flat.view() : 'watch'
+      viewBtn.textContent = view === 'play' ? 'Play' : 'Watch'
+      viewBtn.title = view === 'play' ? 'playing the computer, click to watch the agent' : 'watching the agent, click to play'
+      bar.classList.toggle('watching', view !== 'play')
+      const v = goNow
+      const g = v && v.game
+      level.options[0].textContent = v ? `Auto (${v.rank})` : 'Auto'
+      if (v && document.activeElement !== level) level.value = String(v.setting)
+      if (g && document.activeElement !== size && !go.picked) size.value = String(g.size)
+      const busy = !g || !!g.over
+      pass.disabled = busy || g.thinking || g.toMove !== g.humanColor
+      undo.disabled = busy || !g.moves.length
+      resign.disabled = busy
+    }
+    fresh.addEventListener('click', () => { go.picked = false })
+    // The stats overlay, read afresh from the record.
+    go.load = () => Promise.all([vizGo.getStats(), vizGo.getHistory(8)]).then(([s, h]) => {
+      if (p.go === go && s) fill(stats, s, h || [])
+    })
+    p.go = go
+    p.el.append(bar, stats)
+    place(p)
+    go.sync()
+  }
+
+  // The Go bar right of the mode button, the overlay below both.
+  function place (p) {
+    if (!p.go || !p.menu) return
+    const b = p.menu.button
+    const left = b.x - p.x + b.w + 6
+    Object.assign(p.go.bar.style, { left: left + 'px', top: (b.y - p.y) + 'px', height: b.h + 'px', right: '4px' })
+    Object.assign(p.go.stats.style, { left: '8px', right: '8px', top: (b.y - p.y + b.h + 6) + 'px', bottom: Math.round(24 * text) + 'px' })
+  }
+
+  // The stats overlay's text from stats s and history h, newest first.
+  function fill (box, s, h) {
+    const line = (t, cls) => {
+      const d = el('div', cls)
+      d.textContent = t
+      return d
+    }
+    const pct = s.games ? Math.round(100 * (s.wins + 0.5 * s.draws) / s.games) : 0
+    const nodes = [
+      line(`${s.rank}  Elo ${Math.round(s.rating)}`, 'big'),
+      line(`W ${s.wins}  L ${s.losses}  D ${s.draws}   ${pct}% of ${s.games}`),
+      line(`streak ${s.streak}  best ${s.bestStreak}`)
+    ]
+    // The rating's last games as a sparkline.
+    const spark = el('canvas')
+    spark.width = 240
+    spark.height = 48
+    const r = s.ratingHistory.map(x => x.rating)
+    if (r.length > 1) {
+      const g = spark.getContext('2d')
+      const lo = Math.min(...r)
+      const hi = Math.max(lo + 1, ...r)
+      g.strokeStyle = 'rgba(160, 255, 190, 0.9)'
+      g.lineWidth = 1.5
+      g.beginPath()
+      r.forEach((v, i) => {
+        const x = 2 + i * 236 / (r.length - 1)
+        const y = 44 - (v - lo) / (hi - lo) * 40
+        if (i) g.lineTo(x, y)
+        else g.moveTo(x, y)
+      })
+      g.stroke()
+      nodes.push(spark)
+    }
+    const table = (head, rows) => {
+      const t = el('table')
+      const tr = cells => {
+        const row = el('tr')
+        cells.forEach(c => {
+          const td = el(cells === head ? 'th' : 'td')
+          td.textContent = String(c)
+          row.appendChild(td)
+        })
+        t.appendChild(row)
+      }
+      tr(head)
+      for (const row of rows) tr(row)
+      return t
+    }
+    nodes.push(table(['size', 'W', 'L', 'D'], [9, 13, 19].map(n => {
+      const b = s.bySize[n] || { w: 0, l: 0, d: 0 }
+      return [`${n}x${n}`, b.w, b.l, b.d]
+    })))
+    if (h.length) {
+      nodes.push(table(['ended', 'size', 'you', 'result', 'score', 'lv', 'rank'], h.map(g => [
+        String(g.endedAt || '').slice(0, 16).replace('T', ' '), g.size, g.humanColor, g.result, g.score || '', g.difficulty, g.userRankAfter
+      ])))
+    }
+    const e = s.engine || {}
+    nodes.push(line(`engine: ${e.name || '?'}${e.detail ? ' (' + e.detail + ')' : ''}`))
+    if (e.note) nodes.push(line(e.note, 'note'))
+    if (e.builtin) nodes.push(line('Installing katago, pachi or gnugo on the PATH upgrades the engine automatically.', 'note'))
+    box.replaceChildren(...nodes)
   }
 
   function caption (p) {
@@ -178,6 +375,7 @@
     p.flatCanvas.hidden = !!milk
     fade(p, !milk)
     caption(p)
+    goBar(p)
   }
 
   // A Canvas2D mode fades in over 250 ms: opacity 0 with no transition,
@@ -208,6 +406,7 @@
       p.menu = VizLayout.menu(r, VizModes.length, W, H, text)
       const b = p.menu.button
       Object.assign(p.button.style, { left: (b.x - r.x) + 'px', top: (b.y - r.y) + 'px', width: b.w + 'px', height: b.h + 'px' })
+      place(p)
       if (r.w === p.w && r.h === p.h) return
       p.w = r.w
       p.h = r.h

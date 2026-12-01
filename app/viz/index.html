@@ -15,6 +15,19 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #menu .item { position: absolute; box-sizing: border-box; padding: 0 8px; font: calc(11px * var(--viz-text, 1))/calc(18px * var(--viz-text, 1)) "DejaVu Sans Mono", monospace; color: rgba(200, 255, 220, 0.8); background: rgba(6, 12, 9, 0.92); white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: pointer; pointer-events: auto; }
 #menu .item:hover { background: rgba(36, 64, 46, 0.96); color: #fff; }
 #menu .item.current { color: #fff; background: rgba(28, 86, 52, 0.96); }
+.gobar { position: absolute; z-index: 4; display: flex; gap: 4px; overflow: hidden; white-space: nowrap; }
+.gobar button, .gobar select { box-sizing: border-box; height: 100%; margin: 0; padding: 0 6px; font: calc(11px * var(--viz-text, 1)) "DejaVu Sans Mono", monospace; color: rgba(200, 255, 220, 0.75); background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(200, 255, 220, 0.3); border-radius: 3px; cursor: pointer; outline: none; }
+.gobar button:hover:not(:disabled), .gobar select:hover, .gobar button.on { color: rgba(225, 255, 235, 0.95); border-color: rgba(200, 255, 220, 0.65); }
+.gobar button:disabled { opacity: 0.35; cursor: default; }
+.gobar select option { background: #0a120d; color: rgba(200, 255, 220, 0.9); }
+.gobar.watching .g { display: none; }
+.gostats { position: absolute; z-index: 5; box-sizing: border-box; padding: 8px 10px; overflow: auto; font: calc(11px * var(--viz-text, 1))/1.5 "DejaVu Sans Mono", monospace; color: rgba(200, 255, 220, 0.85); background: rgba(6, 12, 9, 0.93); border: 1px solid rgba(200, 255, 220, 0.3); border-radius: 4px; cursor: default; white-space: pre; }
+.gostats .big { font-size: 1.5em; color: #fff; }
+.gostats .note { color: rgba(200, 255, 220, 0.5); white-space: normal; }
+.gostats table { border-collapse: collapse; margin: 4px 0; }
+.gostats th, .gostats td { padding: 0 10px 0 0; text-align: left; font-weight: normal; }
+.gostats th { color: rgba(200, 255, 220, 0.5); }
+.gostats canvas { position: static; display: block; width: 240px; height: 48px; margin: 4px 0; }
 .mode { position: absolute; left: 8px; right: 8px; bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; font: calc(11px * var(--viz-text, 1)) "DejaVu Sans Mono", monospace; color: rgba(200, 255, 220, 0.55); pointer-events: none; }
 </style>
 </head>
