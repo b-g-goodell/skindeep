@@ -964,6 +964,13 @@
   // by the atom's frame O and projects them, far points dimmer and smaller,
   // the outer electron's in amber, and the flash's slots again in the
   // colour of the source's sign where each particle stands.
+  // A fixed offset in [0, 1) per point, added to its alpha step before
+  // the floor, so the steps of the faint outer cloud show as a stipple.
+  const JIT = Float32Array.from({ length: SLOT_AT[SLOTS] }, (_, i) => {
+    let h = Math.imul(i ^ (i >>> 16), 0x85ebca6b)
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+  })
   const Cloud = {
     N: SLOT_AT[SLOTS],
     SLOT_AT,
@@ -1125,7 +1132,7 @@
           const vy = v.y
           const near = Math.max(0, Math.min(1, (v.s - 0.8) / 0.45))
           const amber = c.amber[i]
-          rect(amber ? '#ffcf7a' : '#a9c8ff', (amber ? 0.4 + 0.5 * near : 0.3 + 0.45 * near) * dim * c.w[i], vx, vy, 1 + 1.6 * near)
+          rect(amber ? '#ffcf7a' : '#a9c8ff', (amber ? 0.4 + 0.5 * near : 0.3 + 0.45 * near) * dim * c.w[i], vx, vy, 1 + 1.6 * near, JIT[i])
           if (lit) rect(flash.sign(x, y, z) > 0 ? '#7dffd0' : '#ff8ad8', (0.5 + 0.4 * Math.max(0, Math.min(1, v.s - 0.8))) * flash.a, vx, vy, 1.8)
         }
       }
@@ -1960,12 +1967,16 @@
       const img = backdrop.g.createImageData(a.w, a.h)
       const d = img.data
       const half = Math.min(a.w, a.h) / 2
+      const corner = Math.hypot(a.w, a.h) / 2
       for (let y = 0; y < a.h; y++) {
         for (let x = 0; x < a.w; x++) {
-          const u = Math.min(1, Math.max(0, (Math.hypot(x + 0.5 - a.w / 2, y + 0.5 - a.h / 2) / half - GRID_IN) / (1 - GRID_IN)))
+          const r = Math.hypot(x + 0.5 - a.w / 2, y + 0.5 - a.h / 2)
+          const u = Math.min(1, Math.max(0, (r / half - GRID_IN) / (1 - GRID_IN)))
           const v = Math.max(fx[x], fy[y]) * (1 - (1 - GRID_OUT) * u)
+          // A slight vignette over the floor and the lines, 25 percent at the corners.
+          const vg = 1 - 0.25 * (r / corner) * (r / corner)
           const i = (y * a.w + x) * 4
-          for (let ch = 0; ch < 3; ch++) d[i + ch] = GRID_FLOOR[ch] + v * (GRID_INK[ch] - GRID_FLOOR[ch])
+          for (let ch = 0; ch < 3; ch++) d[i + ch] = (GRID_FLOOR[ch] + v * (GRID_INK[ch] - GRID_FLOOR[ch])) * vg
           d[i + 3] = 255
         }
       }
@@ -1985,8 +1996,8 @@
     // Squares batched by fill and alpha, one path a batch: on a canvas
     // of the CPU a call costs more than its few pixels.
     const batch = new Map()
-    function rect (fill, a, x, y, s) {
-      const k = Math.min(20, Math.round(a * 20))
+    function rect (fill, a, x, y, s, off = 0.5) {
+      const k = Math.min(20, Math.floor(a * 20 + off))
       if (k <= 0) return
       let bins = batch.get(fill)
       if (!bins) {
