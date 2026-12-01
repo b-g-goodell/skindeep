@@ -1,6 +1,7 @@
 'use strict'
-// The viz page receives numeric frames and can send nothing (decision 0015).
-// One entry per pane: k the tab's id, i its place in the strip, a 1 for
+// The viz page receives numeric frames (decision 0015). It sends nothing
+// but the Go game's requests, window.vizGo, whose arguments are coerced
+// here to numbers and to 'auto'. One entry per pane: k the tab's id, i its place in the strip, a 1 for
 // the active tab, m the index of the mode to show, o 1 while its mode
 // drop-down is open. src: the input, 0 the sessions, 1 the sound output,
 // 2 both. st: the sound output's state, 0 none yet, 1 live, 2 failed. s:
@@ -27,4 +28,22 @@ contextBridge.exposeInMainWorld('vizFeed', {
     r: within(f.r, 1000, 1000000),
     w: within(f.w, 1, 2)
   }))
+})
+
+// The Go game against the computer, kept by the main process
+// (app/go-engine.js). Each call answers { game, setting, rating, rank },
+// stats and history answer the record (app/go-store.js).
+const int = v => Math.round(Number(v)) || 0
+const level = d => (d === 'auto' ? 'auto' : Math.max(1, Math.min(10, int(d))))
+contextBridge.exposeInMainWorld('vizGo', {
+  getState: () => ipcRenderer.invoke('viz-go:state'),
+  newGame: (opts = {}) => ipcRenderer.invoke('viz-go:new', { size: int(opts && opts.size), humanColor: opts && ['B', 'W'].includes(opts.humanColor) ? opts.humanColor : undefined }),
+  play: (x, y) => ipcRenderer.invoke('viz-go:play', int(x), int(y)),
+  pass: () => ipcRenderer.invoke('viz-go:pass'),
+  resign: () => ipcRenderer.invoke('viz-go:resign'),
+  undo: () => ipcRenderer.invoke('viz-go:undo'),
+  setDifficulty: d => ipcRenderer.invoke('viz-go:difficulty', level(d)),
+  getStats: () => ipcRenderer.invoke('viz-go:stats'),
+  getHistory: limit => ipcRenderer.invoke('viz-go:history', Math.max(1, Math.min(200, int(limit) || 20))),
+  onUpdate: fn => ipcRenderer.on('viz-go:update', (_e, s) => fn(s))
 })
