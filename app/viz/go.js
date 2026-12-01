@@ -243,6 +243,9 @@
     let painted = null
     let hover = -1
     let rings = []
+    // The play board's top, below the page's bar, or 0 for 30 px of
+    // text size 1.
+    let inset = 0
 
     function move (kind, cls, t) {
       if (ending) return
@@ -338,14 +341,17 @@
       c.globalAlpha = 1
     }
 
+    // The sprites of the board shown.
+    const spritesNow = () => (view === 'play' && pgeo ? pgeo : geo).sprites
+
     // The shadow of a stone of radius r.
     function cast (c, x, y, r, alpha) {
-      const sp = geo.sprites
+      const sp = spritesNow()
       stamp(c, sp.shadow, x, y, sp.half * r / sp.R, alpha)
     }
 
     function body (c, x, y, r, color, alpha) {
-      const sp = geo.sprites
+      const sp = spritesNow()
       stamp(c, sp[color], x, y, sp.half * r / sp.R, alpha)
     }
 
@@ -422,18 +428,21 @@
     // The play board of side n in a w by h pane, below the top bar and
     // above the caption, the text size t.
     function playLayout (w, h, n, t) {
-      const top = Math.round(30 * t)
+      const top = inset || Math.round(30 * t)
       const bottom = Math.round(20 * t)
       const room = Math.max(8, h - top - bottom)
       const size = Math.max(8, Math.floor(Math.min(w, room) * 0.96))
       const step = size / (n + 0.6)
-      return { n, w, h, t, size, step, x: Math.floor((w - size) / 2), y: top + Math.floor((room - size) / 2), m: step * 0.8, sprites: sprites(step) }
+      return { n, w, h, t, top, size, step, x: Math.floor((w - size) / 2), y: top + Math.floor((room - size) / 2), m: step * 0.8, sprites: sprites(step) }
     }
 
     // The play board's wood, grid and stones for state st.
     function paintPlay (st) {
       const { size, step, m, n } = pgeo
-      pwood = pwood || document.createElement('canvas')
+      if (!pwood) {
+        pwood = document.createElement('canvas')
+        pwood.getContext('2d', { willReadFrequently: true })
+      }
       const c = grid(pwood, size, step, m, n, STARS[n] || [])
       for (const draw of [cast, body]) {
         for (let i = 0; i < n * n; i++) {
@@ -468,7 +477,7 @@
         return
       }
       const ts = env && env.text ? env.text() : 1
-      if (!pgeo || pgeo.w !== w || pgeo.h !== h || pgeo.n !== st.size || pgeo.t !== ts) {
+      if (!pgeo || pgeo.w !== w || pgeo.h !== h || pgeo.n !== st.size || pgeo.t !== ts || pgeo.top !== (inset || Math.round(30 * ts))) {
         pgeo = playLayout(w, h, st.size, ts)
         painted = null
       }
@@ -673,6 +682,11 @@
           hover = -1
         }
         return view
+      },
+
+      // The play board's top in canvas pixels, below the page's bar.
+      inset (top) {
+        inset = Math.max(0, Math.round(Number(top) || 0))
       },
 
       // For the live checks: the canvas point of board point (x, y) in

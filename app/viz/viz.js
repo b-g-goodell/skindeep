@@ -238,6 +238,8 @@
       pass.disabled = busy || g.thinking || g.toMove !== g.humanColor
       undo.disabled = busy || !g.moves.length
       resign.disabled = busy
+      // The watch view hides controls, so the rows may change.
+      if (p.go === go) place(p)
     }
     fresh.addEventListener('click', () => { go.picked = false })
     // The stats overlay, read afresh from the record.
@@ -250,13 +252,18 @@
     go.sync()
   }
 
-  // The Go bar right of the mode button, the overlay below both.
+  // The Go bar right of the mode button, in as many rows as the pane's
+  // width needs, and the overlay below it. The board starts below the
+  // bar's last row.
   function place (p) {
     if (!p.go || !p.menu) return
     const b = p.menu.button
     const left = b.x - p.x + b.w + 6
-    Object.assign(p.go.bar.style, { left: left + 'px', top: (b.y - p.y) + 'px', height: b.h + 'px', right: '4px' })
-    Object.assign(p.go.stats.style, { left: '8px', right: '8px', top: (b.y - p.y + b.h + 6) + 'px', bottom: Math.round(24 * text) + 'px' })
+    Object.assign(p.go.bar.style, { left: left + 'px', top: (b.y - p.y) + 'px', right: '4px' })
+    p.go.bar.style.setProperty('--gobar-h', b.h + 'px')
+    const below = Math.max(b.y - p.y + b.h, p.go.bar.offsetTop + p.go.bar.offsetHeight) + 6
+    Object.assign(p.go.stats.style, { left: '8px', right: '8px', top: below + 'px', bottom: Math.round(24 * text) + 'px' })
+    if (p.flat && p.flat.inset) p.flat.inset(below)
   }
 
   // The stats overlay's text from stats s and history h, newest first.
