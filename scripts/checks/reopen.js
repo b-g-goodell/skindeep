@@ -101,7 +101,7 @@ async function claude () {
 
   await win.locator(`#tabs .tab[data-id="${c.id}"] .close`).click()
   await sleep(2000)
-  await menu(win, /^New tab\.\.\.$/)
+  await menu(win, /^New tab\.\.\.Ctrl\+Shift\+T$/)
   await sleep(600)
   await win.fill('#chooser .line', `${claudeFake} --resume ${session(b)}`)
   await win.keyboard.press('Enter')

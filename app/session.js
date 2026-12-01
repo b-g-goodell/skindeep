@@ -36,9 +36,9 @@ function childEnv (env) {
 
 // adapters: each may have prepare() resolving { args, notice },
 // attach(pid), onOutput(bytes), onInput() and close(), all optional.
-// view: send(channel, payload) and onLoad(fn), as app/view.js. note: a
-// fixed text shown after the adapters' notice. execError: a file of the
-// tab's own directory where exec-clean.py writes why the exec failed.
+// view: send(channel, payload) and onLoad(fn), as app/view.js. execError:
+// a file of the tab's own directory where exec-clean.py writes why the
+// exec failed.
 // wrap: null, or a function of the argv that returns the words exec'd in
 // its place, a launcher around the CLI (decision 0037): file is then the
 // launcher's, the strip follows the command at the end of the wrapper
@@ -48,9 +48,9 @@ function childEnv (env) {
 // asked when the CLI exits by itself, its answer kept as lastScreen
 // before the end (decision 0030).
 class Session extends EventEmitter {
-  constructor ({ file, argv, cwd, env, label, note = null, adapters = [], view, tell, log, execError = null, screen = null, wrap = null, graceMs = 2000, pollMs = 2000 }) {
+  constructor ({ file, argv, cwd, env, label, adapters = [], view, tell, log, execError = null, screen = null, wrap = null, graceMs = 2000, pollMs = 2000 }) {
     super()
-    Object.assign(this, { file, argv, cwd, env, label, note, adapters, view, tell, log, execError, screen, wrap, graceMs, pollMs })
+    Object.assign(this, { file, argv, cwd, env, label, adapters, view, tell, log, execError, screen, wrap, graceMs, pollMs })
     this.lastScreen = null
     this.state = 'idle'
     this.pid = null
@@ -67,8 +67,7 @@ class Session extends EventEmitter {
   }
 
   sendStrip () {
-    const notice = [this.notice, this.note].filter(Boolean).join('  ') || null
-    this.view.send('strip', { label: this.label, cmdline: identity.shownCmdline(this.cmdline), cwd: identity.tildify(this.cwd), notice })
+    this.view.send('strip', { label: this.label, cmdline: identity.shownCmdline(this.cmdline), cwd: identity.tildify(this.cwd), notice: this.notice })
   }
 
   // The live command line follows any exec in a wrapper script, and the

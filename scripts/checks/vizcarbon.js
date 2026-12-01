@@ -32,7 +32,7 @@
 // every text the probe reports and the box of the pane's drop-down.
 // No page or console error. Frames go to OUT/carbon-<phase>.png. Fakes
 // only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -263,7 +263,7 @@ function check (ok, msg, seen) {
   // Three panes, as vizmodes.js measures its sets.
   await size(720, 460)
   while ((await state()).panes.length < 3) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     await sleep(900)
   }
   const sets = ['carbon', 'gravity', 'quantum']
@@ -301,7 +301,7 @@ function check (ok, msg, seen) {
   }
   // Four panes of 360 by 230, all in Carbon at full activity.
   while ((await state()).panes.length < 4) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     await sleep(900)
   }
   while ((await tabs()).length > 4) {

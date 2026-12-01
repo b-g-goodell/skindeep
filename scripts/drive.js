@@ -83,6 +83,19 @@ async function shot (win, file) {
   return file
 }
 
+// A tab as the chooser's own defaults make it, the way Open does with no
+// field touched: the active tab's agent, profile and folder, the window's
+// command with the options its provider carries.
+async function openDefaultTab (win) {
+  const r = await win.evaluate(async () => {
+    const s = await window.skinned.chooser()
+    const a = s.agents.find(x => x.kind === s.agent)
+    return window.skinned.chooserOpen({ agent: s.agent, profile: a.profile, folder: s.folder, line: a.line, snapshot: s.snapshot, codeMode: s.codeMode })
+  })
+  if (r && r.error) throw new Error(`openDefaultTab: ${r.error}`)
+  return r
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-module.exports = { launch, probe, childPid, openMenu, shot, sleep }
+module.exports = { launch, probe, childPid, openMenu, openDefaultTab, shot, sleep }

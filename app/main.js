@@ -178,7 +178,7 @@ function tabView (tab) {
 // 0037), { id, name, lineage, accounts, binds }, or null: the command
 // then runs through the tool, file is the tool's, and the adapters read
 // the snapshot's paths through its binds.
-function makeTab (id, { cmd, cwd, env = process.env, file = resolved, note = null, monitor = null, dashboard = false, snapshot = null }) {
+function makeTab (id, { cmd, cwd, env = process.env, file = resolved, monitor = null, dashboard = false, snapshot = null }) {
   if (monitor) return makeMonitor(id, monitor)
   if (dashboard) return makeDashboard(id)
   const dir = path.join(runDir, `tab-${id}`)
@@ -188,7 +188,7 @@ function makeTab (id, { cmd, cwd, env = process.env, file = resolved, note = nul
   const wrap = snapshot ? argv => snapshots.wrap(snapshot.id, argv) : null
   const agent = open({ cmd, cwd, env, runDir: dir, root: runtime.base(), store: runtime.settingsDir(), options: opts, bus, log, outside })
   const tab = { id, cmd, cwd, env, file, snapshot, dir, bus, agent, label: identity.label(cmd, env, kindOf(cmd), snapshot && snapshot.name) }
-  tab.session = new Session({ file, argv: cmd, cwd, env, label: tab.label, note, adapters: [agent], view: tabView(tab), tell: cli.tell, log, execError: path.join(dir, 'exec-error'), screen: () => screenOf(tab), wrap })
+  tab.session = new Session({ file, argv: cmd, cwd, env, label: tab.label, adapters: [agent], view: tabView(tab), tell: cli.tell, log, execError: path.join(dir, 'exec-error'), screen: () => screenOf(tab), wrap })
   return tab
 }
 
@@ -247,27 +247,6 @@ function liveCwd (tab) {
     if (fs.statSync(d).isDirectory()) return d
   } catch (e) {}
   return tab.cwd
-}
-
-// What a new tab did not carry, for its strip, cut to fit.
-function droppedNote (dropped) {
-  if (!dropped.length) return null
-  const s = dropped.map(identity.quote).join(' ')
-  return 'not carried: ' + (s.length > 60 ? s.slice(0, 57) + '...' : s)
-}
-
-// New tab (decision 0023): the window's command with the options its
-// provider carries, never those of one session, in the active tab's
-// folder.
-function newTab () {
-  const from = tabs.active
-  const { args, dropped } = carry(opts.cmd)
-  try {
-    tabs.add({ cmd: [opts.cmd[0], ...args], cwd: from ? liveCwd(from) : process.cwd(), note: droppedNote(dropped) })
-  } catch (e) {
-    log(`new tab: ${e.stack || e}`)
-    problem('New tab failed', e.message)
-  }
 }
 
 // The home scan's config dirs (decision 0025), for the chooser and the
@@ -777,7 +756,6 @@ on('pty:ready', (_e, id, cols, rows) => {
 on('tab:pop', (e, id, x, y) => popTab(senderWin(e), id, x, y))
 on('pty:input', (_e, id, d) => { const t = tabOf(id); if (t) t.session.input(d) })
 on('pty:resize', (_e, id, cols, rows) => { const t = tabOf(id); if (t) t.session.resize(cols, rows) })
-on('tab:new', () => newTab())
 on('tab:close', (_e, id) => tabs.close(id === null ? tabs.active && tabs.active.id : id))
 on('tab:activate', (_e, id) => tabs.activate(id))
 on('tab:step', (_e, d) => tabs.step(d === -1 ? -1 : 1))
@@ -904,8 +882,6 @@ handle('skin:open', async e => {
 handle('house:get', () => ({ problems, unseen: problems.length - problemsSeen }))
 on('house:seen', () => { problemsSeen = problems.length })
 handle('house:forget', () => {
-  // The models of New tab... for Antigravity, read in the background.
-  antigravity.listModels(process.env)
   try { last.forget(lastDir) } catch (e) { return { error: `forget: ${e.message}` } }
   return { note: 'Forgotten. The next launch opens the default skin, unless a window records another.' }
 })
@@ -928,6 +904,8 @@ handle('house:clear', () => {
 Menu.setApplicationMenu(null)
 
 app.whenReady().then(async () => {
+  // The models of New tab... for Antigravity, read in the background.
+  antigravity.listModels(process.env)
   if (raced) {
     const { response } = await dialog.showMessageBox({
       type: 'question',

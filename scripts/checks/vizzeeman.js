@@ -17,7 +17,7 @@
 // of a small one, 360 by 230, and no two texts overlap in any.
 // No page or console error. Frames go to OUT/zeeman-<phase>.png. Fakes
 // only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const D = require('../../app/viz/carbon-data')
@@ -277,7 +277,7 @@ function turned (a, b, u) {
   await save(0, 'full')
   await size(720, 460)
   while ((await state()).panes.length < 4) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     await sleep(900)
   }
   while ((await tabs()).length > 4) {

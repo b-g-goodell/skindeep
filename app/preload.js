@@ -13,7 +13,6 @@ contextBridge.exposeInMainWorld('skinned', {
   popTab: (id, x, y) => ipcRenderer.send('tab:pop', id, x, y),
   tabs: () => ipcRenderer.invoke('tabs:get'),
   onTabs: fn => ipcRenderer.on('tabs', (_e, s) => fn(s)),
-  newTab: () => ipcRenderer.send('tab:new'),
   closeTab: id => ipcRenderer.send('tab:close', id),
   activateTab: id => ipcRenderer.send('tab:activate', id),
   stepTab: d => ipcRenderer.send('tab:step', d),

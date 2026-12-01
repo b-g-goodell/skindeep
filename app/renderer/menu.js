@@ -201,8 +201,7 @@ window.AppMenu = (function () {
   async function fileMenu () {
     const tm = await api.tabsMenu()
     return () => {
-      item('New tab', then(() => api.newTab()), '', 'Ctrl+Shift+T')
-      item('New tab...', then(() => window.Chooser.open()))
+      item('New tab...', then(() => window.Chooser.open()), '', 'Ctrl+Shift+T')
       // Reopen and Duplicate resume or fork the session, else start a new one.
       const fresh = e => e && e.fresh ? ' (new session)' : ''
       item('Reopen closed tab' + fresh(tm.reopen), tm.reopen ? then(() => api.reopenTab()) : null, tm.reopen ? '' : 'disabled')

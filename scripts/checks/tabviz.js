@@ -21,7 +21,7 @@
 // it, and at eight tabs. The window goes to OUT/<skin>-<tag>.png, the
 // strip to OUT/<skin>-<tag>-strip.png and three times as large to
 // OUT/<skin>-<tag>-strip3.png, to look at.
-const { launch, probe, shot, sleep } = require('../drive.js')
+const { launch, probe, shot, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -114,7 +114,7 @@ async function costOf (root, open) {
   const viz = open ? await vizOf(app) : null
   await sleep(2000)
   for (let k = 1; k < 6; k++) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     await sleep(900)
   }
   await sleep(5000)
@@ -219,7 +219,7 @@ async function lookAt (skin) {
   try {
     await sleep(2000)
     for (let k = 1; k < 4; k++) {
-      await win.evaluate(() => window.skinned.newTab())
+      await openDefaultTab(win)
       await sleep(900)
     }
     // A tab's child starts once its terminal has a size, so its pid can
@@ -280,7 +280,7 @@ async function lookAt (skin) {
     await sleep(1200)
     await shots('quarter')
     for (let k = 4; k < 8; k++) {
-      await win.evaluate(() => window.skinned.newTab())
+      await openDefaultTab(win)
       await sleep(700)
     }
     await sleep(3000)

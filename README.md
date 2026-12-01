@@ -59,7 +59,9 @@ A bare Codex launch defaults to
 Codex selected in **New tab...**. **New tab...** also offers Antigravity,
 Google's `agy`, whose bare launch defaults to
 `agy --dangerously-skip-permissions --model gemini-4-carbon-medium`, on
-its one profile `~/.gemini`. An `agy` tab gets the generic meters only.
+its one profile `~/.gemini`. An `agy` tab gets the generic meters only. A Model row lists the models
+of `agy models`, the Orchestrators too. Code Mode shows for Claude Code
+alone.
 An explicit command with arguments keeps its supplied options.
 
 The three bars at the top left open menus grouped by task: **File** for
@@ -78,7 +80,7 @@ inside one of its snapshots of the agent configuration, a fresh install
 or a fork of the live one, as [decision
 0037](docs/decisions/0037-snapshot-tabs.md) says.
 
-Ctrl+Shift+T opens a tab, Ctrl+Shift+W closes one and
+Ctrl+Shift+T opens **New tab...**, Ctrl+Shift+W closes a tab and
 Ctrl+Tab moves between them, and you can drag a tab out to give it its
 own window, or right click it to rename it. Ctrl+Shift+C copies,
 Ctrl+Shift+V pastes and Ctrl+click opens a link, while a bare Ctrl+V

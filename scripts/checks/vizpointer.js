@@ -10,7 +10,7 @@
 // camera and throws nothing, and a click in a pane of a split window
 // leaves every pane's mode as it was. No page or console error. Frames
 // go to OUT/quantum-*.png. Fakes only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const { MODES } = require('../../app/viz/modes')
@@ -152,7 +152,7 @@ async function until (get, ok, ms, step = 100) {
   check(c1.turns === c0.turns + 1 && c1.thrown === c0.thrown, 'want the camera turned and no moon thrown', c1)
 
   // A split window: a click in pane 2 steps no pane.
-  for (let i = 0; i < 2; i++) await win.evaluate(() => window.skinned.newTab())
+  for (let i = 0; i < 2; i++) await openDefaultTab(win)
   let s = await until(state, s => s.panes.length === 3 && s.panes.every(q => q.mode), 30000)
   check(s.panes.length === 3, 'want three panes', s.panes)
   await sleep(1000)

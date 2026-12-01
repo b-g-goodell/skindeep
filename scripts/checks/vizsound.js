@@ -10,7 +10,7 @@
 // a node process that starts late under host load, and the fake's tone
 // fades to silence every 2 s, so one read at a fixed time can land
 // before the first sample or in the fade.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -68,7 +68,7 @@ async function run (fail) {
   const kids = () => recorders(pids.electron)
   // The page's sound state, its captions and the recorders, at once.
   const look = async () => ({ s: (await state()).sound, c: await caption(), k: kids() })
-  await win.evaluate(() => window.skinned.newTab())
+  await openDefaultTab(win)
   const [two, t2] = await until(caption, c => c.length === 2, 30000)
   console.log('panes', JSON.stringify(two), `${t2} ms`)
   const r = await win.evaluate(() => window.skinned.selectVizInput('sound'))

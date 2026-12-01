@@ -23,7 +23,7 @@ const MENUS = ['File', 'Agents', 'Skins', 'Visualization', 'Settings', 'Help']
 // The entries each menu holds, headings and flyout rows included, in
 // order. Skins lists the shipped skins after its heading.
 const WANT = {
-  File: ['New tab', 'New tab...', 'Reopen closed tab', 'Duplicate tab', 'Next tab', 'Previous tab', 'Close tab'],
+  File: ['New tab...', 'Reopen closed tab', 'Duplicate tab', 'Next tab', 'Previous tab', 'Close tab'],
   Settings: ['Terminal font size', 'Skin text size', 'Window text size', 'Reset panel sizes'],
   Help: ['Session notices', 'No problems reported', 'Open log folder', 'Clear logs'],
   Agents: ['Agent sessions', 'Sessions dashboard'],

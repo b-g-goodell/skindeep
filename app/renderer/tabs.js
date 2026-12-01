@@ -6,7 +6,8 @@
 // released outside the window leaves for a new window there. A tab with
 // a session draws its visualization (tabviz.js), and a tab in the
 // background marks output not yet seen. The tab chords are keys that send
-// the CLI nothing: Ctrl+Shift+T, Ctrl+Shift+W, Ctrl+Tab, Ctrl+Shift+Tab.
+// the CLI nothing: Ctrl+Shift+T (the chooser), Ctrl+Shift+W, Ctrl+Tab,
+// Ctrl+Shift+Tab.
 // A right click on a tab opens a drop-down with Rename, which edits the
 // tab's name in place (decision 0032).
 
@@ -171,7 +172,7 @@ window.TabStrip = (function () {
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented || editor || !e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('modal')) return
     let act = null
-    if (e.shiftKey && e.code === 'KeyT') act = () => api.newTab()
+    if (e.shiftKey && e.code === 'KeyT') act = () => window.Chooser.open()
     else if (e.shiftKey && e.code === 'KeyW') act = () => api.closeTab(null)
     else if (e.code === 'Tab') act = () => api.stepTab(e.shiftKey ? -1 : 1)
     if (!act) return
