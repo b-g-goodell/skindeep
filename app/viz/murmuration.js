@@ -104,6 +104,105 @@
 
   const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t)
   const rgb = c => `rgb(${c.map(v => Math.round(v)).join(', ')})`
+  // The glow's colour, the darkening of the sky's corners by the
+  // vignette, and the even steps of the sky's ramp.
+  const GLOW = [255, 200, 140]
+  const VIG = 0.12
+  const RAMP = 32
+
+  // A colour a share t of the way from p to q: mixed in Oklab where
+  // colour.js is loaded, in RGB where it is not.
+  function lerpC (p, q, t) {
+    const V = typeof window !== 'undefined' && window.VizColor
+    return V ? V.oklabLerp(p, q, t) : mix(p, q, t)
+  }
+
+  // The sky's stops, zenith to horizon: the zenith, a mix of the two at
+  // 0.65, the horizon.
+  const stops = s => [[0, s.zen], [0.65, lerpC(s.zen, s.hor, 0.55)], [1, s.hor]]
+
+  // The sky's ramp: RAMP + 1 even steps from zenith to horizon, each
+  // mixed in Oklab between its stops, as RGB triples.
+  function skyRamp (s) {
+    const st = stops(s)
+    const out = new Float32Array(3 * (RAMP + 1))
+    for (let i = 0; i <= RAMP; i++) {
+      const t = i / RAMP
+      const k = t < st[1][0] ? 0 : 1
+      const [t0, c0] = st[k]
+      const [t1, c1] = st[k + 1]
+      out.set(lerpC(c0, c1, (t - t0) / (t1 - t0)), 3 * i)
+    }
+    return out
+  }
+
+  // The sky drawn straight into g by gradients, with no dither or
+  // vignette: where no canvas or no ImageData is to be had.
+  function skyDirect (g, s, w, h) {
+    const gr = g.createLinearGradient(0, 0, 0, h)
+    for (const [t, c] of stops(s)) gr.addColorStop(t, rgb(c))
+    g.fillStyle = gr
+    g.fillRect(0, 0, w, h)
+    if (s.glow > 0.02) {
+      const gx = s.morning ? w * 1.05 : -w * 0.05
+      const gl = g.createRadialGradient(gx, h, 0, gx, h, 0.9 * Math.max(w, h))
+      gl.addColorStop(0, `rgba(${GLOW.join(', ')}, ${0.55 * s.glow})`)
+      gl.addColorStop(1, `rgba(${GLOW.join(', ')}, 0)`)
+      g.fillStyle = gl
+      g.fillRect(0, 0, w, h)
+    }
+  }
+
+  // The sky painted pixel by pixel into g: the ramp, the glow from the
+  // low corner the sun is near, a slight vignette, and a triangular
+  // dither of two LSB from a hash of the pixel, so a repaint of the same
+  // sky gives the same bytes. False where g gives no ImageData.
+  function skyPixels (g, s, w, h) {
+    const img = g.createImageData(w, h)
+    if (!img || !img.data) return false
+    const d = img.data
+    const ramp = skyRamp(s)
+    const ga = s.glow > 0.02 ? 0.55 * s.glow : 0
+    const gx = s.morning ? w * 1.05 : -w * 0.05
+    const iR = 1 / (0.9 * Math.max(w, h))
+    const hx = w / 2
+    const hy = h / 2
+    const iD = VIG / (hx * hx + hy * hy)
+    for (let y = 0; y < h; y++) {
+      const u = (y + 0.5) / h * RAMP
+      const i = Math.min(RAMP - 1, Math.floor(u))
+      const f = u - i
+      const j = 3 * i
+      const r0 = ramp[j] + (ramp[j + 3] - ramp[j]) * f
+      const g0 = ramp[j + 1] + (ramp[j + 4] - ramp[j + 1]) * f
+      const b0 = ramp[j + 2] + (ramp[j + 5] - ramp[j + 2]) * f
+      const dy = h - y
+      const vy = (y - hy) * (y - hy)
+      for (let x = 0; x < w; x++) {
+        let r = r0
+        let gg = g0
+        let b = b0
+        if (ga > 0) {
+          const a = ga * Math.max(0, 1 - Math.sqrt((x - gx) * (x - gx) + dy * dy) * iR)
+          r += (GLOW[0] - r) * a
+          gg += (GLOW[1] - gg) * a
+          b += (GLOW[2] - b) * a
+        }
+        const v = 1 - ((x - hx) * (x - hx) + vy) * iD
+        let q = Math.imul(x, 73856093) ^ Math.imul(y, 19349663)
+        q = Math.imul(q ^ (q >>> 15), 0x85ebca6b)
+        q ^= q >>> 13
+        const p = Math.imul(q ^ (q >>> 16), 0x27d4eb2d)
+        const o = 4 * (y * w + x)
+        d[o] = r * v + ((q & 255) - ((q >>> 8) & 255)) / 255
+        d[o + 1] = gg * v + (((q >>> 16) & 255) - (q >>> 24)) / 255
+        d[o + 2] = b * v + ((p & 255) - ((p >>> 8) & 255)) / 255
+        d[o + 3] = 255
+      }
+    }
+    g.putImageData(img, 0, 0)
+    return true
+  }
 
   // The sky's colours at hour h, the session's idle level darkening it.
   function skyAt (h, idle) {
@@ -618,6 +717,27 @@
     let wind = 0
     const mark = {}
     let press = null
+    // The sky, cached on a canvas of its own where a document gives one,
+    // with the stops, the glow's level, its side and the size it was
+    // painted at.
+    const cache = { c: typeof document !== 'undefined' ? document.createElement('canvas') : null, w: 0, h: 0, zen: null, hor: null, glow: -1, morning: null }
+    // A colour a level or more from the one painted.
+    const moved = (p, q) => !q || p.some((v, k) => Math.abs(v - q[k]) >= 1)
+    // The sky into g: the cached canvas blitted, painted again first when
+    // a stop or the glow has moved a level or the pane has resized.
+    function drawSky (s, w, h) {
+      const C = cache.c
+      if (!C) return skyDirect(g, s, w, h)
+      const glow = s.glow > 0.02 ? 0.55 * 255 * s.glow : 0
+      if (cache.w !== w || cache.h !== h || moved(s.zen, cache.zen) || moved(s.hor, cache.hor) || Math.abs(glow - cache.glow) >= 1 || s.morning !== cache.morning) {
+        C.width = w
+        C.height = h
+        const cg = C.getContext('2d', { willReadFrequently: true })
+        if (!skyPixels(cg, s, w, h)) skyDirect(cg, s, w, h)
+        Object.assign(cache, { w, h, zen: s.zen.slice(), hor: s.hor.slice(), glow, morning: s.morning })
+      }
+      g.drawImage(C, 0, 0)
+    }
     // The camera. World to screen: [x, y, depth], depth <= 0 behind.
     function project (x, y, z) {
       const dz = z - EYE
@@ -802,20 +922,7 @@
       const now = new Date()
       const sky = skyAt(now.getHours() + now.getMinutes() / 60, calm)
       g.setTransform(1, 0, 0, 1, 0, 0)
-      const gr = g.createLinearGradient(0, 0, 0, h)
-      gr.addColorStop(0, rgb(sky.zen))
-      gr.addColorStop(0.65, rgb(mix(sky.zen, sky.hor, 0.55)))
-      gr.addColorStop(1, rgb(sky.hor))
-      g.fillStyle = gr
-      g.fillRect(0, 0, w, h)
-      if (sky.glow > 0.02) {
-        const gx = sky.morning ? w * 1.05 : -w * 0.05
-        const gl = g.createRadialGradient(gx, h, 0, gx, h, 0.9 * Math.max(w, h))
-        gl.addColorStop(0, `rgba(255, 200, 140, ${0.55 * sky.glow})`)
-        gl.addColorStop(1, 'rgba(255, 200, 140, 0)')
-        g.fillStyle = gl
-        g.fillRect(0, 0, w, h)
-      }
+      drawSky(sky, w, h)
 
       // The starlings: each bird's specks, each a stroke along its wings
       // as they show from the ground, darker the more of their area
