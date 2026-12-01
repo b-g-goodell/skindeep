@@ -357,6 +357,7 @@ function expand (node, rules, color, last, rand) {
 
 // The UCT search's move for color, or -1 for a pass, yielding to the
 // event loop every few ms so that the main process keeps its frames.
+// opts.stats, when given, gets the rollouts run.
 function search (rules, color, last, komi, level, opts) {
   const rand = opts.rand || Math.random
   const { rollouts, budget } = effort(level)
@@ -388,7 +389,8 @@ function search (rules, color, last, komi, level, opts) {
       node = best
       mover = 3 - mover
     }
-    if (node.n >= EXPAND) {
+    // A node expands after EXPAND real visits, its prior's not counted.
+    if (node.n - PRIOR >= EXPAND) {
       expand(node, b, mover, prev, rand)
       if (node.children.length) {
         const c = node.children[0]
@@ -413,6 +415,7 @@ function search (rules, color, last, komi, level, opts) {
       if (done < max && Date.now() < deadline) return setImmediate(slice)
       let best = root.children[0]
       for (const c of root.children) if (c.n > best.n) best = c
+      if (opts.stats) opts.stats.rollouts = done
       resolve(best.move)
     }
     setImmediate(slice)
@@ -531,11 +534,11 @@ function detectEngine (env = process.env, home = os.homedir()) {
 // A GTP engine process: send(command) answers the response's text, or
 // rejects on a failure response or the process's end.
 class Gtp {
-  constructor (bin, args, log = () => {}) {
+  constructor (bin, args, log = () => {}, env = process.env) {
     this.queue = []
     this.buf = ''
     this.dead = null
-    this.child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], env })
     this.child.stdout.setEncoding('utf8')
     this.child.stdout.on('data', d => this.read(d))
     this.child.stderr.on('data', () => {})
@@ -599,6 +602,7 @@ class GoGame {
     this.gtpMoves = null
     this.gen = 0
     this.pending = Promise.resolve()
+    this.chain = Promise.resolve()
     this.thinking = false
     this.difficulty = clampLevel(opts.difficulty || 5)
     this.newGame(opts)
@@ -729,8 +733,12 @@ class GoGame {
   setDifficulty (d) {
     this.difficulty = clampLevel(d)
     if (this.gtp && !this.engine.restart) {
-      for (const c of this.engine.tune(this.difficulty)) this.gtp.send(c).catch(e => this.log(`go engine: ${e.message}`))
-      this.gtpLevel = this.difficulty
+      const level = this.difficulty
+      this.serial(async () => {
+        if (!this.gtp) return
+        for (const c of this.engine.tune(level)) await this.gtp.send(c)
+        this.gtpLevel = level
+      }).catch(e => this.log(`go engine: ${e.message}`))
     }
     this.emit()
     return this.state()
@@ -750,12 +758,15 @@ class GoGame {
     const color = this.toMove()
     this.thinking = true
     this.emit()
-    this.pending = this.think(color).catch(e => {
+    // A request outrun by an undo, a new game or the end answers null,
+    // and its failure changes no engine.
+    this.pending = this.think(color, token).catch(e => {
+      if (token !== this.gen) return null
       this.log(`go engine: ${e.message}`)
       this.fallback(e.message)
       return this.builtin(color)
     }).then(move => {
-      if (token !== this.gen || this.over) return
+      if (move === null || token !== this.gen || this.over) return
       this.thinking = false
       this.apply(color, move)
     }).catch(e => this.log(`go engine: ${e.message}`))
@@ -774,22 +785,40 @@ class GoGame {
     this.engine = BUILTIN
   }
 
-  // The computer's move: a point, -1 for a pass, or 'resign'.
-  async think (color) {
+  // fn after every external engine's request before it, so that a
+  // stale request and a new one never interleave.
+  serial (fn) {
+    const p = this.chain.then(fn)
+    this.chain = p.catch(() => {})
+    return p
+  }
+
+  // The computer's move: a point, -1 for a pass, 'resign', or null when
+  // token is outrun. While a genmove is out the engine's moves are
+  // unknown, so a request outrun leaves the next to replay the game.
+  async think (color, token) {
     if (this.engine.name === 'builtin') return this.builtin(color)
-    await this.sync()
-    const reply = (await this.gtp.send(`genmove ${colorName(color)}`)).toLowerCase()
-    if (reply === 'resign') return 'resign'
-    const v = parseGtpCoord(reply, this.size)
-    if (!v) throw new Error(`unreadable move ${reply}`)
-    const i = v.pass ? -1 : v.y * this.size + v.x
-    if (i >= 0 && !this.rules.legal(i, color)) {
+    return this.serial(async () => {
+      if (token !== this.gen) return null
+      if (this.engine.name === 'builtin') return this.builtin(color)
+      await this.sync()
+      if (token !== this.gen) return null
+      const known = this.gtpMoves
       this.gtpMoves = null
-      this.log(`go engine: ${this.engine.name} played ${reply}, illegal here`)
-      return this.builtin(color)
-    }
-    this.gtpMoves.push({ color, i })
-    return i
+      const reply = (await this.gtp.send(`genmove ${colorName(color)}`)).toLowerCase()
+      if (token !== this.gen) return null
+      if (reply === 'resign') return 'resign'
+      const v = parseGtpCoord(reply, this.size)
+      if (!v) throw new Error(`unreadable move ${reply}`)
+      const i = v.pass ? -1 : v.y * this.size + v.x
+      if (i >= 0 && !this.rules.legal(i, color)) {
+        this.log(`go engine: ${this.engine.name} played ${reply}, illegal here`)
+        return this.builtin(color)
+      }
+      known.push({ color, i })
+      this.gtpMoves = known
+      return i
+    })
   }
 
   // The external engine started at this level and told this game's
@@ -800,7 +829,7 @@ class GoGame {
       this.gtp = null
     }
     if (!this.gtp || this.gtp.dead) {
-      this.gtp = new Gtp(this.engine.path, this.engine.args(this.difficulty), this.log)
+      this.gtp = new Gtp(this.engine.path, this.engine.args(this.difficulty), this.log, this.env)
       this.gtpLevel = this.difficulty
       this.gtpMoves = null
       for (const c of this.engine.tune(this.difficulty)) await this.gtp.send(c)
