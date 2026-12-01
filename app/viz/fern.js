@@ -139,12 +139,38 @@
 
   const still = () => 0
 
+  // A frond's colours: one Oklch lightness, a table of hue by chroma
+  // built once, read as 0..1. Without the colour module, HSL as before.
+  const LV = 8
+  let table = null
+  function tableOf (C) {
+    if (table) return table
+    table = new Float32Array(360 * LV * 3)
+    for (let h = 0; h < 360; h++) {
+      for (let c = 0; c < LV; c++) {
+        const v = C.oklch(0.7, 0.15 * c / (LV - 1), h)
+        for (let k = 0; k < 3; k++) table[3 * (h * LV + c) + k] = v[k] / 255
+      }
+    }
+    return table
+  }
+
   function create (canvas) {
     const out = canvas.getContext('2d')
     const buf = document.createElement('canvas')
     // On the CPU: the pixels are written there, and blitted once.
     const bg = buf.getContext('2d', { willReadFrequently: true })
     const mark = {}
+    // The colour of hue h in degrees, saturation 0..0.9 as the HSL path
+    // took it: an Oklch table entry, or HSL.
+    const tab = root.VizColor ? tableOf(root.VizColor) : null
+    const paint = tab
+      ? (h, sat) => {
+        const i = 3 * ((Math.round(((h % 360) + 360) % 360) % 360) * LV + Math.round(Math.max(0, Math.min(1, sat / 0.9)) * (LV - 1)))
+        return [tab[i], tab[i + 1], tab[i + 2]]
+      }
+      : (h, sat) => hsl(h, sat, 0.5)
+    const AMBER = tab ? 75 : 40
     const P = new Float64Array(4 * (NN + 1))
     const Q = new Float64Array(4 * (NP + 1))
     let img = null
@@ -171,23 +197,38 @@
     let gain = 1
     const flies = Array.from({ length: 40 }, () => ({ x: Math.random(), y: 0.25 + 0.65 * Math.random(), ph: 6.3 * Math.random(), v: 0.4 + Math.random() }))
 
-    // A line of light into the buffer, a dot a pixel.
+    // A line of light into the buffer, a step a pixel along its long
+    // axis. Each step's light is split between the two pixels it lies
+    // between across that axis, by the fractional part of its place.
     function line (x0, y0, x1, y1, r, g, b) {
       const dx = x1 - x0
       const dy = y1 - y0
       const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))))
       const sx = dx / n
       const sy = dy / n
+      const wide = Math.abs(dx) >= Math.abs(dy)
       let x = x0
       let y = y0
       for (let i = 0; i < n; i++) {
-        const ix = x | 0
-        const iy = y | 0
-        if (ix >= 0 && iy >= 0 && ix < bw && iy < bh) {
-          const at = iy * bw + ix
-          R[at] += r * gain
-          G[at] += g * gain
-          B[at] += b * gain
+        // Pixel centres at half integers.
+        const px = wide ? x | 0 : Math.floor(x - 0.5)
+        const py = wide ? Math.floor(y - 0.5) : y | 0
+        const f = wide ? y - 0.5 - py : x - 0.5 - px
+        const nx = wide ? px : px + 1
+        const ny = wide ? py + 1 : py
+        if (px >= 0 && py >= 0 && px < bw && py < bh) {
+          const at = py * bw + px
+          const k = (1 - f) * gain
+          R[at] += r * k
+          G[at] += g * k
+          B[at] += b * k
+        }
+        if (nx >= 0 && ny >= 0 && nx < bw && ny < bh) {
+          const at = ny * bw + nx
+          const k = f * gain
+          R[at] += r * k
+          G[at] += g * k
+          B[at] += b * k
         }
         x += sx
         y += sy
@@ -291,7 +332,7 @@
     }
 
     // The backdrop, once per size: the night, the far forest of the four
-    // species grown by the chaos game, the mist on the ground.
+    // species grown by the chaos game, the mist on the ground, a vignette.
     function backdrop () {
       base = new Uint8ClampedArray(3 * bw * bh)
       const sh = new Float32Array(bw * bh)
@@ -318,12 +359,16 @@
       }
       for (let iy = 0; iy < bh; iy++) {
         const mist = smooth((iy / bh - 0.5) / 0.5)
+        const v = iy / bh - 0.5
         for (let ix = 0; ix < bw; ix++) {
           const at = iy * bw + ix
           const d = sh[at] / (sh[at] + 2)
-          base[3 * at] = 3 + 10 * mist + 24 * d
-          base[3 * at + 1] = 6 + 22 * mist + 54 * d
-          base[3 * at + 2] = 14 + 30 * mist + 60 * d
+          // The vignette, baked: dark toward the corners.
+          const u = ix / bw - 0.5
+          const vig = 1 - 0.65 * Math.min(1, 2 * (u * u + v * v))
+          base[3 * at] = (3 + 10 * mist + 24 * d) * vig
+          base[3 * at + 1] = (6 + 22 * mist + 54 * d) * vig
+          base[3 * at + 2] = (14 + 30 * mist + 60 * d) * vig
         }
       }
     }
@@ -342,17 +387,23 @@
       const w0 = (0.12 + 0.35 * gust + 0.15 * L.treble) * (1 - 0.7 * idle)
       const ph = 1.3 * t + f.ph
       const n = strand(bx, by, f.lean + 0.06 * w0 * Math.sin(ph), H, c, T, f.side * 0.35, s => w0 * f.side * Math.sin(ph - 3.5 * s), P, NN)
-      // Hues drifting from the foot to the tip, moonlit at idle, amber
+      // Hues held in a band of 60 degrees about the frond's own, from
+      // the foot to the tip, drifting a little, moonlit at idle, amber
       // and dim as it withers, the newest brightest.
-      const drift = f.hue + 14 * t * (1 - 0.8 * idle)
+      const drift = f.hue + 8 * Math.sin(0.15 * t + f.ph) * (1 - 0.8 * idle)
       const sat = (0.9 - 0.6 * idle) * (1 - 0.6 * f.wither)
       const fresh = Math.max(0, 1 - (t - f.born) / 4)
       const lum = (0.25 + 0.75 * rank) * (1 - 0.35 * idle) * (1 - 0.7 * smooth(f.wither)) * (1 + 0.8 * fresh + 0.4 * wake * rank)
       const amp = 0.55 * lum
-      const tone = h => h + (40 - h) * f.wither
+      const tone = h => {
+        const m = ((h % 360) + 360) % 360
+        return m + (((AMBER - m + 540) % 360) - 180) * f.wither
+      }
+      // The band: u 0..1 along the blade is 44 degrees, the drift 16.
+      const band = u => tone(drift + 44 * (u - 0.5))
       for (let i = 1; i < n; i++) {
-        const v = hsl(tone(drift + 100 * P[4 * i + 3]), sat, 0.5)
-        const k = 1.2 * amp
+        const v = paint(band(P[4 * i + 3]), sat)
+        const k = 1.5 * amp
         line(P[4 * i - 4], P[4 * i - 3], P[4 * i], P[4 * i + 1], v[0] * k, v[1] * k, v[2] * k)
         line(P[4 * i - 4] + 1, P[4 * i - 3], P[4 * i] + 1, P[4 * i + 1], v[0] * k, v[1] * k, v[2] * k)
       }
@@ -378,7 +429,7 @@
         if (f.tint[j] > 0.02) {
           v = hsl(f.thue[j], 1, 0.55)
           k = Math.max(amp, 0.6) * (0.8 + 1.2 * f.tint[j])
-        } else v = hsl(tone(drift + 100 * s + 25), sat, 0.5)
+        } else v = paint(band(s), sat)
         const r = v[0] * k
         const g = v[1] * k
         const bb = v[2] * k
@@ -392,7 +443,7 @@
             const pl = lp * 0.16 * (1 - 0.8 * q / m) * cp
             for (let sd = -1; sd <= 1; sd += 2) {
               const aa = Q[4 * q + 2] + sd * 0.75
-              line(Q[4 * q], Q[4 * q + 1], Q[4 * q] + pl * Math.sin(aa), Q[4 * q + 1] - pl * Math.cos(aa), 0.8 * r, 0.8 * g, 0.8 * bb)
+              line(Q[4 * q], Q[4 * q + 1], Q[4 * q] + pl * Math.sin(aa), Q[4 * q + 1] - pl * Math.cos(aa), 0.55 * r, 0.55 * g, 0.55 * bb)
             }
           }
         }
@@ -515,7 +566,7 @@
           const g = G[i]
           const b = B[i]
           const o = 3 * i
-          px[i] = 0xff000000 | (Math.min(255, base[o + 2] + 280 * b / (b + K)) << 16) | (Math.min(255, base[o + 1] + 280 * g / (g + K)) << 8) | Math.min(255, base[o] + 280 * r / (r + K))
+          px[i] = 0xff000000 | (Math.min(255, base[o + 2] + 255 * b / (b + K)) << 16) | (Math.min(255, base[o + 1] + 255 * g / (g + K)) << 8) | Math.min(255, base[o] + 255 * r / (r + K))
         }
         bg.putImageData(img, 0, 0)
         out.imageSmoothingEnabled = true
