@@ -153,6 +153,11 @@
     }
   }
 
+  // The dither's scale for a value c, per unit of a hash byte's
+  // difference: held down within a level of black and white, so the
+  // clamp does not shift the mean.
+  const tri = c => Math.max(0, Math.min(1, c, 255 - c)) / 255
+
   // The sky painted pixel by pixel into g: the ramp, the glow from the
   // low corner the sun is near, a slight vignette, and a triangular
   // dither of two LSB from a hash of the pixel, so a repaint of the same
@@ -194,9 +199,12 @@
         q ^= q >>> 13
         const p = Math.imul(q ^ (q >>> 16), 0x27d4eb2d)
         const o = 4 * (y * w + x)
-        d[o] = r * v + ((q & 255) - ((q >>> 8) & 255)) / 255
-        d[o + 1] = gg * v + (((q >>> 16) & 255) - (q >>> 24)) / 255
-        d[o + 2] = b * v + ((p & 255) - ((p >>> 8) & 255)) / 255
+        r *= v
+        gg *= v
+        b *= v
+        d[o] = r + tri(r) * ((q & 255) - ((q >>> 8) & 255))
+        d[o + 1] = gg + tri(gg) * (((q >>> 16) & 255) - (q >>> 24))
+        d[o + 2] = b + tri(b) * ((p & 255) - ((p >>> 8) & 255))
         d[o + 3] = 255
       }
     }
