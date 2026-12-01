@@ -176,7 +176,22 @@
     }
     p.milkCanvas.hidden = !milk
     p.flatCanvas.hidden = !!milk
+    fade(p, !milk)
     caption(p)
+  }
+
+  // A Canvas2D mode fades in over 250 ms: opacity 0 with no transition,
+  // flushed, then 1 with one on the next frame. A milk mode shows at once.
+  function fade (p, on) {
+    const s = p.flatCanvas.style
+    s.transition = 'none'
+    s.opacity = on ? '0' : '1'
+    if (!on) return
+    void p.flatCanvas.offsetWidth
+    requestAnimationFrame(() => {
+      s.transition = 'opacity 250ms ease-out'
+      s.opacity = '1'
+    })
   }
 
   // Each pane's place, in the order of the frame.
