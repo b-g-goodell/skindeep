@@ -147,6 +147,10 @@
     let view = null
     let aim = null
     let thrown = 0
+    // Grains made so far: a grain's size is a hash of its number.
+    let made = 0
+    // The trails' fade owed, as a rate times time not yet painted.
+    let owed = 0
     // The waves, their grid of cells and the pair the probe watches.
     const field = new W.Field(C)
     const watch = new W.Watch(field, false)
@@ -154,6 +158,8 @@
     const gg = grid.getContext('2d', { willReadFrequently: true })
     let img = null
     let hs = null
+    // The ground's falloff from the pane's centre, a factor a cell.
+    let vig = new Float32Array(0)
     let vs = null
     const hv = [0, 0]
     // The waves as smoke (waves.js smoke), when env.waves() chooses it:
@@ -162,6 +168,13 @@
     const sg = sgrid.getContext('2d', { willReadFrequently: true })
     let simg = null
     let sbuf = null
+
+    // A grain of dust with a size of 1 to 2 px, fixed by a hash of its
+    // number.
+    function grain (x, y, vx, vy, hue) {
+      const z = 1 + ((Math.imul(++made, 2654435761) >>> 16) & 255) / 255
+      return { x, y, vx, vy, hue, z }
+    }
 
     function body (x, y, vx, vy, m, hue, star) {
       const b = { x, y, vx, vy, m, hue, star: !!star, r: radius(m, star), ax: 0, ay: 0 }
@@ -204,7 +217,7 @@
         const r = 90 + Math.random() * 35
         const a = Math.random() * Math.PI * 2
         const v = Math.sqrt(900 / r)
-        dust.push({ x: r * Math.cos(a), y: r * Math.sin(a), vx: -v * Math.sin(a), vy: v * Math.cos(a), hue: 40 })
+        dust.push(grain(r * Math.cos(a), r * Math.sin(a), -v * Math.sin(a), v * Math.cos(a), 40))
       }
       centre(bodies)
     }
@@ -250,7 +263,7 @@
         for (let k = 0; k < 14; k++) {
           const a = k / 14 * Math.PI * 2
           const v = 0.3 + Math.random() * 0.5
-          dust.push({ x: p.x + (p.r + 3) * Math.cos(a), y: p.y + (p.r + 3) * Math.sin(a), vx: p.vx + v * Math.cos(a), vy: p.vy + v * Math.sin(a), hue: p.hue })
+          dust.push(grain(p.x + (p.r + 3) * Math.cos(a), p.y + (p.r + 3) * Math.sin(a), p.vx + v * Math.cos(a), p.vy + v * Math.sin(a), p.hue))
         }
       }
       trim()
@@ -308,6 +321,16 @@
         vs = new Float32Array(gw * gh)
       }
       const px = img.data
+      if (vig.length !== gw * gh) {
+        vig = new Float32Array(gw * gh)
+        for (let j = 0; j < gh; j++) {
+          for (let i = 0; i < gw; i++) {
+            const u = i / (gw - 1) - 0.5
+            const t = j / (gh - 1) - 0.5
+            vig[j * gw + i] = 1 - 0.6 * Math.min(1, 2 * (u * u + t * t))
+          }
+        }
+      }
       const traces = [...field.traces.values()]
       const k = 0.4 * dim
       // A cell and a half's light time.
@@ -330,14 +353,16 @@
         for (let i = 0; i < gw; i++) {
           const v = vs[j * gw + i] * k
           const o = 4 * (j * gw + i)
+          const f = vig[j * gw + i]
+          // A floor of deep blue under the waves, thinning to the edge.
           if (v >= 0) {
-            px[o] = 60 * v
-            px[o + 1] = 150 * v
-            px[o + 2] = 255 * v
+            px[o] = 5 * f + 60 * v
+            px[o + 1] = 7 * f + 150 * v
+            px[o + 2] = 14 * f + 255 * v
           } else {
-            px[o] = -255 * v
-            px[o + 1] = -150 * v
-            px[o + 2] = -60 * v
+            px[o] = 5 * f - 255 * v
+            px[o + 1] = 7 * f - 150 * v
+            px[o + 2] = 14 * f - 60 * v
           }
           px[o + 3] = 255
         }
@@ -363,6 +388,48 @@
       g.imageSmoothingEnabled = true
       const d = cell / W.SUB
       g.drawImage(sgrid, 0, 0, tw, th, -d / 2, -d / 2, tw * d, th * d)
+    }
+
+    // A star's glow, painted once a hue at full alpha: the disc's radius
+    // 1/3.2 of the sprite's half width, the gradient as it was drawn.
+    const glows = new Map()
+    function glowOf (hue) {
+      let c = glows.get(hue)
+      if (c) return c
+      c = document.createElement('canvas')
+      c.width = c.height = 96
+      const sgl = c.getContext('2d', { willReadFrequently: true })
+      const glow = sgl.createRadialGradient(48, 48, 48 * 0.3 / 3.2, 48, 48, 48)
+      glow.addColorStop(0, `hsla(${hue}, 100%, 85%, 1)`)
+      glow.addColorStop(0.35, `hsla(${hue}, 100%, 60%, 0.35)`)
+      glow.addColorStop(1, `hsla(${hue}, 100%, 50%, 0)`)
+      sgl.fillStyle = glow
+      sgl.fillRect(0, 0, 96, 96)
+      glows.set(hue, c)
+      return c
+    }
+
+    // A planet's disc with its highlight toward +x, painted once a hue.
+    const discs = new Map()
+    function planetOf (hue, comet) {
+      const key = hue + (comet ? 'c' : '')
+      let c = discs.get(key)
+      if (c) return c
+      c = document.createElement('canvas')
+      c.width = c.height = 32
+      const pg = c.getContext('2d', { willReadFrequently: true })
+      const sat = comet ? 40 : 80
+      const lit = comet ? 85 : 62
+      const shade = pg.createRadialGradient(22, 16, 0, 16, 16, 16)
+      shade.addColorStop(0, `hsl(${hue}, ${sat - 25}%, ${Math.min(96, lit + 24)}%)`)
+      shade.addColorStop(0.45, `hsl(${hue}, ${sat}%, ${lit}%)`)
+      shade.addColorStop(1, `hsl(${hue}, ${sat}%, ${lit - 28}%)`)
+      pg.fillStyle = shade
+      pg.beginPath()
+      pg.arc(16, 16, 15.5, 0, Math.PI * 2)
+      pg.fill()
+      discs.set(key, c)
+      return c
     }
 
     seed()
@@ -407,13 +474,26 @@
         const cy = h / 2
         view = { s, cx, cy }
         // Trails: long while busy, gone while idle, when time all but
-        // stops. They fade by 0.04 to 0.2 each 1/60 s.
-        tg.fillStyle = `rgba(0, 0, 0, ${1 - Math.pow(1 - (0.04 + 0.16 * L.idle), 60 * dt)})`
-        tg.fillRect(0, 0, w, h)
+        // stops. They fade by 0.04 to 0.2 each 1/60 s, painted when the
+        // fade owed reaches a tenth: a fill of a few percent leaves 8 bit
+        // pixels where they were.
+        owed -= 60 * dt * Math.log(1 - (0.04 + 0.16 * L.idle))
+        if (1 - Math.exp(-owed) >= 0.1) {
+          tg.fillStyle = `rgba(0, 0, 0, ${1 - Math.exp(-owed)})`
+          tg.fillRect(0, 0, w, h)
+          owed = 0
+        }
         const dim = 1 - 0.45 * L.idle
+        // One fillStyle a hue.
+        const lots = new Map()
         for (const d of dust) {
-          tg.fillStyle = `hsla(${d.hue}, 70%, 75%, ${0.8 * dim})`
-          tg.fillRect(cx + d.x * s, cy + d.y * s, 1.5, 1.5)
+          const l = lots.get(d.hue)
+          if (l) l.push(d)
+          else lots.set(d.hue, [d])
+        }
+        for (const [hue, list] of lots) {
+          tg.fillStyle = `hsla(${hue}, 70%, 75%, ${0.8 * dim})`
+          for (const d of list) tg.fillRect(cx + d.x * s, cy + d.y * s, d.z, d.z)
         }
         tg.lineCap = 'round'
         for (const b of bodies) {
@@ -437,15 +517,22 @@
         g.globalCompositeOperation = 'source-over'
 
         // The bodies and the flares over the trails.
+        const sn = sun()
         for (const b of bodies) {
           const r = Math.max(2, b.r * s * (b.star ? 1 : 1.4))
           if (b.star) {
-            const glow = g.createRadialGradient(b.sx, b.sy, r * 0.3, b.sx, b.sy, r * 3.2)
-            glow.addColorStop(0, `hsla(${b.hue}, 100%, 85%, ${dim})`)
-            glow.addColorStop(0.35, `hsla(${b.hue}, 100%, 60%, ${0.35 * dim})`)
-            glow.addColorStop(1, `hsla(${b.hue}, 100%, 50%, 0)`)
-            g.fillStyle = glow
-            g.fillRect(b.sx - r * 3.2, b.sy - r * 3.2, r * 6.4, r * 6.4)
+            g.globalAlpha = dim
+            g.drawImage(glowOf(b.hue), b.sx - r * 3.2, b.sy - r * 3.2, r * 6.4, r * 6.4)
+            g.globalAlpha = 1
+          } else if (r >= 3.5 && b !== sn) {
+            // Lit from the heaviest body: the sprite's light is on +x.
+            g.save()
+            g.translate(b.sx, b.sy)
+            g.rotate(Math.atan2(sn.sy - b.sy, sn.sx - b.sx))
+            g.globalAlpha = dim
+            g.drawImage(planetOf(b.hue, b.comet), -r, -r, 2 * r, 2 * r)
+            g.restore()
+            continue
           }
           g.fillStyle = b.star ? `hsl(${b.hue}, 100%, ${90 * dim}%)` : `hsl(${b.hue}, ${b.comet ? 40 : 80}%, ${(b.comet ? 85 : 62) * dim}%)`
           g.beginPath()
@@ -454,11 +541,14 @@
         }
         flares = flares.filter(f => clock - f.t < 25)
         for (const f of flares) {
-          const a = 1 - (clock - f.t) / 25
+          // Eased out as a ring: the radius by 1 - (1 - u)^3, the line
+          // thinning, the alpha the square of what is left.
+          const u = (clock - f.t) / 25
+          const a = (1 - u) * (1 - u)
           g.strokeStyle = `rgba(255, 230, 170, ${a})`
-          g.lineWidth = 2
+          g.lineWidth = 0.5 + 1.5 * (1 - u)
           g.beginPath()
-          g.arc(cx + f.x * s, cy + f.y * s, (f.r + (clock - f.t) * 3) * s, 0, Math.PI * 2)
+          g.arc(cx + f.x * s, cy + f.y * s, (f.r + 75 * (1 - (1 - u) ** 3)) * s, 0, Math.PI * 2)
           g.stroke()
         }
         if (aim) {
