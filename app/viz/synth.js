@@ -20,6 +20,9 @@ window.Synth = (function () {
       this.voices = []
       this.level = { bass: 0, treble: 0, busy: 0, idle: 0 }
       this.target = { bass: 0, treble: 0, busy: 0, idle: 0 }
+      // A sharper copy of bass and treble for drawing: a fast attack and a
+      // slow release. level stays the clock of the simulations.
+      this.vis = { bass: 0, treble: 0 }
       // The seconds since the session's last activity, as the last frame
       // gave them, 0 while the sound output drives the signal: the clock
       // of what changes while idle rather than with the simulation's
@@ -99,6 +102,10 @@ window.Synth = (function () {
       this.t += dt
       const k = 1 - Math.exp(-dt * 6)
       for (const key of Object.keys(this.level)) this.level[key] += (this.target[key] - this.level[key]) * k
+      for (const key of Object.keys(this.vis)) {
+        const up = this.target[key] > this.vis[key]
+        this.vis[key] += (this.target[key] - this.vis[key]) * (1 - Math.exp(-dt * (up ? 20 : 3)))
+      }
       const L = this.level
       const t0 = this.t
       if (only) {
