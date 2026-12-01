@@ -29,8 +29,38 @@
     return x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a))
   }
 
+  // A radial falloff of colour rgb, opaque to mid, clear at the rim,
+  // painted once to an offscreen canvas of size px and stamped after.
+  // Without a document (the tests) there is no sprite and the caller
+  // makes the gradient itself.
+  const SPRITES = new Map()
+  function sprite (rgb, mid, size) {
+    if (typeof document === 'undefined') return null
+    const key = `${rgb}/${mid}`
+    let c = SPRITES.get(key)
+    if (!c) {
+      c = document.createElement('canvas')
+      c.width = c.height = size
+      const p = c.getContext('2d')
+      const h = size / 2
+      const grad = p.createRadialGradient(h, h, 0, h, h, h)
+      grad.addColorStop(0, `rgba(${rgb}, 1)`)
+      if (mid > 0) grad.addColorStop(mid, `rgba(${rgb}, 1)`)
+      grad.addColorStop(1, `rgba(${rgb}, 0)`)
+      p.fillStyle = grad
+      p.fillRect(0, 0, size, size)
+      SPRITES.set(key, c)
+    }
+    return c
+  }
+
   // A soft disc of colour rgb, opaque to 0.6, clear at 1.
   function backdrop (g, rgb) {
+    const sp = sprite(rgb, 0.6, 256)
+    if (sp) {
+      g.drawImage(sp, -1, -1, 2, 2)
+      return
+    }
     const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1)
     grad.addColorStop(0, `rgba(${rgb}, 1)`)
     grad.addColorStop(0.6, `rgba(${rgb}, 1)`)
@@ -39,7 +69,16 @@
     g.fillRect(-1, -1, 2, 2)
   }
 
+  // A linear falloff of colour rgb from alpha a at (x, y) to clear at r.
   function glow (g, x, y, r, rgb, a) {
+    const sp = sprite(rgb, 0, 128)
+    if (sp) {
+      const was = g.globalAlpha
+      g.globalAlpha = was * a
+      g.drawImage(sp, x - r, y - r, 2 * r, 2 * r)
+      g.globalAlpha = was
+      return
+    }
     const grad = g.createRadialGradient(x, y, 0, x, y, r)
     grad.addColorStop(0, `rgba(${rgb}, ${a})`)
     grad.addColorStop(1, `rgba(${rgb}, 0)`)
@@ -67,9 +106,10 @@
 
   // The scenes, innermost first. Each draws in a disc of radius 1 and
   // holds the scene before it at anchor, shrunk by R. under() draws
-  // beneath that inner scene, over() above it. s: { t, u, p, hue }, the
-  // time, the surprise's progress from 0 to 1 as the scene is revealed,
-  // an event's pulse from 1 down to 0, and its hue.
+  // beneath that inner scene, over() above it. s: { t, u, p, hue, px },
+  // the time, the surprise's progress from 0 to 1 as the scene is
+  // revealed, an event's pulse from 1 down to 0, its hue, and the pixels
+  // in a unit of the scene.
   const SCENES = [
     {
       name: 'atom',
@@ -326,13 +366,15 @@
         backdrop(g, '1, 1, 6')
         glow(g, 0, 0, 0.45, '255, 220, 170', 0.7)
         glow(g, 0.42, 0.22, 0.3, '255, 120, 170', 0.35)
+        // A star past 2 px is a glow, a smaller one a square.
         for (let c = 0; c < 3; c++) {
           g.fillStyle = `rgba(${STAR_RGB[c]}, 0.9)`
           for (const st of STARS) {
             if (st.c !== c) continue
             const tw = 0.7 + 0.3 * Math.sin(s.t * 2 + st.ph)
             const z = st.s * tw
-            g.fillRect(st.x - z / 2, st.y - z / 2, z, z)
+            if (z * s.px > 2) glow(g, st.x, st.y, z, STAR_RGB[c], 0.9)
+            else g.fillRect(st.x - z / 2, st.y - z / 2, z, z)
           }
         }
         // A supernova as the galaxy is revealed, and on an event.
@@ -413,10 +455,13 @@
         view = { level: n, S: at[n][0], x: at[n][1], y: at[n][2], t }
         const a0 = anchor(n)
         at[n - 1] = [S1 / R / R, at[n][1] + at[n][0] * a0[0], at[n][2] + at[n][0] * a0[1]]
-        const alpha = { [n - 1]: 1 - f, [n]: 1, [n + 1]: 1, [n + 2]: f }
+        // The innermost level fades out over f in [0, 0.6] and the
+        // outermost in over [0.4, 1], by a smoothstep, so the two
+        // double-expose only in [0.4, 0.6].
+        const alpha = { [n - 1]: 1 - smooth(f / 0.6), [n]: 1, [n + 1]: 1, [n + 2]: smooth((f - 0.4) / 0.6) }
         const role = k => k - n
         const levels = [n + 2, n + 1, n, n - 1].filter(k => alpha[k] > 0.01 && at[k][0] > 2)
-        const state = k => ({ t, u: role(k) <= 0 ? 1 : role(k) === 1 ? f : 0, p: role(k) === 0 ? pulse : 0, hue })
+        const state = k => ({ t, u: role(k) <= 0 ? 1 : role(k) === 1 ? f : 0, p: role(k) === 0 ? pulse : 0, hue, px: at[k][0] })
         const put = k => {
           const [S, x, y] = at[k]
           g.setTransform(S, 0, 0, S, x, y)
