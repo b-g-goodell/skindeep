@@ -144,9 +144,25 @@ test('engine: the built-in engine plays a legal move at every level on every siz
   }
 })
 
+test('engine: level 2 runs 30 rollouts and level 10 runs 500 when time allows', async t => {
+  const counts = []
+  for (const level of [2, 10]) {
+    const stats = {}
+    await builtinMove(new Rules(9), BLACK, -1, false, 6.5, level, { rand: seeded(), budget: 60000, stats })
+    counts.push(stats.rollouts)
+  }
+  assert.deepStrictEqual(counts, [30, 500])
+  // The rollouts level 10 reaches in its own 600 ms on 19 lines, for
+  // the record: a measurement, asserted only to be some.
+  const stats = {}
+  await builtinMove(new Rules(19), BLACK, -1, false, 7.5, 10, { rand: seeded(), stats })
+  t.diagnostic(`19x19 level 10: ${stats.rollouts} rollouts in the real budget`)
+  assert.ok(stats.rollouts > 0)
+})
+
 test('engine: the built-in engine takes a capture and passes on a won board after a pass', async () => {
   const b = board(['.X...', 'XOX..', '.....', '.....', '.....'])
-  const m = await builtinMove(b, BLACK, 1 * 5 + 2, false, 0.5, 6, { rand: seeded(), budget: 200, rollouts: 200 })
+  const m = await builtinMove(b, BLACK, 1 * 5 + 2, false, 0.5, 6, { rand: seeded(), budget: 60000, rollouts: 200 })
   assert.strictEqual(m, 2 * 5 + 1, 'black captures')
   const won = board(['..X..', '..X..', '..X..', '..X..', '..X..'])
   assert.strictEqual(await builtinMove(won, BLACK, -1, true, 0.5, 6, { rand: seeded() }), -1)
@@ -223,6 +239,134 @@ test('game: as white the user waits for the computer\'s first move', async () =>
   assert.strictEqual(s.toMove, WHITE)
   assert.strictEqual(g.undo().error, 'nothing to undo')
   assert.strictEqual(game({ size: 19 }).state().komi, 7.5)
+})
+
+// A fake GTP engine named gnugo: it logs its arguments and each command
+// to LOG, answers genmove with the first point it holds empty, and by
+// FAKE_MODE answers an occupied point (illegal), exits (exit), or waits
+// 300 ms first (slow).
+const FAKE = `#!/usr/bin/env node
+const fs = require('fs')
+const log = l => fs.appendFileSync(process.env.FAKE_LOG, l + '\\n')
+log('start ' + process.argv.slice(2).join(' '))
+const L = 'ABCDEFGHJKLMNOPQRST'
+let n = 9
+let taken = new Set()
+let lastPlayed = 'E5'
+let buf = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', d => {
+  buf += d
+  let k
+  while ((k = buf.indexOf('\\n')) >= 0) {
+    const line = buf.slice(0, k).trim()
+    buf = buf.slice(k + 1)
+    if (line) answer(line)
+  }
+})
+function answer (line) {
+  log(line)
+  const [cmd, ...a] = line.split(/\\s+/)
+  const ok = s => process.stdout.write('= ' + (s || '') + '\\n\\n')
+  if (cmd === 'quit') { ok(); process.exit(0) }
+  if (cmd === 'boardsize') { n = Number(a[0]); return ok() }
+  if (cmd === 'clear_board') { taken = new Set(); return ok() }
+  if (cmd === 'play') { if (a[1] !== 'pass') { taken.add(a[1].toUpperCase()); lastPlayed = a[1].toUpperCase() } return ok() }
+  if (cmd === 'genmove') {
+    const mode = process.env.FAKE_MODE
+    if (mode === 'exit') process.exit(3)
+    if (mode === 'illegal') return ok(lastPlayed)
+    const go = () => {
+      for (let y = 1; y <= n; y++) for (let x = 0; x < n; x++) {
+        const v = L[x] + y
+        if (!taken.has(v)) { taken.add(v); return ok(v) }
+      }
+      ok('pass')
+    }
+    if (mode === 'slow') return setTimeout(go, 300)
+    return go()
+  }
+  ok()
+}
+`
+
+function fakeEngine (t, mode) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'go-fake-gtp-'))
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const bin = path.join(d, 'gnugo')
+  fs.writeFileSync(bin, FAKE, { mode: 0o755 })
+  const log = path.join(d, 'log')
+  fs.writeFileSync(log, '')
+  const env = { PATH: process.env.PATH, SKINNED_GO_ENGINE: bin, FAKE_LOG: log, FAKE_MODE: mode || '' }
+  const lines = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean)
+  return { env, lines }
+}
+
+const gtpGame = (env, extra = {}) => new GoGame(Object.assign({ env, size: 9, difficulty: 3, rand: seeded(), budget: 30, rollouts: 20 }, extra))
+
+test('gtp: an external engine is told the game, answers, and is replayed after an undo', async t => {
+  const { env, lines } = fakeEngine(t)
+  const g = gtpGame(env)
+  t.after(() => g.dispose())
+  assert.strictEqual(g.engineInfo().name, 'gnugo')
+  g.playHuman(4, 4)
+  await g.idle()
+  let s = g.state()
+  assert.deepStrictEqual(s.moves, ['E5', 'A1'])
+  assert.ok(lines().includes('play B E5') && lines().includes('genmove W'), lines().join('|'))
+  g.undo()
+  g.playHuman(2, 2)
+  await g.idle()
+  s = g.state()
+  assert.deepStrictEqual(s.moves, ['C7', 'A1'])
+  assert.strictEqual(lines().filter(l => l === 'clear_board').length, 2, 'replayed from a clear board after the undo')
+  assert.strictEqual(g.engineInfo().name, 'gnugo')
+})
+
+test('gtp: an answer that arrives after an undo is dropped and the engine replayed', async t => {
+  const { env, lines } = fakeEngine(t, 'slow')
+  const g = gtpGame(env)
+  t.after(() => g.dispose())
+  g.playHuman(4, 4)
+  // The first genmove is out, its answer 300 ms away.
+  for (let k = 0; k < 200 && !lines().includes('genmove W'); k++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.ok(lines().includes('genmove W'), 'no genmove sent')
+  g.setDifficulty(5)
+  g.undo()
+  g.playHuman(4, 4)
+  await g.idle()
+  const s = g.state()
+  assert.strictEqual(g.engineInfo().name, 'gnugo', `fell back: ${g.engineInfo().note}`)
+  assert.strictEqual(s.moves.length, 2)
+  const log = lines()
+  const second = log.lastIndexOf('genmove W')
+  const first = log.indexOf('genmove W')
+  assert.ok(first < second, log.join('|'))
+  assert.ok(log.slice(first + 1, second).includes('clear_board'), `the engine was not replayed after the stale answer: ${log.join('|')}`)
+  assert.ok(log.some(l => l.startsWith('start') && l.includes('--level 5')), 'the new level started')
+})
+
+test('gtp: an illegal answer is replaced by a built-in move, a dead engine by the built-in engine', async t => {
+  const bad = fakeEngine(t, 'illegal')
+  const g = gtpGame(bad.env)
+  t.after(() => g.dispose())
+  g.playHuman(4, 4)
+  await g.idle()
+  let s = g.state()
+  assert.strictEqual(s.moves.length, 2)
+  assert.notStrictEqual(s.moves[1], 'E5')
+  assert.strictEqual(s.board.filter(c => c === WHITE).length, 1)
+  assert.strictEqual(g.engineInfo().name, 'gnugo', 'one bad answer keeps the engine')
+  const dead = fakeEngine(t, 'exit')
+  const h = gtpGame(dead.env)
+  t.after(() => h.dispose())
+  h.playHuman(4, 4)
+  await h.idle()
+  s = h.state()
+  assert.strictEqual(s.moves.length, 2)
+  assert.strictEqual(s.board.filter(c => c === WHITE).length, 1)
+  assert.strictEqual(h.engineInfo().name, 'builtin')
+  assert.match(h.engineInfo().note, /gnugo failed/)
 })
 
 // The viz page's go.js in a stub page, as the speed test loads it.
