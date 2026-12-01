@@ -1850,7 +1850,11 @@
         if (!P.on) continue
         nf++
         const L = at(P.d)
-        L.flares.push({ x: P.x, y: P.y, z: P.d, r: (f.r + (clock - f.t) * 3) * P.k, a: (1 - (clock - f.t) / 18) ** 2 })
+        // The ring eases out over its 18 s to 54 beyond its start, thins
+        // as it grows and fades by the square of what is left.
+        const u = Math.min(1, (clock - f.t) / 18)
+        const e = 1 - (1 - u) ** 3
+        L.flares.push({ x: P.x, y: P.y, z: P.d, r: (f.r + 54 * e) * P.k, a: (1 - u) ** 2, w: 2 - 1.5 * e })
         L.zs += P.d
         L.ws++
       }
@@ -1890,7 +1894,7 @@
         for (const f of L.flares) {
           paint('flares', L, f.z)
           c.strokeStyle = `rgba(255, 230, 170, ${f.a})`
-          c.lineWidth = 2
+          c.lineWidth = f.w
           c.beginPath()
           c.arc(f.x, f.y, f.r, 0, Math.PI * 2)
           c.stroke()
