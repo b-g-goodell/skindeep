@@ -121,6 +121,12 @@
     return out
   }
 
+  // 0 below lo, 1 above hi, a smoothstep between.
+  const fade = (x, lo, hi) => {
+    const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
+    return t * t * (3 - 2 * t)
+  }
+
   // A small hash of an id to [0, 1).
   const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
 
@@ -584,20 +590,24 @@
         c.restore()
       }
       trails(c, bx)
-      c.fillStyle = 'rgba(52, 36, 18, 0.36)'
-      c.beginPath()
-      for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
-        for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) {
-          for (const t of cellTrees(ix, iy, seed)) {
-            const l = t.h * lenK
-            if (t.acacia) {
-              oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15, t.r * 0.85, shA, c)
-              oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25, 0.4, shA, c)
-            } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, l * 0.5 + t.r * 0.6, t.r * 0.8, shA, c)
+      // Two nested shadows, the outer larger at half the alpha, to soften
+      // the edge.
+      for (const [grow, alpha] of [[1.18, 0.18], [1, 0.36]]) {
+        c.fillStyle = `rgba(52, 36, 18, ${alpha})`
+        c.beginPath()
+        for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
+          for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) {
+            for (const t of cellTrees(ix, iy, seed)) {
+              const l = t.h * lenK
+              if (t.acacia) {
+                oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15 * grow, t.r * 0.85 * grow, shA, c)
+                oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25 * grow, 0.4 * grow, shA, c)
+              } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, (l * 0.5 + t.r * 0.6) * grow, t.r * 0.8 * grow, shA, c)
+            }
           }
         }
+        c.fill()
       }
-      c.fill()
     }
 
     function draw (synth, dt) {
@@ -653,17 +663,20 @@
       ground(g)
       const P = flock.pos
       const V = flock.vel
-      g.fillStyle = `rgba(52, 36, 18, ${0.34 + 0.1 * calm})`
-      g.beginPath()
-      for (let i = 0; i < flock.n; i++) {
-        const l = 1.3 * lenK
-        oval(P[3 * i] + shx * l * 0.5, P[3 * i + 1] + shy * l * 0.5, l * 0.5 + 0.6, 0.45, shA)
+      // Two nested ellipses a shadow, the outer larger at half the alpha.
+      for (const [grow, alpha] of [[1.25, 0.17 + 0.05 * calm], [1, 0.34 + 0.1 * calm]]) {
+        g.fillStyle = `rgba(52, 36, 18, ${alpha})`
+        g.beginPath()
+        for (let i = 0; i < flock.n; i++) {
+          const l = 1.3 * lenK
+          oval(P[3 * i] + shx * l * 0.5, P[3 * i + 1] + shy * l * 0.5, (l * 0.5 + 0.6) * grow, 0.45 * grow, shA)
+        }
+        for (const q of flock.predators) {
+          const l = 0.9 * KIND[q.kind].size * lenK
+          oval(q.x + shx * l * 0.5, q.y + shy * l * 0.5, (l * 0.5 + 0.5) * grow, 0.35 * grow, shA)
+        }
+        g.fill()
       }
-      for (const q of flock.predators) {
-        const l = 0.9 * KIND[q.kind].size * lenK
-        oval(q.x + shx * l * 0.5, q.y + shy * l * 0.5, l * 0.5 + 0.5, 0.35, shA)
-      }
-      g.fill()
       g.fillStyle = 'rgba(70, 30, 20, 0.85)'
       g.beginPath()
       for (const k of carcasses) oval(k.x, k.y, 1.1, 0.5, 0.7)
@@ -681,7 +694,9 @@
       // A heading in the world to its angle on screen and its
       // foreshortening.
       const screenOf = (vx, vy) => [Math.atan2(FY * vy, vx), Math.hypot(vx, FY * vy) / (Math.hypot(vx, vy) || 1)]
-      const legs = s > 3.2
+      // Legs and stripes fade in over a range of scale, not at one.
+      const legs = fade(s, 2.6, 3.8)
+      const sun = [Math.cos(sunAz), FY * Math.sin(sunAz)]
       const groups = [[], [], []]
       for (const [y, i, x] of items) {
         const id = flock.id[i]
@@ -700,9 +715,11 @@
         groups[zebra ? 2 : u < 0.6 ? 0 : 1].push([x, y, a, k, 0.85 + 0.3 * hash(id + 7), hop + bob, gait, sp, zebra])
       }
       const bodies = ['#2f2924', '#3d342c', '#ddd8cc']
+      // The sun's side of a body, one lighter ellipse a group.
+      const lights = ['rgba(255, 224, 170, 0.2)', 'rgba(255, 224, 170, 0.2)', 'rgba(255, 252, 238, 0.5)']
       // Legs first, under the bodies.
-      if (legs) {
-        g.strokeStyle = 'rgba(40, 32, 26, 0.9)'
+      if (legs > 0) {
+        g.strokeStyle = `rgba(40, 32, 26, ${0.9 * legs})`
         g.lineWidth = Math.max(0.6, 0.18 * s)
         g.beginPath()
         for (const set of groups) {
@@ -735,10 +752,20 @@
           oval(hx, hy, Math.max(0.6, 0.36 * z * s), Math.max(0.5, 0.26 * z * s), a)
         }
         g.fill()
+        g.fillStyle = lights[gi]
+        g.beginPath()
+        for (const [x, y, a, k, z, up] of set) {
+          const rx = Math.max(1, 1.15 * z * s * k)
+          if (rx < 2) continue
+          const ry = Math.max(0.7, 0.42 * z * s)
+          oval(x + sun[0] * 0.25 * rx, y - (0.85 + up) * s * CZ + sun[1] * 0.5 * ry, 0.7 * rx, 0.55 * ry, a)
+        }
+        g.fill()
       })
       // Zebra's stripes, near enough to see.
-      if (s > 5 && groups[2].length) {
-        g.strokeStyle = 'rgba(30, 28, 26, 0.75)'
+      const stripes = fade(s, 4, 6)
+      if (stripes > 0 && groups[2].length) {
+        g.strokeStyle = `rgba(30, 28, 26, ${0.75 * stripes})`
         g.lineWidth = Math.max(0.5, 0.12 * s)
         g.beginPath()
         for (const [x, y, a, k, z, up] of groups[2]) {
@@ -799,7 +826,7 @@
         // The canopy: a flat crown of a few clumps, or a round bush,
         // lit on the sun's side.
         const tone = Math.round(62 + 30 * t.tone)
-        const [lx, ly] = [Math.cos(sunAz), FY * Math.sin(sunAz)]
+        const [lx, ly] = sun
         const clumps = t.acacia ? 5 : 3
         const sq = t.acacia ? 0.5 : 0.75
         for (const [k, dx, dy, rs] of [[0, 0, 0, 1], [1, lx * 0.28, ly * 0.28 - 0.12, 0.62]]) {
