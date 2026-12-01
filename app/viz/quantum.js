@@ -17,8 +17,8 @@
 // yellow, green and blue to violet for short (k 2), the brightness the
 // amplitude, and the phase itself the stripes of the brightness, so a
 // red packet carries wide stripes and a violet one narrow. A point whose
-// phase flips between neighbours, a node of a standing wave, is drawn
-// grey. Packets fly from the left at a wall of potential generated from
+// phase flips between neighbours, a node of a standing wave, fades to
+// grey as k runs from 2.0 to 2.8. Packets fly from the left at a wall of potential generated from
 // a seed, slits, a grating, discs, a cavity of two half-silvered walls,
 // blocks, or wells that lens and guide, with heights from 0.5 to 3
 // against packet energies of 0.1 to 2, so the slow red packets reflect
@@ -406,23 +406,48 @@
     return { V, family }
   }
 
-  // The hue sectors of the spectral scale: 2 is the rising edge, 3 the
-  // falling one.
-  const SECTORS = [[1, 2, 0], [3, 1, 0], [0, 1, 2], [0, 3, 1], [2, 0, 1]]
+  // The spectral scale, 256 steps of one open arc of hue from red to
+  // violet at one Oklch lightness and chroma: VizColor.SPECTRAL in the
+  // page, a table built the same way where the module is absent (a bare
+  // vm in the tests). Held as 0..1 channels, built once.
+  function fallbackSpectral () {
+    const enc = c => Math.round(255 * Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)))
+    return Array.from({ length: 256 }, (_, i) => {
+      const r = (25 + 275 * i / 255) * Math.PI / 180
+      const a = 0.14 * Math.cos(r)
+      const b = 0.14 * Math.sin(r)
+      const l = Math.pow(0.74 + 0.3963377774 * a + 0.2158037573 * b, 3)
+      const m = Math.pow(0.74 - 0.1055613458 * a - 0.0638541728 * b, 3)
+      const s = Math.pow(0.74 - 0.0894841775 * a - 1.2914855480 * b, 3)
+      return [enc(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)]
+    })
+  }
+  const SPEC = (typeof window !== 'undefined' && window.VizColor ? window.VizColor.SPECTRAL : fallbackSpectral()).map(c => c.map(v => v / 255))
 
   // The colour of wavenumber k on the spectral scale, written to out.
   function spectral (k, out) {
     const t = Math.max(0, Math.min(1, (k - K_MIN) / (K_MAX - K_MIN)))
-    // The hue from 0 to 280 degrees in sectors of 60, full saturation.
-    const h = t * 280 / 60
-    const s = Math.min(4, Math.floor(h))
-    const f = h - s
-    const c = SECTORS[s]
-    for (let j = 0; j < 3; j++) out[j] = c[j] === 2 ? f : c[j] === 3 ? 1 - f : c[j]
-    // Pure green and pure blue read dim on black: lift them.
-    out[0] = 0.15 + 0.85 * out[0]
-    out[1] = 0.1 + 0.9 * out[1]
-    out[2] = 0.15 + 0.85 * out[2]
+    const c = SPEC[Math.round(255 * t)]
+    out[0] = c[0]
+    out[1] = c[1]
+    out[2] = c[2]
+  }
+
+  // The scale gives way to the node grey over k from NODE_K0 to NODE_K1,
+  // by a smoothstep, where a flip of phase between neighbours makes the
+  // wavenumber jump.
+  const NODE_K0 = 2.0
+  const NODE_K1 = 2.8
+  const NODE_RGB = [0.45, 0.45, 0.5]
+
+  // A shoulder for a channel's sum of layers: linear to the knee, then
+  // rolling off to 1 with the slope the line had at the knee, in place of
+  // a clamp that washes overlaps to white.
+  const KNEE = 0.6
+  const shoulder = v => {
+    if (v <= KNEE) return v
+    const u = (v - KNEE) / (1 - KNEE)
+    return KNEE + (1 - KNEE) * u / (1 + u)
   }
 
   function create (canvas) {
@@ -690,11 +715,12 @@
               const kx = Math.atan2(im[j] * re[i] - re[j] * im[i], re[j] * re[i] + im[j] * im[i])
               const ky = Math.atan2(im[l] * re[i] - re[l] * im[i], re[l] * re[i] + im[l] * im[i])
               const k = Math.hypot(kx, ky)
-              if (k > 2.4) {
-                rgb[0] = 0.45
-                rgb[1] = 0.45
-                rgb[2] = 0.5
-              } else spectral(k, rgb)
+              spectral(k, rgb)
+              if (k > NODE_K0) {
+                const f = Math.min(1, (k - NODE_K0) / (NODE_K1 - NODE_K0))
+                const w = f * f * (3 - 2 * f)
+                for (let c = 0; c < 3; c++) rgb[c] += (NODE_RGB[c] - rgb[c]) * w
+              }
               // A wave at rest, or standing, is dimmer than one moving.
               const m = v * (0.66 + 0.34 * re[i] / a) * (0.55 + 0.45 * Math.min(1, k / K_MIN))
               r = m * rgb[0]
@@ -723,7 +749,7 @@
               gg += 0.06 + 0.3 * hy
               b += 0.05 + 0.15 * hy
             }
-            px[i] = 0xff000000 | (Math.min(255, b * 255) << 16) | (Math.min(255, gg * 255) << 8) | Math.min(255, r * 255)
+            px[i] = 0xff000000 | (Math.round(255 * shoulder(b)) << 16) | (Math.round(255 * shoulder(gg)) << 8) | Math.round(255 * shoulder(r))
           }
         }
         bg.putImageData(img, 0, 0)
