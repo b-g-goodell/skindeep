@@ -828,6 +828,8 @@
       const pc = WING * fo / Math.max(1, Math.hypot(c0.x, c0.y, c0.z - EYE))
       const dots = pc < 1.5
       const lvls = [[], [], [], [], []]
+      // The near specks, wider and round-capped as a depth cue, two levels.
+      const near = [[], []]
       const flap = W.clock * TAU * 11
       for (let i = 0; i < flock.n; i++) {
         const j = 3 * i
@@ -866,7 +868,14 @@
           const vis = (0.3 + 0.7 * face) * (0.8 + 0.2 * Math.sin(flap + 7 * hash(id * SPECKS + k)))
           const al = dots ? Math.min(1, vis * pix * 0.9) : 0.15 + 0.85 * vis
           const half = dots ? 0 : pix * (0.12 + 0.45 * vis)
-          lvls[al < 0.3 ? 0 : al < 0.45 ? 1 : al < 0.6 ? 2 : al < 0.8 ? 3 : 4].push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
+          // A fixed offset per speck, in alpha steps, so the levels
+          // show as a stipple and not as contours.
+          const ab = al + (hash(Math.imul(id * SPECKS + k, 0x9e3779b1) ^ 0x68e31da4) - 0.5) * 0.18
+          if (!dots && pix > 1.4 * pc) {
+            near[ab < 0.6 ? 0 : 1].push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
+            continue
+          }
+          lvls[ab < 0.3 ? 0 : ab < 0.45 ? 1 : ab < 0.6 ? 2 : ab < 0.8 ? 3 : 4].push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
         }
       }
       g.fillStyle = g.strokeStyle = 'rgb(18, 14, 16)'
@@ -888,6 +897,21 @@
         if (dots) g.fill()
         else g.stroke()
       }
+      // The near specks, a second and wider width.
+      g.lineCap = 'round'
+      g.lineWidth = Math.max(1.6, 1.15 * pc)
+      for (let k = 0; k < 2; k++) {
+        const l = near[k]
+        if (!l.length) continue
+        g.globalAlpha = k ? 1 : 0.65
+        g.beginPath()
+        for (let m = 0; m < l.length; m += 4) {
+          g.moveTo(l[m], l[m + 1])
+          g.lineTo(l[m + 2], l[m + 3])
+        }
+        g.stroke()
+      }
+      g.lineCap = 'butt'
       g.globalAlpha = 1
 
       // The falcons, at least 16 px across so they can be followed, and
