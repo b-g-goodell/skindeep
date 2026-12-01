@@ -19,6 +19,14 @@
   const WHITE = 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
 
+  // A fixed pseudo-random value in [0, 1) of the integer n.
+  function hash (n) {
+    let x = Math.imul(n + 0x9e3779b9, 0x85ebca6b)
+    x = Math.imul(x ^ (x >>> 15), 0xc2b2ae35)
+    x ^= x >>> 13
+    return (x >>> 0) / 4294967296
+  }
+
   // The board and its rules, apart from drawing. Points are y * n + x.
   class Board {
     constructor (n = N) {
@@ -270,12 +278,18 @@
       grad.addColorStop(1, '#b9823e')
       wg.fillStyle = grad
       wg.fillRect(0, 0, size, size)
-      wg.strokeStyle = 'rgba(120, 70, 20, 0.18)'
+      // Grain: each line's spacing, phase and alpha come from a seeded
+      // hash, so a repaint is the same wood, and one slow arc bends all.
       wg.lineWidth = 1
+      const gap = size / 25
+      const arc = size * 0.05
       for (let k = 0; k < 26; k++) {
+        const y0 = k * gap + (hash(3 * k + 1) - 0.5) * gap * 0.7
+        const phase = hash(3 * k + 2) * Math.PI * 2
+        wg.strokeStyle = `rgba(120, 70, 20, ${(0.07 + 0.2 * hash(3 * k + 3)).toFixed(3)})`
         wg.beginPath()
         for (let x = 0; x <= size; x += 8) {
-          const y = k * size / 25 + 6 * Math.sin(x / 60 + k * 1.7) + 3 * Math.sin(x / 17 + k)
+          const y = y0 + arc * (Math.sin(Math.PI * x / size) - 0.5) + 6 * Math.sin(x / 60 + phase) + 3 * Math.sin(x / 17 + 2 * phase)
           if (x) wg.lineTo(x, y)
           else wg.moveTo(x, y)
         }
@@ -295,7 +309,7 @@
       wg.fillStyle = '#2a1a08'
       for (const [a, b] of [[3, 3], [3, 9], [9, 3], [9, 9], [6, 6]]) {
         wg.beginPath()
-        wg.arc(m + a * step, m + b * step, Math.max(1.5, step / 9), 0, Math.PI * 2)
+        wg.arc(Math.round(m + a * step) + 0.5, Math.round(m + b * step) + 0.5, Math.max(1.5, step / 9), 0, Math.PI * 2)
         wg.fill()
       }
       const fresh = new Set(moving ? moving.split(',').map(Number) : [])
