@@ -815,7 +815,7 @@
       }
       const oa = yaw + dyaw
       const op = pitch + dpitch
-      const ea = Math.min(1, dt / 2)
+      const ea = 1 - Math.exp(-0.5 * dt)
       yaw += Math.atan2(Math.sin(ty - yaw), Math.cos(ty - yaw)) * ea
       pitch += (tp - pitch) * ea
       if (!press && time - released > 1.5) {
@@ -1053,6 +1053,12 @@
       const ezz = ez
       const nb = BANDS.length - 1
       const band = d => { let k = 0; while (k < nb - 1 && d < BANDS[k + 1]) k++; return k }
+      // The band as a fraction, k + how far through it d has come, so a
+      // fixed offset per speck can round it up or down.
+      const bandF = d => {
+        const k = band(d)
+        return k === 0 ? 0 : k + (BANDS[k] - d) / (BANDS[k] - BANDS[k + 1])
+      }
       for (let i = 0; i < flock.n; i++) {
         const j = 3 * i
         const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
@@ -1091,6 +1097,9 @@
         const fx = (hx1 - PX) * hd / 2
         const fy = (hy1 - PY) * hd / 2
         const id = flock.id[i]
+        // A fixed shift of the bands' distances per fish, within 1.5 m,
+        // so no plane separates the soft layer from the sharp one.
+        const shift = (hash(Math.imul(id, 0xc2b2ae35) ^ 0x27d4eb2f) - 0.5) * 3
         for (let k = 0; k < DRAWN; k++) {
           const o = 3 * ((id * DRAWN + k) % 1021)
           const oa = OFFS[o] * RULE.sep
@@ -1099,11 +1108,21 @@
           if (!project(P[j] + oa * ux + ob * sx / sl + oc * B[j], P[j + 1] + oa * uy + ob * sy / sl + oc * B[j + 1], P[j + 2] + oa * uz + ob * sz / sl + oc * B[j + 2])) continue
           if (PX < -20 || PX > cw + 20 || PY < -20 || PY > ch + 20) continue
           const v = lit * (0.8 + 0.4 * hash(id * DRAWN + k))
+          // Light level and fog band by a fixed offset per speck, in
+          // level steps, so the steps show as a stipple.
+          const sd = Math.imul(id * DRAWN + k, 0x9e3779b1)
           let lv = 0
-          while (lv < LEVELS.length - 1 && v > (LEVELS[lv] + LEVELS[lv + 1]) / 2) lv++
+          while (lv < LEVELS.length - 2 && v >= LEVELS[lv + 1]) lv++
+          const lf = lv + clamp((v - LEVELS[lv]) / (LEVELS[lv + 1] - LEVELS[lv]), 0, 1)
+          lv = Math.min(LEVELS.length - 1, Math.floor(lf + hash(sd ^ 0x68e31da4)))
           const qx = fx / PD
           const qy = fy / PD
-          const bd = band(PD)
+          const ds = PD + shift
+          const fb = bandF(ds)
+          let bd = Math.min(nb - 1, Math.floor(fb + hash(Math.imul(sd, 0x85ebca6b) ^ 0x1b873593)))
+          // The speck stays in the layer its fish is in.
+          if (band(ds) < FAR) bd = Math.min(bd, FAR - 1)
+          else bd = Math.max(bd, FAR)
           bins[bd][lv].push(PX, PY, qx, qy)
           if (bd < FAR) grow(PX, PY)
         }
