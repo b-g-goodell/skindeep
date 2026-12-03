@@ -32,6 +32,25 @@ const INPUTS = [
 ]
 const SOUND_STATUS = { off: 0, starting: 0, live: 1, failed: 2 }
 
+// Release time constant in seconds for patient Gemini/Antigravity agents
+// whose sessions wait silently on long tasks without a busy channel.
+const GEMINI_MEMORY_S = 90
+
+// Seconds of long-memory averaging for a tab's visualizer, 0 for default.
+function memoryFor (kind, cmd) {
+  if (kind === 'antigravity') return GEMINI_MEMORY_S
+  if (kind === 'claude' || kind === 'codex') return 0
+  if (!Array.isArray(cmd) || !cmd.length) return 0
+  const base = path.basename(String(cmd[0]))
+  if (/^gemini(?:[_-]|$)/i.test(base)) return GEMINI_MEMORY_S
+  for (let i = 1; i < cmd.length; i++) {
+    const a = String(cmd[i])
+    if (a === '--model' && i + 1 < cmd.length && /^gemini/i.test(String(cmd[i + 1]))) return GEMINI_MEMORY_S
+    if (/^--model=gemini/i.test(a)) return GEMINI_MEMORY_S
+  }
+  return 0
+}
+
 // Beside last-skins under the app's state dir.
 function modeDir (env = process.env) {
   return path.join(path.dirname(last.dir(env)), 'last-viz')
@@ -383,7 +402,7 @@ class Viz {
     if (!this.isOpen()) return
     const p = this.panes().map(t => {
       const { n, e } = nums.get(t.id)
-      return { k: t.id, i: all.findIndex(x => x.id === t.id) + 1, a: t.active ? 1 : 0, m: t.mode, o: t.id === this.menu ? 1 : 0, n, e }
+      return { k: t.id, i: all.findIndex(x => x.id === t.id) + 1, a: t.active ? 1 : 0, m: t.mode, o: t.id === this.menu ? 1 : 0, mem: t.mem > 0 ? t.mem : 0, n, e }
     })
     // src: the input's index. st: the sound output's state, 0 none yet,
     // 1 live, 2 failed. s: its newest samples, while it takes them. t:
@@ -394,4 +413,4 @@ class Viz {
   }
 }
 
-module.exports = { Viz, modeDir, startMode, startInput, INPUTS }
+module.exports = { Viz, modeDir, startMode, startInput, INPUTS, GEMINI_MEMORY_S, memoryFor }

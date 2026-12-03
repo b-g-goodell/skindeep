@@ -3,7 +3,8 @@
 // but the Go game's requests, window.vizGo, whose arguments are coerced
 // here to numbers and to 'auto'. One entry per pane: k the tab's id, i its place in the strip, a 1 for
 // the active tab, m the index of the mode to show, o 1 while its mode
-// drop-down is open. src: the input, 0 the sessions, 1 the sound output,
+// drop-down is open, mem the long-memory averaging time constant in
+// seconds (0 for default, in 0 to 600). src: the input, 0 the sessions, 1 the sound output,
 // 2 both. st: the sound output's state, 0 none yet, 1 live, 2 failed. s:
 // its newest samples, in -1 to 1. t: the text size, a factor of 0.5 to
 // 2 (decision 0036). c: the frame rate cap, frames a second in 1 to
@@ -15,7 +16,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 // A number in lo to hi, else 0.
 const within = (v, lo, hi) => (Number(v) >= lo && Number(v) <= hi ? Number(v) : 0)
 
-const pane = p => ({ k: Number(p.k), i: Number(p.i), a: Number(p.a), m: Number(p.m), o: Number(p.o), n: Array.from(p.n, Number), e: Array.from(p.e, Number) })
+const pane = p => ({ k: Number(p.k), i: Number(p.i), a: Number(p.a), m: Number(p.m), o: Number(p.o), mem: within(p.mem, 0, 600), n: Array.from(p.n, Number), e: Array.from(p.e, Number) })
 
 contextBridge.exposeInMainWorld('vizFeed', {
   onFrame: fn => ipcRenderer.on('frame', (_e, f) => fn({

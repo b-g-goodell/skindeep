@@ -27,7 +27,7 @@ const antigravity = require('./metrics/antigravity')
 const { split } = require('./argv')
 // SKINNED_SKINS_DIR points the skin list elsewhere, for checks over fixtures.
 const skins = createRegistry({ shippedDir: process.env.SKINNED_SKINS_DIR || path.join(__dirname, '..', 'skins') })
-const { Viz } = require('./viz')
+const { Viz, memoryFor } = require('./viz')
 const { View } = require('./view')
 const { Session } = require('./session')
 const { Tabs } = require('./tabs')
@@ -931,7 +931,13 @@ app.whenReady().then(async () => {
   }, 100).unref()
   // A pane for each tab with a session, the dashboard's none. The viz
   // sits beside the current window.
-  const vizTabs = () => tabs.list.map(t => ({ id: t.id, bus: t.bus, active: t === tabs.active, pane: !t.dashboard }))
+  const vizTabs = () => tabs.list.map(t => ({
+    id: t.id,
+    bus: t.bus,
+    active: t === tabs.active,
+    pane: !t.dashboard,
+    mem: t.dashboard ? 0 : memoryFor(t.agent && t.agent.kind, t.cmd)
+  }))
   const beside = {
     bounds: () => { const w = wins.get(tabs.current) || first; return w.view.bounds() },
     focus: () => { const w = wins.get(tabs.current) || first; w.view.focus() }
