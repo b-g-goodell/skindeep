@@ -214,3 +214,76 @@ test('trails: the picture neither collapses, nor goes even, nor races', () => {
     assert.ok(m.fast < 0.3, `seed ${seed}: ${m.fast} of the entities at the limit`)
   }
 })
+
+test('trails: psychedelic stages progress smoothly from behind-the-eyes rest to peak and stay bounded', () => {
+  const s0 = T.stages(0)
+  const s1 = T.stages(0.28)
+  const s2 = T.stages(0.50)
+  const s3 = T.stages(0.75)
+  const s4 = T.stages(1.0)
+  assert.equal(s0.eigengrau, 1)
+  assert.equal(s0.fractal, 0)
+  assert.equal(s0.figures, 0)
+  assert.ok(s1.fluid > 0.5 && s1.fractal === 0, `fluid stage ${JSON.stringify(s1)}`)
+  assert.ok(s2.fabric > 0.7 && s2.botanical > 0.6, `fabric/plant stage ${JSON.stringify(s2)}`)
+  assert.ok(s3.fractal > 0.7 && s3.figures < 0.1, `fractal stage ${JSON.stringify(s3)}`)
+  assert.ok(s4.eigengrau === 0 && s4.fractal === 1 && s4.figures === 1 && s4.chorus === 1, `peak stage ${JSON.stringify(s4)}`)
+
+  // Simulation remains strictly bounded even at peak trip = 1 with events.
+  const w = T.world({ seed: 14, n: 1500 })
+  w.trip = 1
+  w.force = 2
+  w.gain = 2
+  for (let k = 0; k < 240; k++) {
+    if (k % 24 === 0) w.event(1 + (k / 24) % 6, (k / 24) % 6)
+    w.step()
+  }
+  bounded(w, 'peak trip')
+
+  // Rest (eigengrau) is lower-contrast and dimmer than active psychedelic
+  // stages while staying comfortably non-blank (peak > 40).
+  const stats = (trip, dim) => {
+    const pix = new Uint32Array(W * H)
+    T.paintCortical(w, pix, W, H, dim, trip)
+    let min = 255
+    let max = 0
+    for (let i = 0; i < pix.length; i++) {
+      const p = pix[i]
+      const hi = Math.max(p & 255, (p >>> 8) & 255, (p >>> 16) & 255)
+      if (hi < min) min = hi
+      if (hi > max) max = hi
+    }
+    return { min, max, span: max - min }
+  }
+  const rest = stats(0, 0.78)
+  const peak = stats(0.95, 1.0)
+  assert.ok(rest.max > 45 && rest.max < 150, `rest peak ${rest.max}`)
+  assert.ok(peak.max > rest.max + 40 && peak.span > rest.span + 40, `rest ${JSON.stringify(rest)} vs peak ${JSON.stringify(peak)}`)
+})
+
+test('trails: mode climbs in trippiness under sustained activity and falls back to rest on idle', () => {
+  const canvas = { width: 640, height: 360, getContext: () => ({}) }
+  const mode = T.create(canvas)
+  const run = (secs, level, ev) => {
+    let sent = false
+    for (let k = 0; k < Math.round(secs * 30); k++) {
+      mode.draw({
+        level,
+        since () {
+          if (sent || !ev || k % 30 !== 0) return []
+          sent = false
+          return [ev]
+        }
+      }, 1 / 30)
+    }
+    return mode.probe()
+  }
+  const r0 = run(3, { bass: 0, treble: 0, busy: 0, idle: 1 })
+  assert.ok(r0.trip < 0.02, `idle start trip ${r0.trip}`)
+  const r1 = run(4, { bass: 0.5, treble: 0.4, busy: 0.6, idle: 0 }, { kind: 3, cls: 0 })
+  assert.ok(r1.trip > 0.20 && r1.trip < 0.75, `early work trip ${r1.trip}`)
+  const r2 = run(26, { bass: 1.0, treble: 1.0, busy: 1.0, idle: 0 }, { kind: 2, cls: 2 })
+  assert.ok(r2.trip > 0.88, `sustained peak trip ${r2.trip}`)
+  const r3 = run(22, { bass: 0, treble: 0, busy: 0, idle: 1 }, { kind: 4, cls: 0 })
+  assert.ok(r3.trip < 0.05, `comedown trip ${r3.trip}`)
+})
