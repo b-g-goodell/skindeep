@@ -861,21 +861,43 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296
   }
 
-  // A star's sprite: a pale core and a soft halo, in hue, kept by hue.
+  // A star's sprite: crisp pale core, soft spectral halo, and subtle 4-point
+  // diffraction spikes for bright foreground stars, kept by hue.
   const starSprites = new Map()
-  function starSprite (hue) {
-    let c = starSprites.get(hue)
+  function starSprite (hue, spiked) {
+    const key = hue + (spiked ? 's' : '')
+    let c = starSprites.get(key)
     if (c) return c
+    const S = spiked ? 48 : 32
+    const mid = S / 2
     c = document.createElement('canvas')
-    c.width = c.height = 32
+    c.width = c.height = S
     const g = c.getContext('2d', { willReadFrequently: true })
-    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
-    grad.addColorStop(0, `hsla(${hue}, 40%, 92%, 1)`)
-    grad.addColorStop(0.25, `hsla(${hue}, 60%, 78%, 0.55)`)
-    grad.addColorStop(1, `hsla(${hue}, 60%, 60%, 0)`)
+    const grad = g.createRadialGradient(mid, mid, 0, mid, mid, mid)
+    grad.addColorStop(0, '#ffffff')
+    grad.addColorStop(0.18, `hsla(${hue}, 42%, 92%, 1)`)
+    grad.addColorStop(0.40, `hsla(${hue}, 62%, 74%, 0.45)`)
+    grad.addColorStop(1, `hsla(${hue}, 60%, 56%, 0)`)
     g.fillStyle = grad
-    g.fillRect(0, 0, 32, 32)
-    starSprites.set(hue, c)
+    g.fillRect(0, 0, S, S)
+    if (spiked) {
+      g.globalCompositeOperation = 'lighter'
+      for (const ang of [0, Math.PI / 2]) {
+        g.save()
+        g.translate(mid, mid)
+        g.rotate(ang)
+        const sp = g.createLinearGradient(-mid, 0, mid, 0)
+        sp.addColorStop(0, `hsla(${hue}, 70%, 75%, 0)`)
+        sp.addColorStop(0.35, `hsla(${hue}, 65%, 82%, 0.25)`)
+        sp.addColorStop(0.5, 'rgba(255, 255, 255, 0.85)')
+        sp.addColorStop(0.65, `hsla(${hue}, 65%, 82%, 0.25)`)
+        sp.addColorStop(1, `hsla(${hue}, 70%, 75%, 0)`)
+        g.fillStyle = sp
+        g.fillRect(-mid, -0.9, S, 1.8)
+        g.restore()
+      }
+    }
+    starSprites.set(key, c)
     return c
   }
 
@@ -941,8 +963,10 @@
     const can = document.createElement('canvas')
     can.width = can.height = F
     const g = can.getContext('2d', { willReadFrequently: true })
-    const blue = sprite(228)
-    const warm = sprite(32)
+    const blue = sprite(224)
+    const warm = sprite(34)
+    const rose = sprite(338)
+    const teal = sprite(192)
     const faces = []
     for (let fi = 0; fi < 6; fi++) {
       g.globalCompositeOperation = 'source-over'
@@ -950,16 +974,36 @@
       g.fillStyle = '#000'
       g.fillRect(0, 0, F, F)
       g.globalCompositeOperation = 'lighter'
-      for (const o of haze) {
+      for (let hi = 0; hi < haze.length; hi++) {
+        const o = haze[hi]
         const p = onFace(fi, o.n)
         if (!p) continue
         const sz = o.size * F / 2 * stretch(p)
         const x = (p[0] + 1) * F / 2
         const y = (p[1] + 1) * F / 2
         if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
-        g.globalAlpha = Math.min(1, o.a)
-        g.drawImage(o.warm ? warm : blue, x - sz, y - sz, 2 * sz, 2 * sz)
+        g.globalAlpha = Math.min(1, o.a * 1.15)
+        const sp = o.warm ? warm : (hi % 9 === 0 ? rose : hi % 7 === 0 ? teal : blue)
+        g.drawImage(sp, x - sz, y - sz, 2 * sz, 2 * sz)
       }
+      // Subtle dark interstellar dust rifts carving depth along the galactic equator
+      g.globalCompositeOperation = 'source-over'
+      for (let hi = 0; hi < haze.length; hi += 5) {
+        const o = haze[hi]
+        const p = onFace(fi, o.n)
+        if (!p) continue
+        const sz = o.size * F * 0.24 * stretch(p)
+        const x = (p[0] + 1) * F / 2
+        const y = (p[1] + 1) * F / 2
+        if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
+        const dg = g.createRadialGradient(x, y, 0, x, y, sz)
+        dg.addColorStop(0, 'rgba(2, 2, 6, 0.32)')
+        dg.addColorStop(1, 'rgba(2, 2, 6, 0)')
+        g.globalAlpha = 1
+        g.fillStyle = dg
+        g.fillRect(x - sz, y - sz, 2 * sz, 2 * sz)
+      }
+      g.globalCompositeOperation = 'lighter'
       for (const s of stars) {
         const p = onFace(fi, s.n)
         if (!p) continue
@@ -969,8 +1013,9 @@
         if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
         g.globalAlpha = s.b
         if (s.b >= 0.7) {
-          // The brighter stars, a small radial sprite, built once here.
-          g.drawImage(starSprite(s.hue), x - 1.75 * sz, y - 1.75 * sz, 3.5 * sz, 3.5 * sz)
+          const spiked = s.b >= 0.92
+          const m = spiked ? 2.8 : 1.85
+          g.drawImage(starSprite(s.hue, spiked), x - m * sz, y - m * sz, 2 * m * sz, 2 * m * sz)
           continue
         }
         g.fillStyle = `hsl(${s.hue}, ${s.sat | 0}%, 85%)`
@@ -988,10 +1033,14 @@
   function create (canvas, env) {
     // The scene is drawn on canvases of the CPU and traced into frame,
     // which alone is drawn up to the pane.
-    const out = canvas.getContext('2d')
+    const F = root.VizFinish
+    const useCpu = !!(F && F.hasDoc())
+    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
     // The traced frame, at the trace's scale.
     const frame = document.createElement('canvas')
     const fx = frame.getContext('2d', { willReadFrequently: true })
+    let post = null
+    const bloom = useCpu ? new F.Bloom(4) : null
     let fimg = null
     const since = {}
     const styles = new Map()
@@ -1560,7 +1609,17 @@
         c.fillRect(b.px - R, b.py - R, 2 * R, 2 * R)
       }
       const l0 = light * lit
-      c.fillStyle = `hsl(${hue | 0}, ${sat | 0}%, ${Math.min(l0 * I, Math.max(l0, 80)) | 0}%)`
+      const litPeak = Math.min(l0 * I, Math.max(l0, 82))
+      if (r >= 2.6 && !b.star) {
+        // Shaded 3D planetary sphere with atmospheric limb glow
+        const sg = c.createRadialGradient(b.px - r * 0.32, b.py - r * 0.34, r * 0.08, b.px, b.py, r)
+        sg.addColorStop(0, `hsl(${hue | 0}, ${Math.max(15, (sat | 0) - 20)}%, ${Math.min(98, (litPeak + 22) | 0)}%)`)
+        sg.addColorStop(0.55, `hsl(${hue | 0}, ${sat | 0}%, ${litPeak | 0}%)`)
+        sg.addColorStop(1, `hsl(${hue | 0}, ${sat | 0}%, ${Math.max(8, (litPeak * 0.34) | 0)}%)`)
+        c.fillStyle = sg
+      } else {
+        c.fillStyle = `hsl(${hue | 0}, ${sat | 0}%, ${litPeak | 0}%)`
+      }
       c.beginPath()
       c.arc(b.px, b.py, r, 0, Math.PI * 2)
       c.fill()
@@ -1900,7 +1959,31 @@
           const fog = Math.max(0.5, Math.min(1.1, 1.3 - 0.5 * d.pd / V.D))
           const a = (0.55 + 0.45 * heat) * dim * fog * d.lum
           const s = 1.2 + 1.3 * heat
-          rect(L, style(shift(hue, d.g), sat, light, 1), a, d.px, d.py, s, d.pd, (d.off + 0.618034) % 1)
+          const col = style(shift(hue, d.g), sat, light, 1)
+          // Relativistic velocity-aligned orbital streaks for hot accretion grains (skipped when staged)
+          if (!staged && heat > 0.16) {
+            const svx = (d.vx * V.r[0] + d.vy * V.r[1] + d.vz * V.r[2]) * d.pk
+            const svy = -(d.vx * V.u[0] + d.vy * V.u[1] + d.vz * V.u[2]) * d.pk
+            const sl = Math.hypot(svx, svy)
+            if (sl > 0.35) {
+              const span = Math.min(7.5, sl * (0.42 + 0.55 * heat))
+              const ux = (svx / sl) * span
+              const uy = (svy / sl) * span
+              paint('dust', L, d.pd)
+              c.strokeStyle = col
+              c.globalAlpha = Math.min(1, a * 0.72)
+              c.lineWidth = Math.max(0.9, s * 0.78)
+              c.lineCap = 'round'
+              c.beginPath()
+              c.moveTo(d.px - ux, d.py - uy)
+              c.lineTo(d.px + ux * 0.5, d.py + uy * 0.5)
+              c.stroke()
+              c.globalAlpha = 1
+              mark(L, d.px - Math.abs(ux) - s, d.py - Math.abs(uy) - s, d.px + Math.abs(ux) + s, d.py + Math.abs(uy) + s)
+              continue
+            }
+          }
+          rect(L, col, a, d.px, d.py, s, d.pd, (d.off + 0.618034) % 1)
           mark(L, d.px - s, d.py - s, d.px + s, d.py + s)
         }
         flush(L)
@@ -1978,13 +2061,34 @@
     }
 
     // The traced frame img, at scale kt, onto the canvas of c, scaled up
-    // to the pane, under the pane's label.
+    // to the pane, under the pane's label. When presenting live (un-staged)
+    // to the pane, add optical bloom and subtle anti-banding grain.
     function present (c, img, kt) {
       if (frame.width !== img.width || frame.height !== img.height) {
         frame.width = img.width
         frame.height = img.height
       }
       fx.putImageData(img, 0, 0)
+      if (c === out && !staged && useCpu) {
+        const w = canvas.width
+        const h = canvas.height
+        post = F.ensureCanvas(post, w, h, true)
+        const pg = post.g
+        pg.setTransform(1, 0, 0, 1, 0, 0)
+        pg.globalCompositeOperation = 'source-over'
+        pg.globalAlpha = 1
+        pg.imageSmoothingEnabled = true
+        pg.drawImage(frame, 0, 0, img.width, img.height, 0, 0, img.width / kt, img.height / kt)
+        const isSmoke = env && env.waves && env.waves() === 'smoke'
+        bloom.apply(pg, frame, w, h, { threshold: 1, strength: isSmoke ? 0.24 : 0.46, tight: 0.45, wide: 0.65 })
+        if (!isSmoke) F.applyGrain(pg, w, h, 0.018, false)
+        W.label(pg, w, env && env.text ? env.text() : 1, gk)
+        c.setTransform(1, 0, 0, 1, 0, 0)
+        c.globalCompositeOperation = 'source-over'
+        c.globalAlpha = 1
+        c.drawImage(post.c, 0, 0)
+        return
+      }
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.globalCompositeOperation = 'source-over'
       c.globalAlpha = 1

@@ -1132,7 +1132,11 @@
           const vy = v.y
           const near = Math.max(0, Math.min(1, (v.s - 0.8) / 0.45))
           const amber = c.amber[i]
-          rect(amber ? '#ffcf7a' : '#a9c8ff', (amber ? 0.4 + 0.5 * near : 0.3 + 0.45 * near) * dim * c.w[i], vx, vy, 1 + 1.6 * near, JIT[i])
+          // 3 depth-graded colour tiers per orbital slot for luminous volumetric cloud depth
+          const fill = amber
+            ? (near > 0.66 ? '#ffe8b2' : near > 0.33 ? '#ffcf7a' : '#b87a38')
+            : (near > 0.66 ? '#d8ecff' : near > 0.33 ? '#8ec0ff' : '#4d76c4')
+          rect(fill, (amber ? 0.38 + 0.52 * near : 0.30 + 0.48 * near) * dim * c.w[i], vx, vy, 1.1 + 1.65 * near, JIT[i])
           if (lit) rect(flash.sign(x, y, z) > 0 ? '#7dffd0' : '#ff8ad8', (0.5 + 0.4 * Math.max(0, Math.min(1, v.s - 0.8))) * flash.a, vx, vy, 1.8)
         }
       }
@@ -1800,6 +1804,14 @@
       const { diag } = R
       diagC = cpu(diag.w, diag.h)
       const g = diagC.g
+      // Unified subtle observatory panel gradient behind the Grotrian diagram
+      const dg = g.createLinearGradient(0, 0, 0, diag.h)
+      dg.addColorStop(0, '#070b15')
+      dg.addColorStop(1, '#04060d')
+      g.fillStyle = dg
+      g.fillRect(0, 0, diag.w, diag.h)
+      g.fillStyle = 'rgba(130, 165, 220, 0.12)'
+      g.fillRect(0, 0, 1, diag.h)
       const put = (t, x, y) => sayIf(g, t, x, y, diag.x, diag.y, still)
       const small = diag.w < 260 || diag.h < 200
       const left = Math.round((small ? 30 : 46) * T)
@@ -1911,11 +1923,32 @@
       const put = (t, x, y) => sayIf(g, t, x, y, s.x, s.y, still)
       const base = s.h - Math.round(14 * T)
       R.base = base
-      g.fillStyle = '#060a12'
+      const sg = g.createLinearGradient(0, 0, 0, s.h)
+      sg.addColorStop(0, '#070c17')
+      sg.addColorStop(1, '#04070e')
+      g.fillStyle = sg
       g.fillRect(0, 0, s.w, s.h)
-      // The visible band.
-      g.fillStyle = 'rgba(255, 255, 255, 0.05)'
-      g.fillRect(specX(380), 2, specX(780) - specX(380), base - 2)
+      g.fillStyle = 'rgba(130, 165, 220, 0.14)'
+      g.fillRect(0, 0, s.w, 1)
+      // The visible band (380-780 nm): soft tinted region plus a true-colour spectral rainbow baseline
+      const vx0 = specX(380)
+      const vx1 = specX(780)
+      g.fillStyle = 'rgba(255, 255, 255, 0.045)'
+      g.fillRect(vx0, 2, vx1 - vx0, base - 2)
+      const rb = g.createLinearGradient(vx0, 0, vx1, 0)
+      rb.addColorStop(0.00, '#5a1aff')
+      rb.addColorStop(0.14, '#2458ff')
+      rb.addColorStop(0.30, '#00c6ff')
+      rb.addColorStop(0.46, '#26e868')
+      rb.addColorStop(0.62, '#ffe428')
+      rb.addColorStop(0.78, '#ff7816')
+      rb.addColorStop(1.00, '#d61428')
+      g.globalAlpha = 0.72
+      g.fillStyle = rb
+      g.fillRect(vx0, base - 2.5, vx1 - vx0, 2.5)
+      g.globalAlpha = 0.14
+      g.fillRect(vx0, 2, vx1 - vx0, base - 4.5)
+      g.globalAlpha = 1
       g.strokeStyle = '#33405a'
       g.beginPath()
       g.moveTo(4, base + 0.5)
@@ -2058,6 +2091,11 @@
       F.upZ = cp
     }
 
+    let cloudC = null
+    const VF = root.VizFinish
+    const cloudBloom = VF && VF.hasDoc() ? new VF.Bloom(3) : null
+    const nucGlow = VF && VF.hasDoc() ? VF.radialGlow(32, 195, 224, 255, true) : null
+
     function drawAtom (g, dim) {
       const a = R.atom
       g.save()
@@ -2065,30 +2103,56 @@
       g.rect(a.x, a.y, a.w, a.h)
       g.clip()
       g.drawImage(backdrop.c, a.x, a.y)
-      // A faint equator and meridian, for depth.
-      g.strokeStyle = '#1d2638'
-      g.setLineDash([3, 5])
+      // Depth-graded solid hairline equator & meridian guides (brighter on near hemisphere)
+      g.lineWidth = 1
       for (const ring of [0, 1]) {
-        g.beginPath()
+        const r = 0.92 * view
+        let prev = null
         for (let j = 0; j <= 64; j++) {
           const t = 2 * Math.PI * j / 64
-          const r = 0.92 * view
           const p = ring ? F.project(r * Math.cos(t), 0, r * Math.sin(t)) : F.project(r * Math.cos(t), r * Math.sin(t), 0)
-          if (j) g.lineTo(p.x, p.y)
-          else g.moveTo(p.x, p.y)
+          const px = p.x
+          const py = p.y
+          const ps = p.s
+          if (prev) {
+            const near = Math.max(0, Math.min(1, (ps - 0.8) / 0.45))
+            g.strokeStyle = `rgba(96, 134, 196, ${(0.08 + 0.16 * near).toFixed(3)})`
+            g.beginPath()
+            g.moveTo(prev[0], prev[1])
+            g.lineTo(px, py)
+            g.stroke()
+          }
+          prev = [px, py]
         }
-        g.stroke()
       }
-      g.setLineDash([])
-      g.globalCompositeOperation = 'lighter'
-      // The drawn atom's cloud, dimmed while its jump's source flashes
-      // over it, mint where psi_f* psi_i is positive, pink where negative.
+      // Draw electron probability cloud onto dedicated transparent CPU canvas
+      // so gentle steady cloud bloom composites BEFORE fronts and Warp.apply.
+      if (!cloudC || cloudC.c.width !== a.w || cloudC.c.height !== a.h) cloudC = cpu(a.w, a.h)
+      const cg = cloudC.g
+      cg.clearRect(0, 0, a.w, a.h)
+      cg.save()
+      cg.translate(-a.x, -a.y)
+      cg.globalCompositeOperation = 'lighter'
       const flashing = src && src.sign && now - src.t < SOURCE_T
       const lit = flashing ? { slots: src.slots, sign: src.sign, a: (1 - (now - src.t) / SOURCE_T) * src.ink } : null
       Cloud.draw(cl, F, a, flashing ? 0.45 * dim : dim, rect, Larmor.frame(atoms[0], now, mag), lit)
       const c = F.project(0, 0, 0)
-      rect('#ffffff', 1, c.x, c.y, 2)
-      flush(g)
+      if (nucGlow) {
+        cg.globalAlpha = 0.88
+        cg.drawImage(nucGlow, c.x - 10, c.y - 10, 20, 20)
+        cg.globalAlpha = 1
+      }
+      rect('#ffffff', 1, c.x, c.y, 2.2)
+      flush(cg)
+      cg.restore()
+      g.globalCompositeOperation = 'lighter'
+      g.drawImage(cloudC.c, a.x, a.y)
+      if (cloudBloom) {
+        g.save()
+        g.translate(a.x, a.y)
+        cloudBloom.apply(g, cloudC.c, a.w, a.h, { strength: 0.36, tight: 0.52, wide: 0.62 })
+        g.restore()
+      }
       g.restore()
       // The fronts in their hue over the pane, the detections, then the
       // invisible fronts' pass over the atom's pixels.
@@ -2446,15 +2510,23 @@
         arrow = { t: wlText(wl(ln)), fill: g.fillStyle, a, x1, y1, x2, y2 }
         g.restore()
       }
-      // The drawn atom's level, lit, and in the inset its J.
+      // The drawn atom's level, lit with steady soft halo, and in the inset its J.
       const y = Math.round(d.y + yOf(lv.E)) + 0.5
       const x = d.x + colX(colOf(lv))
-      g.strokeStyle = '#ffffff'
-      g.lineWidth = 3
+      g.save()
+      g.strokeStyle = 'rgba(130, 196, 255, 0.34)'
+      g.lineWidth = 7
       g.beginPath()
       g.moveTo(x + 1, y)
       g.lineTo(x + cw - 3, y)
       g.stroke()
+      g.strokeStyle = '#ffffff'
+      g.lineWidth = 2.8
+      g.beginPath()
+      g.moveTo(x + 1, y)
+      g.lineTo(x + cw - 3, y)
+      g.stroke()
+      g.restore()
       if (R.inset && ground(lv)) {
         const ins = R.inset
         const yy = Math.round(d.y + ins.y0(lv.E)) + 0.5
@@ -2503,8 +2575,13 @@
         const vis = visible(ln)
         const x = Math.round(s.x + specX(wl(ln)))
         const hgt = 4 + (room - 4) * Math.sqrt(counts[k] / top) * 0.75
-        g.globalAlpha = 0.6 + 0.4 * flash[k]
-        g.fillStyle = vis ? ln.rgb : '#8a94a8'
+        const col = vis ? ln.rgb : '#8a94a8'
+        // Soft spectral emission halo behind active lines
+        g.globalAlpha = (0.18 + 0.24 * flash[k])
+        g.fillStyle = col
+        g.fillRect(x - 3, s.y + R.base - hgt - 2, vis ? 7 : 5, hgt + 2)
+        g.globalAlpha = 0.72 + 0.28 * flash[k]
+        g.fillStyle = col
         g.fillRect(x - 1, s.y + R.base - hgt, vis ? 3 : 2, hgt)
         if (flash[k] > 0.02) {
           g.globalAlpha = flash[k]
