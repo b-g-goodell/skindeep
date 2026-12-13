@@ -12,10 +12,10 @@ test('a bare Codex launch uses the default sandbox and approval options', () => 
   assert.deepEqual(cli.defaultCommand(['codex']), cmd)
 })
 
-test('a bare Antigravity launch skips its permission prompts on Gemini 4 Carbon', () => {
+test('a bare Antigravity launch skips its permission prompts on Orchestrator (Neon)', () => {
   const { carry } = require('../app/metrics/antigravity')
   const cmd = cli.parse(['electron', '.', '--', 'agy']).cmd
-  assert.deepEqual(cmd, ['agy', '--dangerously-skip-permissions', '--model', 'gemini-4-carbon-medium'])
+  assert.deepEqual(cmd, ['agy', '--dangerously-skip-permissions', '--model', 'gemini-pro-orchestrator-neon'])
   assert.deepEqual(carry(cmd.slice(1)).args, cmd.slice(1))
   cli.defaultCommand(['agy']).push('x')
   assert.deepEqual(cli.defaultCommand(['agy']), cmd)

@@ -58,7 +58,7 @@ A bare Codex launch defaults to
 `codex --sandbox danger-full-access --ask-for-approval never`, including
 Codex selected in **New tab...**. **New tab...** also offers Antigravity,
 Google's `agy`, whose bare launch defaults to
-`agy --dangerously-skip-permissions --model gemini-4-carbon-medium`, on
+`agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon`, on
 its one profile `~/.gemini`. An `agy` tab gets the generic meters only. A Model row lists the models
 of `agy models`, the Orchestrators too. Code Mode shows for Claude Code
 alone.

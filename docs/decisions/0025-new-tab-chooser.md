@@ -64,7 +64,7 @@ layout of config dirs.
   New tab carries (decision 0023), and the dialog names what it does not
   carry. For another agent it starts as the bare CLI, with the default
   options a bare launch of it gets: Codex's sandbox and approvals off,
-  and `agy --dangerously-skip-permissions --model gemini-4-carbon-medium`
+  and `agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon`
   for Antigravity. The line is split
   into words as a shell splits them, by `app/argv.js`, and no shell runs:
   quotes and backslashes work, `~`, `$VAR`, globs and redirection do not.

@@ -272,7 +272,7 @@ async function snapshot () {
   await end(app)
 }
 
-// An Antigravity tab: its default line on Gemini 4 Carbon, its one
+// An Antigravity tab: its default line on Orchestrator (Neon), its one
 // profile with the Profile row disabled, the window's environment as it
 // is, the Model row with every model of agy, orchestrators too, setting
 // the line's --model, no Code Mode row, and the chord in an agy window
@@ -288,24 +288,24 @@ async function antigravity () {
   const off = await win.evaluate(() => ['.profile', '.other', '.forget'].map(s => document.querySelector('#chooser ' + s).disabled))
   console.log('antigravity chooser', JSON.stringify(c), JSON.stringify(off))
   const gemini = path.join(os.homedir(), '.gemini')
-  check(c.agent === 'antigravity' && c.line === 'agy --dangerously-skip-permissions --model gemini-4-carbon-medium', 'want the default Antigravity line on Gemini 4 Carbon')
+  check(c.agent === 'antigravity' && c.line === 'agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon', 'want the default Antigravity line on Orchestrator (Neon)')
   check(c.profiles.join() === gemini && c.env === 'Antigravity has one profile, ~/.gemini: agy reads no config dir variable' && off.every(Boolean), 'want one profile, ~/.gemini, with the Profile row disabled')
   const models = await win.evaluate(() => ({ shown: !document.querySelector('#chooser .model').closest('.row').hidden, ids: [...document.querySelectorAll('#chooser .model option')].map(o => o.value), chosen: document.querySelector('#chooser .model').value, code: document.querySelector('#chooser .codemode').closest('.row').hidden, hint: document.querySelector('#chooser .codemode-hint').hidden }))
   console.log('antigravity models', JSON.stringify(models))
-  check(models.shown && models.chosen === 'gemini-4-carbon-medium', 'want the Model row shown on the line\'s model')
+  check(models.shown && models.chosen === 'gemini-pro-orchestrator-neon', 'want the Model row shown on the line\'s model')
   for (const id of ['gemini-pro-orchestrator-neon', 'gemini-pro-orchestrator', 'gemini-pro-orchestrator-argon', 'gemini-4-neon-high']) check(models.ids.includes(id), `want ${id} among the models`)
   check(models.code && models.hint, 'want no Code Mode row and hint for Antigravity')
-  await win.selectOption('#chooser .model', 'gemini-pro-orchestrator-neon')
+  await win.selectOption('#chooser .model', 'gemini-4-neon-high')
   await sleep(200)
   c = await read(win)
-  check(c.line === 'agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon', `want the Model row to set the line, saw ${c.line}`)
+  check(c.line === 'agy --dangerously-skip-permissions --model gemini-4-neon-high', `want the Model row to set the line, saw ${c.line}`)
   await shot(win, path.join(out, 'chooser-antigravity.png'))
   await click(win, 'Open')
   await sleep(3000)
   let pr = await probe(app)
   const t = pr.tabs[1]
   check(pr.tabs.length === 2 && t.label === 'agy' && t.active, `want an active tab agy, saw ${JSON.stringify(pr.tabs.map(t => t.label))}`)
-  check(t.argv.join(' ') === 'agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon', `want the chosen model on the agy child, saw ${JSON.stringify(t.argv)}`)
+  check(t.argv.join(' ') === 'agy --dangerously-skip-permissions --model gemini-4-neon-high', `want the chosen model on the agy child, saw ${JSON.stringify(t.argv)}`)
   check(environ(t.childPid).CLAUDE_CONFIG_DIR === lab, 'want the window\'s environment on the agy child as it is')
   c = await chooser(win)
   check(c.agent === 'antigravity', 'want the chooser to start on the active agy tab\'s agent')
