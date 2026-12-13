@@ -329,12 +329,19 @@
     for (let i = 0; i < TOTAL; i++) scatter(i)
 
     // One range of entities: read the flow at both sensors, steer, move.
+    // Inline the mirrored Fourier rule (bit-identical to steer/evalRule)
+    // to eliminate per-entity function and scratch-array overhead.
     function move (from, to, drag, force, gain) {
       const D = P.SENSOR_DIST
       const VMAX = P.MAX_SPEED
       const fa = P.AXIAL * force
       const fl = P.LATERAL * force
       const fs = P.STRAFE * force
+      const sin = SIN
+      const oa = OA
+      const ob = OB
+      const oc = OC
+      const od = OD
       for (let i = from; i < to; i++) {
         const ux = vx[i]
         const uy = vy[i]
@@ -367,11 +374,44 @@
         at = yi * W + xi
         const rx = tx[at]
         const ry = ty[at]
-        steer(rules[cohort[i]],
-          clampTo((lx * hx + ly * hy) * gain, 3), clampTo((ly * hx - lx * hy) * gain, 3),
-          clampTo((rx * hx + ry * hy) * gain, 3), clampTo((ry * hx - rx * hy) * gain, 3), out)
-        const ax = fa * out[0]
-        const al = fl * out[1]
+        let la = (lx * hx + ly * hy) * gain
+        la = la < -3 ? -3 : la > 3 ? 3 : la
+        let ll = (ly * hx - lx * hy) * gain
+        ll = ll < -3 ? -3 : ll > 3 ? 3 : ll
+        let ra = (rx * hx + ry * hy) * gain
+        ra = ra < -3 ? -3 : ra > 3 ? 3 : ra
+        let rl = (ry * hx - rx * hy) * gain
+        rl = rl < -3 ? -3 : rl > 3 ? 3 : rl
+
+        const rule = rules[cohort[i]]
+        let o0 = 0
+        let o1 = 0
+        let o2 = 0
+        let o3 = 0
+        for (let k = 0; k < CENTRES; k++) {
+          const j = k * 8
+          const r0 = rule[j]
+          const r1 = rule[j + 1]
+          const r2 = rule[j + 2]
+          const r3 = rule[j + 3]
+          const a0 = rule[j + 4]
+          const a1 = rule[j + 5]
+          const a2 = rule[j + 6]
+          const a3 = rule[j + 7]
+          const s1 = (r0 * la + r1 * ll + r2 * ra + r3 * rl) * TO_INDEX + TURNS
+          const s2 = (r0 * ra - r1 * rl + r2 * la - r3 * ll) * TO_INDEX + TURNS
+          const oak = oa[k]
+          const obk = ob[k]
+          const ock = oc[k]
+          const odk = od[k]
+          o0 += a0 * (sin[((s1 + oak) | 0) & 1023] + sin[((s2 + oak) | 0) & 1023])
+          o1 += a1 * (sin[((s1 + obk) | 0) & 1023] - sin[((s2 + obk) | 0) & 1023])
+          o2 += a2 * (sin[((2 * s1 + ock) | 0) & 1023] + sin[((2 * s2 + ock) | 0) & 1023])
+          o3 += a3 * (sin[((2 * s1 + odk) | 0) & 1023] - sin[((2 * s2 + odk) | 0) & 1023])
+        }
+
+        const ax = fa * o0
+        const al = fl * o1
         let nvx = ux * drag + ax * hx - al * hy
         let nvy = uy * drag + ax * hy + al * hx
         const ns = Math.sqrt(nvx * nvx + nvy * nvy)
@@ -379,8 +419,8 @@
           nvx *= VMAX / ns
           nvy *= VMAX / ns
         }
-        const sx = fs * out[2]
-        const sl = fs * out[3]
+        const sx = fs * o2
+        const sl = fs * o3
         let nxp = x + nvx + sx * hx - sl * hy
         let nyp = y + nvy + sx * hy + sl * hx
         if (nxp < 0) nxp += W
@@ -414,18 +454,26 @@
       }
     }
 
-    // Decay and diffusion in one pass over a channel: (centre * K + the
-    // four neighbours) / (4 + K), times the persistence, on a torus.
-    function blur (src, dst, k, scale) {
+    // Fused decay and 4-neighbour diffusion across all six channels in
+    // one toroidal pass.
+    function blurAll (k, scale) {
       for (let y = 0; y < H; y++) {
         const row = y * W
         const up = (y === 0 ? H - 1 : y - 1) * W
         const dn = (y === H - 1 ? 0 : y + 1) * W
-        for (let x = 1; x < W - 1; x++) {
-          dst[row + x] = (src[row + x] * k + src[up + x] + src[dn + x] + src[row + x - 1] + src[row + x + 1]) * scale
+        for (let x = 0; x < W; x++) {
+          const i = row + x
+          const l = x === 0 ? row + W - 1 : i - 1
+          const r = x === W - 1 ? row : i + 1
+          const u = up + x
+          const d = dn + x
+          nx[i] = (tx[i] * k + tx[u] + tx[d] + tx[l] + tx[r]) * scale
+          ny[i] = (ty[i] * k + ty[u] + ty[d] + ty[l] + ty[r]) * scale
+          nd[i] = (td[i] * k + td[u] + td[d] + td[l] + td[r]) * scale
+          nr[i] = (tr[i] * k + tr[u] + tr[d] + tr[l] + tr[r]) * scale
+          ng[i] = (tg[i] * k + tg[u] + tg[d] + tg[l] + tg[r]) * scale
+          nb[i] = (tb[i] * k + tb[u] + tb[d] + tb[l] + tb[r]) * scale
         }
-        dst[row + W - 1] = (src[row + W - 1] * k + src[up + W - 1] + src[dn + W - 1] + src[row + W - 2] + src[row]) * scale
-        dst[row] = (src[row] * k + src[up] + src[dn] + src[row + W - 1] + src[row + 1]) * scale
       }
     }
 
@@ -626,12 +674,7 @@
       deposit(0, w.active, persist)
       if (sub) deposit(N, TOTAL, persist)
       const scale = persist / (4 + P.DIFFUSE_K)
-      blur(tx, nx, P.DIFFUSE_K, scale)
-      blur(ty, ny, P.DIFFUSE_K, scale)
-      blur(td, nd, P.DIFFUSE_K, scale)
-      blur(tr, nr, P.DIFFUSE_K, scale)
-      blur(tg, ng, P.DIFFUSE_K, scale)
-      blur(tb, nb, P.DIFFUSE_K, scale)
+      blurAll(P.DIFFUSE_K, scale)
       let t = tx
       tx = nx
       nx = t
@@ -710,7 +753,7 @@
   const TINT = 0.35
   const TINT_FLOW = 0.15
   // The ground, 0..255.
-  const GROUND = [4, 6, 12]
+  const GROUND = [3, 5, 11]
 
   // 64 hues of one lightness and chroma around the circle, for a flow's
   // direction, as 0..1 triples.
@@ -737,59 +780,105 @@
   }
 
   // The grid as colours into pix (0xAABBGGRR words), dimmed by dim.
+  // Adds subtle velvet-floor contrast separation, vibrant chroma lift,
+  // directional micro-relief, and bioluminescent vein-crest highlights.
   function paintGrid (w, pix, dim) {
     const { tx, ty, td, tr, tg, tb } = w
-    for (let i = 0; i < CELLS; i++) {
-      const d = td[i]
-      const vg = VIGNETTE[i] * dim
-      let r = GROUND[0] * vg
-      let g = GROUND[1] * vg
-      let b = GROUND[2] * vg
-      if (d > 1e-3) {
-        // The mean colour of the cohorts that wrote the cell.
-        let cr = tr[i] / d
-        let cg = tg[i] / d
-        let cb = tb[i] / d
-        const fx = tx[i]
-        const fy = ty[i]
-        const f = Math.sqrt(fx * fx + fy * fy)
-        if (f > 1e-5) {
-          const t = TINT * f / (f + TINT_FLOW)
-          let k = Math.round(Math.atan2(fy, fx) * (HUES / (2 * Math.PI)))
-          if (k < 0) k += HUES
-          k = 3 * (k % HUES)
-          cr += (HUE_RGB[k] - cr) * t
-          cg += (HUE_RGB[k + 1] - cg) * t
-          cb += (HUE_RGB[k + 2] - cb) * t
+    for (let y = 0; y < GRID_H; y++) {
+      const row = y * GRID_W
+      const up = (y === 0 ? GRID_H - 1 : y - 1) * GRID_W
+      const dn = (y === GRID_H - 1 ? 0 : y + 1) * GRID_W
+      for (let x = 0; x < GRID_W; x++) {
+        const i = row + x
+        const d = td[i]
+        const vg = VIGNETTE[i] * dim
+        let r = GROUND[0] * vg
+        let g = GROUND[1] * vg
+        let b = GROUND[2] * vg
+        if (d > 1e-3) {
+          // Mean cohort colour, enriched by flow-direction Oklch tint.
+          const invD = 1 / d
+          let cr = tr[i] * invD
+          let cg = tg[i] * invD
+          let cb = tb[i] * invD
+          const fx = tx[i]
+          const fy = ty[i]
+          const f = Math.sqrt(fx * fx + fy * fy)
+          if (f > 1e-5) {
+            const t = TINT * f / (f + TINT_FLOW)
+            let k = Math.round(Math.atan2(fy, fx) * (HUES / (2 * Math.PI)))
+            if (k < 0) k += HUES
+            k = 3 * (k % HUES)
+            cr += (HUE_RGB[k] - cr) * t
+            cg += (HUE_RGB[k + 1] - cg) * t
+            cb += (HUE_RGB[k + 2] - cb) * t
+          }
+          // Gentle saturation boost so mixed junctions stay jewel-toned.
+          const mid = (cr + cg + cb) * 0.333333
+          cr = mid + (cr - mid) * 1.18
+          cg = mid + (cg - mid) * 1.18
+          cb = mid + (cb - mid) * 1.18
+          if (cr < 0) cr = 0
+          if (cg < 0) cg = 0
+          if (cb < 0) cb = 0
+          const n = Math.sqrt(cr * cr + cg * cg + cb * cb)
+          if (n > 1e-6) {
+            // Gentle velvet-floor roll-off keeps inter-vein space deep dark
+            // while preserving delicate connecting silk bridges.
+            const dEff = (d * d) / (d + 0.16)
+            const s = 264 * vg * Math.asinh(TONE_K * dEff * n) / (TONE_NORM * n)
+            r += cr * s
+            g += cg * s
+            b += cb * s
+            // Smooth directional gel-tube relief and luminous ridge crest.
+            const dl = td[x === 0 ? row + GRID_W - 1 : i - 1]
+            const dr = td[x === GRID_W - 1 ? row : i + 1]
+            const du = td[up + x]
+            const dd = td[dn + x]
+            const gx = dr - dl
+            const gy = dd - du
+            const lap = d - 0.25 * (dl + dr + du + dd)
+            const spec = (-gx * 0.65 - gy * 0.75) / (0.95 + d * 0.46)
+            const ridge = lap > 0 ? lap / (0.95 + d * 0.36) : 0
+            const hi = ((spec > 0 ? spec * 0.28 : 0) + ridge * 0.36) * (d < 2.2 ? d / 2.2 : 1) * vg * 102
+            if (hi > 0.2) {
+              r += hi * (0.7 + 0.3 * cr)
+              g += hi * (0.75 + 0.25 * cg)
+              b += hi * (0.85 + 0.15 * cb)
+            }
+          }
         }
-        const n = Math.sqrt(cr * cr + cg * cg + cb * cb)
-        if (n > 1e-6) {
-          const s = 255 * vg * Math.asinh(TONE_K * d * n) / (TONE_NORM * n)
-          r += cr * s
-          g += cg * s
-          b += cb * s
-        }
+        pix[i] = 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r)
       }
-      pix[i] = 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r)
     }
   }
+
+  // Crisp bright CSS strings for full-resolution cohort micro-sparks.
+  const SPARK_CSS = COLORS.map(([r, g, b]) =>
+    `rgb(${Math.min(255, Math.round(r * 210 + 70))}, ${Math.min(255, Math.round(g * 210 + 70))}, ${Math.min(255, Math.round(b * 210 + 70))})`
+  )
 
   const clock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now())
 
   // The mode: (canvas, env) to { draw, pointer, probe }. The grid is
-  // drawn into an ImageData of its size on a canvas of its own and
-  // blitted with smoothing to cover the pane, the torus cropped.
+  // drawn into an ImageData on a CPU canvas, upscaled onto a full-pane
+  // CPU layer with crisp living scout sparks and optical bloom, and
+  // blitted once to the pane.
   function create (canvas) {
-    const out = canvas.getContext('2d')
+    const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
     const doc = typeof document !== 'undefined' ? document : null
+    const Finish = root.VizFinish || null
     const buf = doc ? doc.createElement('canvas') : null
+    const layer = doc ? doc.createElement('canvas') : null
+    const lg = layer ? layer.getContext('2d', { willReadFrequently: true }) : null
+    const bloom = doc && Finish ? new Finish.Bloom(5) : null
     let bg = null
     let img = null
     let pix = null
     if (buf) {
       buf.width = GRID_W
       buf.height = GRID_H
-      bg = buf.getContext('2d')
+      bg = buf.getContext('2d', { willReadFrequently: true })
       img = bg.createImageData(GRID_W, GRID_H)
       pix = new Uint32Array(img.data.buffer)
     }
@@ -859,18 +948,83 @@
         }
         if (n === STEP_CAP) owed = 0
 
-        if (pix) {
+        if (pix && lg) {
           paintGrid(sim, pix, 1 - 0.35 * sim.calm)
           bg.putImageData(img, 0, 0)
           if (w !== ow || h !== oh) {
             ow = w
             oh = h
-            out.fillStyle = '#000'
-            out.fillRect(0, 0, w, h)
+            layer.width = w
+            layer.height = h
           }
           const v = view(w, h)
-          out.imageSmoothingEnabled = true
-          out.drawImage(buf, 0, 0, GRID_W, GRID_H, v.ox, v.oy, GRID_W * v.s, GRID_H * v.s)
+          lg.globalCompositeOperation = 'source-over'
+          lg.globalAlpha = 1
+          lg.imageSmoothingEnabled = true
+          lg.drawImage(buf, 0, 0, GRID_W, GRID_H, v.ox, v.oy, GRID_W * v.s, GRID_H * v.s)
+
+          // Subtle full-resolution velocity-aligned hairlines flowing along the veins.
+          const sparkA = 0.24 * (1 - 0.45 * sim.calm)
+          if (sparkA > 0.04) {
+            const spThresh2 = (0.48 * P.MAX_SPEED) * (0.48 * P.MAX_SPEED)
+            const pxA = sim.px
+            const pyA = sim.py
+            const vxA = sim.vx
+            const vyA = sim.vy
+            const active = sim.active
+            const tail = v.s * 1.1
+            lg.globalCompositeOperation = 'lighter'
+            lg.globalAlpha = sparkA
+            lg.lineWidth = Math.max(0.85, v.s * 0.22)
+            lg.lineCap = 'round'
+            for (let c = 0; c <= COHORTS; c++) {
+              if (c === SUB && sim.subLeft <= 0) continue
+              lg.strokeStyle = SPARK_CSS[c]
+              lg.beginPath()
+              const from = c === SUB ? sim.N : c
+              const end = c === SUB ? sim.N + SUB_N : active
+              const step = c === SUB ? 3 : COHORTS * 3
+              for (let i = from; i < end; i += step) {
+                const svx = vxA[i]
+                const svy = vyA[i]
+                if (svx * svx + svy * svy < spThresh2) continue
+                const sx = v.ox + pxA[i] * v.s
+                const sy = v.oy + pyA[i] * v.s
+                if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue
+                lg.moveTo(sx, sy)
+                lg.lineTo(sx - svx * tail, sy - svy * tail)
+              }
+              lg.stroke()
+            }
+            lg.globalAlpha = 1
+            lg.globalCompositeOperation = 'source-over'
+          }
+
+          // Subtle luminous aura under an active pointer brush drag.
+          if (press && press.drag) {
+            const col = COLORS[sim.newest] || COLORS[0]
+            const rad = Math.max(18, P.BRUSH_R * v.s * 2.2)
+            const gr = lg.createRadialGradient(press.x, press.y, 0, press.x, press.y, rad)
+            gr.addColorStop(0, `rgba(${Math.round(col[0] * 255)}, ${Math.round(col[1] * 255)}, ${Math.round(col[2] * 255)}, 0.28)`)
+            gr.addColorStop(1, 'rgba(0, 0, 0, 0)')
+            lg.globalCompositeOperation = 'lighter'
+            lg.fillStyle = gr
+            lg.beginPath()
+            lg.arc(press.x, press.y, rad, 0, Math.PI * 2)
+            lg.fill()
+            lg.globalCompositeOperation = 'source-over'
+          }
+
+          if (bloom) {
+            bloom.apply(lg, layer, w, h, {
+              threshold: 1,
+              strength: 0.44 + 0.1 * Math.min(1, L.treble || 0),
+              wide: 0.65,
+              tight: 0.46
+            })
+          }
+
+          out.drawImage(layer, 0, 0)
         }
 
         // Shed load: half the entities while a frame costs more than the
@@ -904,6 +1058,8 @@
             strokes++
           }
           if (press.drag) {
+            press.x = x
+            press.y = y
             let dx = c[0] - press.cx
             let dy = c[1] - press.cy
             if (dx > GRID_W / 2) dx -= GRID_W

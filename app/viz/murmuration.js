@@ -816,7 +816,7 @@
   }
 
   function create (canvas, env) {
-    const out = canvas.getContext('2d')
+    const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
     const layer = document.createElement('canvas')
     const g = layer.getContext('2d', { willReadFrequently: true })
     const dens = document.createElement('canvas')
@@ -1103,14 +1103,30 @@
       }
     }
 
-    // The camera. World to screen: [x, y, depth], depth <= 0 behind.
-    function project (x, y, z) {
+    // Zero-allocation scalar camera projection for the hot speck loop,
+    // plus tuple wrapper for low-frequency callers.
+    let PX = 0
+    let PY = 0
+    let PD = 0
+    function proj (x, y, z) {
       const dz = z - EYE
       const d = y * CE + dz * SE
-      if (d < 0.3) return [0, 0, d]
+      PD = d
+      if (d < 0.3) return false
       const up = -y * SE + dz * CE
-      return [cw / 2 + fo * x / d, ch / 2 - fo * up / d, d]
+      PX = cw * 0.5 + fo * x / d
+      PY = ch * 0.5 - fo * up / d
+      return true
     }
+    function project (x, y, z) {
+      return proj(x, y, z) ? [PX, PY, PD] : [0, 0, PD]
+    }
+    // Reused flat arrays for zero per-frame bucket GC churn.
+    const smoke = [[], [], []]
+    const far = [[], [], []]
+    const mid = [[], [], []]
+    const near = [[], [], []]
+    const glints = []
     // Screen to the world: the point at distance d along the ray.
     function ray (sx, sy, d) {
       const rx = (sx - cw / 2) / fo
@@ -1452,7 +1468,8 @@
       const sunDirX = sunSx * 0.84
       const sunDirY = 0.42
       const sunDirZ = 0.34
-      const wantGlint = sky.glow > 0.14
+      // Keep subtle moonlight/twilight silver sheen active even at night
+      const wantGlint = sky.glow > 0.14 || sky.night > 0.2
 
       // Active coloured tool-call waves to tint passing starlings.
       const activeTint = []
@@ -1462,50 +1479,53 @@
         activeTint.push({ wv, R, minD: R - WAVE * (wv.band + 0.55), span: WAVE * (wv.band + 0.55), pts: [] })
       }
 
-      const smoke = [[], [], []]
-      const far = [[], [], []]
-      const mid = [[], [], []]
-      const near = [[], [], []]
-      const glints = []
+      for (let b = 0; b < 3; b++) {
+        smoke[b].length = 0
+        far[b].length = 0
+        mid[b].length = 0
+        near[b].length = 0
+      }
+      glints.length = 0
       const flap = W.clock * TAU * 11
       const sxDens = dw / w
       const syDens = dh / h
 
       for (let i = 0; i < flock.n; i++) {
         const j = 3 * i
+        const px0 = P[j]
+        const py0 = P[j + 1]
+        const pz0 = P[j + 2]
         const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
         const ux = V[j] / s
         const uy = V[j + 1] / s
         const uz = V[j + 2] / s
-        // The bird's side, level, and the face its wings turn to the eye.
         const sl = Math.hypot(uy, ux) || 1
         const qx = uy / sl
         const qy = -ux / sl
-        const ex = -P[j]
-        const ey = -P[j + 1]
-        const ez = EYE - P[j + 2]
+        const ex = -px0
+        const ey = -py0
+        const ez = EYE - pz0
         const el = Math.hypot(ex, ey, ez) || 1
         const face = Math.abs(Lf[j] * ex + Lf[j + 1] * ey + Lf[j + 2] * ez) / el
         const sunDot = wantGlint ? Math.abs(Lf[j] * sunDirX + Lf[j + 1] * sunDirY + Lf[j + 2] * sunDirZ) : 0
-        // The wings' line on the screen, the bird's banked side.
         const bx = uy * Lf[j + 2] - uz * Lf[j + 1]
         const by = uz * Lf[j] - ux * Lf[j + 2]
         const bz = ux * Lf[j + 1] - uy * Lf[j]
-        const [x0, y0, d0] = project(P[j], P[j + 1], P[j + 2])
-        const [x1, y1] = project(P[j] + bx, P[j + 1] + by, P[j + 2] + bz)
-        if (d0 <= 0.3) continue
-        const wl = Math.hypot(x1 - x0, y1 - y0) || 1
-        const wx = (x1 - x0) / wl
-        const wy = (y1 - y0) / wl
-        // Projected flight direction for swept gull wings on near birds.
-        const [xh, yh] = project(P[j] + ux, P[j + 1] + uy, P[j + 2] + uz)
-        const hl = Math.hypot(xh - x0, yh - y0) || 1
-        const hx = (xh - x0) / hl
-        const hy = (yh - y0) / hl
+        if (!proj(px0, py0, pz0)) continue
+        const x0 = PX
+        const y0 = PY
+        proj(px0 + bx, py0 + by, pz0 + bz)
+        const wl = Math.hypot(PX - x0, PY - y0) || 1
+        const wx = (PX - x0) / wl
+        const wy = (PY - y0) / wl
+        proj(px0 + ux, py0 + uy, pz0 + uz)
+        const hl = Math.hypot(PX - x0, PY - y0) || 1
+        const hx = (PX - x0) / hl
+        const hy = (PY - y0) / hl
         const id = flock.id[i]
-        const smk = smoke[i % 3]
+        // One coarse smoky density dab per simulated bird (10x fewer rect ops).
+        smoke[i % 3].push(x0 * sxDens, y0 * syDens)
 
-        // Check whether a coloured tool-call wave currently touches this bird.
         let hitWave = null
         for (let tw = 0; tw < activeTint.length; tw++) {
           const entry = activeTint[tw]
@@ -1522,20 +1542,20 @@
           const a = OFFS[o] * RULE.sep
           const b = OFFS[o + 1] * RULE.sep
           const c = OFFS[o + 2] * RULE.sep
-          const [x, y, d] = project(P[j] + a * ux + b * qx, P[j + 1] + a * uy + b * qy, P[j + 2] + a * uz + c)
-          if (d <= 0.3 || x < -4 || x > w + 4 || y < -4 || y > h + 4) continue
-          smk.push(x * sxDens, y * syDens)
+          if (!proj(px0 + a * ux + b * qx, py0 + a * uy + b * qy, pz0 + a * uz + c)) continue
+          const x = PX
+          const y = PY
+          const d = PD
+          if (x < -4 || x > w + 4 || y < -4 || y > h + 4) continue
           const pix = WING * fo / d
           const flapPhase = Math.sin(flap + 7 * hash(sid))
           const vis = (0.3 + 0.7 * face) * (0.8 + 0.2 * flapPhase)
           const al = dots ? Math.min(1, vis * pix * 0.9) : 0.15 + 0.85 * vis
           const half = dots ? 0 : pix * (0.14 + 0.46 * vis)
-          // Fixed hash offsets per speck so face and depth tiers stipple.
           const ab = al + (hash(Math.imul(sid, 0x9e3779b1) ^ 0x68e31da4) - 0.5) * 0.18
           const zNorm = (d - (dc - dr)) * invSpan + (hash(Math.imul(sid, 0x85ebca6b) ^ 0x27d4eb2d) - 0.5) * 0.24
           const fb = ab < 0.42 ? 0 : ab < 0.72 ? 1 : 2
           if (!dots && (zNorm < 0.26 || pix > 1.35 * pc)) {
-            // Swept gull-wing silhouette: left tip -> body -> right tip.
             const sw = (0.28 + 0.18 * flapPhase) * half
             const mx = x + hx * sw * 0.45
             const my = y + hy * sw * 0.45
@@ -1549,7 +1569,7 @@
           } else {
             mid[fb].push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
           }
-          if (wantGlint && sunDot > 0.52 && vis > 0.56 && zNorm < 0.68 && (k & 1) === 0) {
+          if (wantGlint && sunDot > 0.50 && vis > 0.54 && zNorm < 0.68 && (k & 1) === 0) {
             const gxOff = sunSx * 0.6
             const gyOff = 0.4
             glints.push(x - wx * half + gxOff, y - wy * half + gyOff, x + wx * half + gxOff, y + wy * half + gyOff)
@@ -1563,8 +1583,8 @@
       // 1. Smoky optical-density underlay so overlapping folds mass like ink.
       dg.clearRect(0, 0, dw, dh)
       dg.fillStyle = rgb(lerpC([18, 14, 24], midSky, 0.24))
-      dg.globalAlpha = 0.20
-      const dab = Math.max(1.3, 0.55 * pc)
+      dg.globalAlpha = 0.24
+      const dab = Math.max(2.6, 1.35 * pc)
       const hDab = dab * 0.5
       for (let p = 0; p < 3; p++) {
         const l = smoke[p]
@@ -1627,12 +1647,13 @@
         g.stroke()
       }
 
-      // 5. Golden-hour sunlit wing glints on banking birds.
+      // 5. Golden-hour / moonlit silver wing glints on banking birds.
       if (glints.length) {
-        g.strokeStyle = rgb(lerpC(sky.hor, GLOW, 0.62))
+        const glintCol = sky.glow > 0.14 ? lerpC(sky.hor, GLOW, 0.65) : [188, 206, 240]
+        g.strokeStyle = rgb(glintCol)
         g.lineCap = 'butt'
         g.lineWidth = Math.max(0.85, 0.55 * pc)
-        g.globalAlpha = 0.34 * sky.glow
+        g.globalAlpha = sky.glow > 0.14 ? 0.40 * sky.glow : 0.24 * sky.night
         g.beginPath()
         for (let m = 0; m < glints.length; m += 4) {
           g.moveTo(glints[m], glints[m + 1])

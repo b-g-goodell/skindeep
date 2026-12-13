@@ -136,8 +136,19 @@
   // A soft shoulder above 0.8.
   const tone = c => c < 0.8 ? c : 0.8 + 0.2 * (1 - Math.exp(-(c - 0.8) / 0.2))
 
-  // The paper, a tile made once for every pane.
+  // The paper, a tile made once for every pane, plus cached watercolour
+  // mineral pigment blooms and lifted water-backrun sprites.
   let paper = null
+  let dropSprites = null
+  const DROP_PIGMENT = [
+    [102, 168, 214],  // luminous cerulean wash
+    [104, 178, 134],  // soft viridian sage wash
+    [240, 178, 86],   // golden ochre wash
+    [232, 118, 108],  // warm terracotta rose wash
+    [168, 126, 208],  // pale amethyst wash
+    [228, 126, 168]   // quinacridone rose wash
+  ]
+
   function makePaper () {
     const c = document.createElement('canvas')
     c.width = c.height = 256
@@ -146,27 +157,29 @@
     const d = img.data
     for (let y = 0; y < 256; y++) {
       for (let x = 0; x < 256; x++) {
-        // Tooth at two scales, tiled: the noise wraps at 256.
-        const t = 0.6 * hash(x, y, 7) + 0.4 * (noise(x / 6, y / 6, 11) * 0.5 + noise(((x + 128) % 256) / 6, y / 6, 11) * 0.5)
-        const v = 255 - 16 * t
+        // Cold-press cotton tooth at three seamless scales.
+        const n1 = noise(x / 6, y / 6, 11) * 0.5 + noise(((x + 128) % 256) / 6, y / 6, 11) * 0.5
+        const n2 = noise(x / 18, y / 18, 29) * 0.5 + noise(((x + 128) % 256) / 18, ((y + 128) % 256) / 18, 29) * 0.5
+        const t = 0.52 * hash(x, y, 7) + 0.34 * n1 + 0.14 * n2
+        const v = 255 - 17 * t
         const k = 4 * (y * 256 + x)
         d[k] = v
-        d[k + 1] = v - 1
-        d[k + 2] = v - 4
+        d[k + 1] = v - 1.5
+        d[k + 2] = v - 5
         d[k + 3] = 255
       }
     }
     g.putImageData(img, 0, 0)
-    // Fibres.
+    // Fine cotton rag fibres.
     const r = rng(1867)
     g.lineCap = 'round'
-    for (let k = 0; k < 220; k++) {
+    for (let k = 0; k < 240; k++) {
       const x = r() * 256
       const y = r() * 256
       const a = r() * Math.PI
       const l = 4 + r() * 14
-      g.strokeStyle = `rgba(120, 100, 80, ${0.04 + 0.05 * r()})`
-      g.lineWidth = 0.6
+      g.strokeStyle = `rgba(120, 98, 78, ${0.035 + 0.048 * r()})`
+      g.lineWidth = 0.55
       g.beginPath()
       g.moveTo(x, y)
       g.quadraticCurveTo(x + l * 0.5 * Math.cos(a + 0.4), y + l * 0.5 * Math.sin(a + 0.4), x + l * Math.cos(a), y + l * Math.sin(a))
@@ -175,11 +188,83 @@
     return c
   }
 
+  function makeWashSprite (rgb, seed, isWater) {
+    const S = 96
+    const c = document.createElement('canvas')
+    c.width = c.height = S
+    const g = c.getContext('2d', { willReadFrequently: true })
+    const img = g.createImageData(S, S)
+    const d = img.data
+    const half = S * 0.5
+    const inv = 1 / (S * 0.44)
+    for (let y = 0; y < S; y++) {
+      const dy = (y + 0.5 - half) * inv
+      for (let x = 0; x < S; x++) {
+        const dx = (x + 0.5 - half) * inv
+        const dist = Math.hypot(dx, dy)
+        if (dist > 1.25) continue
+        const ang = Math.atan2(dy, dx)
+        const wob = 0.14 * (noise(Math.cos(ang) * 2.1 + 4, Math.sin(ang) * 2.1 + 4, seed) - 0.5) +
+          0.08 * (noise(Math.cos(ang) * 4.7 + 9, Math.sin(ang) * 4.7 + 9, seed + 5) - 0.5)
+        const u = dist / (0.86 + wob)
+        if (u >= 1) continue
+        // Wide, dreamy wet-in-wet feathered boundary with delicate granulation.
+        const edge = sstep((1 - u) / 0.44)
+        const gran = 0.78 + 0.28 * fbm(dx * 3.4 + 6, dy * 3.4 + 6, seed + 11, 2) + 0.12 * (hash(x, y, seed + 17) - 0.5)
+        const rim = Math.exp(-Math.pow((u - 0.72) / 0.18, 2))
+        const o = 4 * (y * S + x)
+        if (isWater) {
+          // Soft lifted paper highlight with a whisper-faint backrun edge.
+          const lift = (1 - sstep((u - 0.35) / 0.58)) * 0.28
+          const back = rim * 0.08
+          const t = back / (lift + back + 1e-4)
+          d[o] = clamp(mix(255, 168, t), 0, 255)
+          d[o + 1] = clamp(mix(249, 144, t), 0, 255)
+          d[o + 2] = clamp(mix(238, 158, t), 0, 255)
+          d[o + 3] = 255 * clamp((lift + back) * edge * gran, 0, 0.55)
+        } else {
+          // Translucent mineral glaze softly diffused on damp paper.
+          const sat = 0.36 + 0.22 * rim + 0.34 * (1 - u * u)
+          d[o] = clamp(rgb[0], 0, 255)
+          d[o + 1] = clamp(rgb[1], 0, 255)
+          d[o + 2] = clamp(rgb[2], 0, 255)
+          d[o + 3] = 255 * clamp(sat * edge * gran * 0.52, 0, 0.62)
+        }
+      }
+    }
+    g.putImageData(img, 0, 0)
+    return c
+  }
+
+  function makeShadowSprite () {
+    const S = 64
+    const c = document.createElement('canvas')
+    c.width = c.height = S
+    const g = c.getContext('2d', { willReadFrequently: true })
+    const gr = g.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.5)
+    gr.addColorStop(0, 'rgba(116, 92, 134, 1)')
+    gr.addColorStop(0.55, 'rgba(128, 102, 140, 0.45)')
+    gr.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, S, S)
+    return c
+  }
+
+  function getDropSprites () {
+    if (dropSprites) return dropSprites
+    dropSprites = {
+      pigment: DROP_PIGMENT.map((rgb, idx) => makeWashSprite(rgb, 310 + idx * 43, false)),
+      water: [makeWashSprite(null, 901, true), makeWashSprite(null, 947, true)],
+      shadow: makeShadowSprite()
+    }
+    return dropSprites
+  }
+
   function create (canvas) {
     // Drawn on a canvas of the CPU and blitted to the pane once a frame,
     // as the other procedural modes are (decision 0015): every canvas
     // drawn onto it is of the CPU too.
-    const out = canvas.getContext('2d')
+    const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
     const cpu = c => c.getContext('2d', { willReadFrequently: true })
     const layer = document.createElement('canvas')
     const lg = cpu(layer)
@@ -194,15 +279,50 @@
     let f = 1
     let cx = 0
     let cy = 0
-    // The sky and the land, cached, with the geometry of their paint and
-    // the elevation they were painted at.
-    // Each is painted small, then laid at the pane's size on the paper,
-    // so a frame only blits it.
+    // The sky, land and unified cold-press paper sheet, cached at the
+    // pane's size so each frame only blits them and clouds sit inside
+    // the same paper tooth as sky and desert.
     const sky = { c: document.createElement('canvas'), full: document.createElement('canvas'), el: null, at: -1 }
     const land = { c: document.createElement('canvas'), full: document.createElement('canvas'), el: null, at: -1 }
+    const paperFull = document.createElement('canvas')
+    let stars = []
 
-    // Lay a small painting at the pane's size on the paper: rows y0 to
-    // y0 + h of the pane.
+    function buildPaperSheet () {
+      paperFull.width = W
+      paperFull.height = H
+      const pg = cpu(paperFull)
+      pg.globalCompositeOperation = 'source-over'
+      pg.fillStyle = pg.createPattern(paper, 'repeat')
+      pg.fillRect(0, 0, W, H)
+      // Delicate warm parchment plate vignette around outer corners.
+      const gr = pg.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.58)
+      gr.addColorStop(0, 'rgba(255, 255, 255, 0)')
+      gr.addColorStop(0.72, 'rgba(220, 200, 184, 0.06)')
+      gr.addColorStop(1, 'rgba(168, 138, 126, 0.22)')
+      pg.globalCompositeOperation = 'multiply'
+      pg.fillStyle = gr
+      pg.fillRect(0, 0, W, H)
+      pg.globalCompositeOperation = 'source-over'
+    }
+
+    function buildStars () {
+      const r = rng(scene ^ 0x517cc1b7)
+      stars = []
+      for (let i = 0; i < 62; i++) {
+        const warm = r() < 0.35
+        stars.push({
+          x: 0.03 + 0.94 * r(),
+          y: 0.03 + 0.42 * Math.pow(r(), 1.35),
+          r: 0.55 + 1.1 * Math.pow(r(), 2.2),
+          phase: r() * Math.PI * 2,
+          spd: 0.8 + 1.6 * r(),
+          rgb: warm ? '255, 236, 206' : '226, 238, 255'
+        })
+      }
+    }
+
+    // Lay a small painting cleanly at the pane's size; the paper tooth
+    // is multiplied once over the full composition in draw().
     function lay (o, y0, h) {
       const F = o.full
       if (F.width !== W || F.height !== h) {
@@ -212,14 +332,6 @@
       const fg = cpu(F)
       fg.globalCompositeOperation = 'copy'
       fg.imageSmoothingEnabled = true
-      fg.drawImage(o.c, 0, 0, o.G.w, o.G.h, 0, 0, W, o.G.h / o.G.k)
-      fg.globalCompositeOperation = 'multiply'
-      fg.fillStyle = fg.createPattern(paper, 'repeat')
-      fg.translate(0, -y0)
-      fg.fillRect(0, y0, W, h)
-      fg.setTransform(1, 0, 0, 1, 0, 0)
-      // The paper leaves the land's empty sky empty.
-      fg.globalCompositeOperation = 'destination-in'
       fg.drawImage(o.c, 0, 0, o.G.w, o.G.h, 0, 0, W, o.G.h / o.G.k)
       fg.globalCompositeOperation = 'source-over'
     }
@@ -260,6 +372,7 @@
       clouds = []
       job = null
       sunsets++
+      buildStars()
     }
 
     // World to screen, a point at (X, Y, Z) metres, Z ahead.
@@ -523,7 +636,11 @@
       const sg = p.sun[1] * lit
       const sb = p.sun[2] * lit
       const [ar, ag, ab] = p.amb
-      const [br, bg, bb] = p.bounce
+      // Rose-coral alpenglow on low-sun cloud undersides and crests.
+      const alpen = sstep((3.2 - el) / 4.2) * sstep((el + 6.5) / 3.2)
+      const br = p.bounce[0] + 0.16 * alpen
+      const bg = p.bounce[1] + 0.055 * alpen
+      const bb = p.bounce[2] + 0.085 * alpen
       // Noise in metres on the cloud, so a new march keeps its edges.
       const nm = 1 / (0.12 * c.L * m.scale)
       const half = m.mpp / 2
@@ -646,9 +763,10 @@
       const bottom = Math.min(H, cy + 0.04 * H)
       const h = Math.max(8, Math.round(bottom * k))
       const n = w * h
-      const G = { w, h, k, bottom, sinA: new Float32Array(n), cosA: new Float32Array(n), cosD: new Float32Array(n), t: new Float32Array(n), near: new Float32Array(n), dd: new Float32Array(n), blue: new Float32Array(n) }
+      const G = { w, h, k, bottom, sinA: new Float32Array(n), cosA: new Float32Array(n), cosD: new Float32Array(n), t: new Float32Array(n), near: new Float32Array(n), dd: new Float32Array(n), blue: new Float32Array(n), cirrus: new Float32Array(n) }
       for (let y = 0; y < h; y++) {
         const Y = (y + 0.5) / k
+        const yFrac = Y / Math.max(1, cy)
         for (let x = 0; x < w; x++) {
           const X = (x + 0.5) / k
           const i = y * w + x
@@ -668,6 +786,11 @@
           }
           G.dd[i] = dd
           G.blue[i] = hash(x, y, scene + 4) - 0.5
+          // Swept high-altitude cirrus veil bands that catch rose-gold light.
+          const bandMask = sstep(clamp((yFrac - 0.12) / 0.25, 0, 1)) * sstep(clamp((0.88 - yFrac) / 0.26, 0, 1))
+          const shear = fbm(X / W * 2.1 + yFrac * 0.7, Y / H * 10.5, scene + 33, 3)
+          const wisp = sstep(clamp((shear - 0.54) / 0.24, 0, 1)) * bandMask
+          G.cirrus[i] = wisp
         }
       }
       return G
@@ -688,16 +811,24 @@
       const p = pal
       const sS = Math.sin(el * DEG)
       const cS = Math.cos(el * DEG)
+      const cirGlow = 0.22 * (0.35 + 0.65 * p.I) * sstep((el + 7.5) / 5)
       for (let i = 0; i < w * h; i++) {
         const t = G.t[i]
         const nr = G.near[i]
         let r = mix(mix(p.ha[0], p.hs[0], nr), p.zen[0], t)
         let gg = mix(mix(p.ha[1], p.hs[1], nr), p.zen[1], t)
         let b = mix(mix(p.ha[2], p.hs[2], nr), p.zen[2], t)
+        // High-altitude sunlit cirrus brushstrokes.
+        const cw = G.cirrus[i] * cirGlow * (0.55 + 0.45 * nr)
+        if (cw > 0.002) {
+          r = mix(r, Math.min(1, p.sun[0] * 1.06), cw)
+          gg = mix(gg, Math.min(1, p.sun[1] * 0.94 + 0.06), cw)
+          b = mix(b, Math.min(1, p.sun[2] * 0.88 + 0.1), cw)
+        }
         // The sun's glow, near it and wide.
         const cg = clamp(G.sinA[i] * sS + G.cosA[i] * cS * G.cosD[i], -1, 1)
         const ang = Math.acos(cg)
-        const glow = p.I * (0.5 * Math.exp(-ang / 0.05) + 0.22 * Math.exp(-ang / 0.32)) * (1 - 0.6 * t)
+        const glow = p.I * (0.5 * Math.exp(-ang / 0.05) + 0.24 * Math.exp(-ang / 0.34)) * (1 - 0.6 * t)
         r = tone(r + glow * p.sun[0])
         gg = tone(gg + glow * p.sun[1])
         b = tone(b + glow * p.sun[2])
@@ -854,7 +985,8 @@
         const c = seen.length ? seen[Math.floor(rnd() * seen.length)] : null
         const b = c ? bbox(c) : [0.2 * W, 0.2 * H, 0.8 * W, 0.6 * H]
         const r = clamp(0.3 * Math.min(b[2] - b[0], b[3] - b[1]), 0.04 * W, 0.08 * W)
-        drops.push({ x: mix(b[0], b[2], 0.25 + 0.5 * rnd()), y: mix(b[1], b[3], 0.3 + 0.5 * rnd()), r, t: clock, hue: CLASS_HUE[e.cls] ?? 200, life: 7, seed: drops.length + 17 * (e.cls | 0) })
+        const cls = e.cls >= 0 && e.cls < DROP_PIGMENT.length ? e.cls | 0 : 0
+        drops.push({ x: mix(b[0], b[2], 0.25 + 0.5 * rnd()), y: mix(b[1], b[3], 0.3 + 0.5 * rnd()), r, t: clock, hue: CLASS_HUE[cls] ?? 200, cls, rot: rnd() * Math.PI * 2, life: 7, seed: drops.length + 17 * (e.cls | 0) })
       } else if (e.kind === 4) {
         // The sun's rays break through.
         rays = { t: clock, a: rnd() * 10 }
@@ -887,7 +1019,7 @@
       } else {
         // A drop of clean water lifts the wash, its rim drying darker.
         if (drops.filter(d => d.water).length >= 8) drops.splice(drops.findIndex(d => d.water), 1)
-        drops.push({ x: rnd() * W, y: rnd() * cy * 0.95, r: (0.02 + 0.025 * rnd()) * Math.max(W, H), t: clock, water: true, life: 4.5, seed: (rnd() * 1e6) | 0 })
+        drops.push({ x: rnd() * W, y: rnd() * cy * 0.95, r: (0.02 + 0.025 * rnd()) * Math.max(W, H), t: clock, water: true, rot: rnd() * Math.PI * 2, life: 4.5, seed: (rnd() * 1e6) | 0 })
       }
     }
 
@@ -973,6 +1105,7 @@
         if (first) sunset(true)
         sky.G = skyGeometry()
         land.G = landGeometry()
+        buildPaperSheet()
         sky.el = land.el = null
         if (!clouds.length) populate()
       }
@@ -1020,6 +1153,24 @@
       g.globalAlpha = 1
       g.imageSmoothingEnabled = true
       g.drawImage(sky.full, 0, 0)
+      // First twilight stars in the deep upper zenith once dusk arrives.
+      if (el < -1.5 && stars.length) {
+        const vis = sstep((-1.5 - el) / 4.8)
+        g.globalCompositeOperation = 'lighter'
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i]
+          const tw = 0.62 + 0.38 * Math.sin(clock * st.spd + st.phase)
+          const a = vis * tw * 0.72
+          if (a < 0.02) continue
+          const sxp = st.x * W
+          const syp = st.y * cy
+          g.fillStyle = `rgba(${st.rgb}, ${a.toFixed(3)})`
+          g.beginPath()
+          g.arc(sxp, syp, st.r, 0, 2 * Math.PI)
+          g.fill()
+        }
+        g.globalCompositeOperation = 'source-over'
+      }
       // The sun, a soft disc of wash, large as a painter makes it.
       const sxs = cx + f * Math.tan(sunAz)
       const sys = cy - f * Math.tan(el * DEG) / Math.cos(sunAz)
@@ -1117,39 +1268,59 @@
       }
       g.globalAlpha = 1
       g.drawImage(land.full, 0, land.G.top)
-      // Drops on the paper: pigment blooms and water's backruns.
-      for (let i = drops.length - 1; i >= 0; i--) {
-        const d = drops[i]
-        const age = clock - d.t
-        if (age > d.life) {
-          drops.splice(i, 1)
-          continue
-        }
-        const r = d.r * (0.35 + 0.65 * (1 - Math.exp(-age / 0.5)))
-        const a = Math.min(1, age / 0.25) * (1 - age / d.life)
-        const gr = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, r)
-        if (d.water) {
-          gr.addColorStop(0, `rgba(255, 249, 238, ${0.3 * a})`)
-          gr.addColorStop(0.72, `rgba(255, 249, 238, ${0.16 * a})`)
-          gr.addColorStop(0.86, `rgba(92, 66, 96, ${0.22 * a})`)
-          gr.addColorStop(1, 'rgba(92, 66, 96, 0)')
-        } else {
-          gr.addColorStop(0, `hsla(${d.hue}, 65%, 48%, ${0.5 * a})`)
-          gr.addColorStop(0.55, `hsla(${d.hue}, 65%, 52%, ${0.34 * a})`)
-          gr.addColorStop(0.86, `hsla(${d.hue}, 65%, 42%, ${0.36 * a})`)
-          gr.addColorStop(1, `hsla(${d.hue}, 65%, 42%, 0)`)
-        }
-        // A bloom's edge is ragged, as wet paint pushes out unevenly.
-        g.fillStyle = gr
+      // Drifting soft watercolour cloud shadows cast across the desert plains.
+      if (pal.I > 0.25 && clouds.length) {
+        const shSp = getDropSprites().shadow
+        g.save()
         g.beginPath()
-        for (let q = 0; q <= 28; q++) {
-          const an = q / 28 * 2 * Math.PI
-          const rr = r * (0.9 + 0.1 * noise(Math.cos(an) * 2 + 5, Math.sin(an) * 2 + 5, d.seed))
-          if (q) g.lineTo(d.x + rr * Math.cos(an), d.y + rr * Math.sin(an))
-          else g.moveTo(d.x + rr, d.y)
+        g.rect(0, cy + 0.012 * H, W, H - (cy + 0.012 * H))
+        g.clip()
+        g.globalCompositeOperation = 'multiply'
+        const shStr = 0.16 * sstep((pal.I - 0.25) / 0.55)
+        const sunShift = -Math.sin(sunAz) * 0.16 * W
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i]
+          if (!c.sprite || c.fade < 0.05) continue
+          const zn = clamp((ZMAX - c.Z) / (ZMAX - ZMIN), 0, 1)
+          const gx = sx(c.X, c.Z) + sunShift * (0.4 + 0.6 * zn)
+          const gy = cy + (0.025 + 0.19 * Math.pow(zn, 1.5)) * H
+          const rx = Math.max(24, (f / c.Z) * c.L * c.scale * 0.54)
+          const ry = Math.max(5, rx * (0.08 + 0.06 * zn))
+          if (gx + rx < 0 || gx - rx > W) continue
+          g.globalAlpha = shStr * clamp(c.fade, 0, 1) * (0.55 + 0.45 * zn)
+          g.drawImage(shSp, gx - rx, gy - ry, rx * 2, ry * 2)
         }
-        g.fill()
+        g.globalAlpha = 1
+        g.restore()
       }
+      // Drops on the paper: translucent mineral pigment glazes and lifted water backruns.
+      if (drops.length) {
+        const sp = getDropSprites()
+        for (let i = drops.length - 1; i >= 0; i--) {
+          const d = drops[i]
+          const age = clock - d.t
+          if (age > d.life) {
+            drops.splice(i, 1)
+            continue
+          }
+          const r = d.r * (0.35 + 0.65 * (1 - Math.exp(-age / 0.5)))
+          const a = Math.min(1, age / 0.28) * (1 - age / d.life)
+          const img = d.water ? sp.water[d.seed & 1] : sp.pigment[(d.cls || 0) % sp.pigment.length]
+          g.save()
+          g.translate(d.x, d.y)
+          g.rotate(d.rot || 0)
+          g.globalCompositeOperation = d.water ? 'source-over' : 'multiply'
+          g.globalAlpha = a * (d.water ? 0.65 : 0.72)
+          g.drawImage(img, -r * 1.45, -r * 1.45, r * 2.9, r * 2.9)
+          g.restore()
+        }
+        g.globalAlpha = 1
+        g.globalCompositeOperation = 'source-over'
+      }
+      // Unified cold-press Arches cotton paper tooth over sky, clouds, desert and washes.
+      g.globalCompositeOperation = 'multiply'
+      g.drawImage(paperFull, 0, 0)
+      g.globalCompositeOperation = 'source-over'
       // The last painting fading off.
       if (fade) {
         const a = 1 - (clock - fade.t) / 5
@@ -1195,7 +1366,7 @@
         if (p.y0 < cy - 0.02 * H) {
           clouds.push(at(p.x0, p.y0 + 0.04 * H, 1500 + 1200 * rnd(), { scale: 0.15 }))
           trim()
-        } else drops.push({ x: p.x0, y: p.y0, r: 0.04 * Math.max(W, H), t: clock, water: true, life: 4.5, seed: (rnd() * 1e6) | 0 })
+        } else drops.push({ x: p.x0, y: p.y0, r: 0.04 * Math.max(W, H), t: clock, water: true, rot: rnd() * Math.PI * 2, life: 4.5, seed: (rnd() * 1e6) | 0 })
       },
 
       // For the unit tests: each cloud, its screen box at full size.

@@ -641,41 +641,50 @@
   // the surface's light covers there, 1 / |det(I + D Hess h)|, bright
   // along the folds.
   const TEX = 64
-  const CWAVES = [[1, 2, 0.9, 0.3], [2, -1, 0.8, 1.7], [-3, 1, 1.1, 4.1], [1, 3, 1.3, 2.2], [3, 2, 0.7, 5.3], [-2, -3, 1.0, 0.9]]
+  const CWAVES = [[1, 2, 0.9, 0.3], [2, -1, 0.8, 1.7], [-3, 1, 1.1, 4.1], [1, 3, 1.3, 2.2], [3, 2, 0.7, 5.3], [-2, -3, 1.0, 0.9]].map(([kx, ky, w, ph]) => {
+    const sc = 0.016 * TAU * TAU / (kx * kx + ky * ky)
+    return [kx * TAU / TEX, ky * TAU / TEX, w, ph, sc * kx * kx, sc * ky * ky, sc * kx * ky]
+  })
   function caustics (t, out) {
-    const k2 = TAU * TAU
+    const nW = CWAVES.length
     for (let y = 0; y < TEX; y++) {
+      const row = y * TEX
       for (let x = 0; x < TEX; x++) {
         let hxx = 0
         let hyy = 0
         let hxy = 0
-        for (const [kx, ky, w, ph] of CWAVES) {
-          const s = Math.sin(TAU * (kx * x + ky * y) / TEX + w * t + ph) * 0.016 * k2 / (kx * kx + ky * ky)
-          hxx -= s * kx * kx
-          hyy -= s * ky * ky
-          hxy -= s * kx * ky
+        for (let q = 0; q < nW; q++) {
+          const wv = CWAVES[q]
+          const s = Math.sin(wv[0] * x + wv[1] * y + wv[2] * t + wv[3])
+          hxx -= s * wv[4]
+          hyy -= s * wv[5]
+          hxy -= s * wv[6]
         }
         const det = Math.abs((1 + hxx) * (1 + hyy) - hxy * hxy)
-        out[y * TEX + x] = Math.min(1, 0.22 / Math.max(0.06, det))
+        out[row + x] = Math.min(1, 0.22 / (det > 0.06 ? det : 0.06))
       }
     }
   }
 
   function create (canvas) {
-    const out = canvas.getContext('2d')
+    const Finish = root.VizFinish || null
+    const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
+    const cpu = c => c.getContext('2d', { willReadFrequently: true })
     const layer = document.createElement('canvas')
-    const main = layer.getContext('2d', { willReadFrequently: true })
+    const main = cpu(layer)
     let g = main
     // The far half of the water, drawn at half the pane's size and
-    // scaled up, so far fish are softer than near ones.
+    // scaled up, so far fish are softer than near ones. All offscreen
+    // buffers use CPU backing so compositing never triggers GPU readback.
     const far = document.createElement('canvas')
-    const gf = far.getContext('2d')
+    const gf = cpu(far)
     // The water behind it all, smooth, drawn at half size too.
     const bk = document.createElement('canvas')
-    const gb = bk.getContext('2d')
+    const gb = cpu(bk)
     const tex = document.createElement('canvas')
     tex.width = tex.height = TEX
-    const gt = tex.getContext('2d')
+    const gt = cpu(tex)
+    const vignette = Finish ? new Finish.Vignette(0.36, 0.34, '2, 16, 36') : null
     const img = gt.createImageData(TEX, TEX)
     const field = new Float32Array(TEX * TEX)
     const seed = (Math.random() * 4294967296) >>> 0
@@ -847,7 +856,7 @@
       // the far ones on the half-sized layer.
       creatures(light)
 
-      // The marks of tool calls' startles, about their first fish.
+      // Organic silver glint + micro-bubble startle burst about the first startled fish.
       const P = flock.pos
       for (let k = W.marks.length - 1; k >= 0; k--) {
         const m = W.marks[k]
@@ -859,14 +868,29 @@
         let i = -1
         for (let n = 0; n < flock.n; n++) if (flock.id[n] === m.id) i = n
         if (i < 0 || !project(P[3 * i], P[3 * i + 1], P[3 * i + 2])) continue
-        g.strokeStyle = `hsla(${m.hue}, 90%, 62%, ${1 - age / 1.4})`
-        g.lineWidth = 1.5
-        g.beginPath()
-        g.arc(PX, PY, 5 + 14 * age, 0, TAU)
-        g.stroke()
+        const u = age / 1.4
+        const a = (1 - u) * (1 - u)
+        // Soft luminous glint flash + dispersing silver micro-bubble flecks
+        if (glintSp) {
+          const gr = 12 + 20 * u
+          g.save()
+          g.globalCompositeOperation = 'lighter'
+          g.globalAlpha = 0.55 * a
+          g.drawImage(glintSp, PX - gr, PY - gr, gr * 2, gr * 2)
+          g.restore()
+        }
+        g.fillStyle = `hsla(${m.hue}, 76%, 78%, ${(0.72 * a).toFixed(3)})`
+        for (let q = 0; q < 8; q++) {
+          const ang = q * TAU / 8 + m.t * 3
+          const rad = 4 + (14 + 6 * (q % 2)) * u
+          g.beginPath()
+          g.arc(PX + Math.cos(ang) * rad, PY + Math.sin(ang) * rad - age * 8, Math.max(0.8, 1.8 * (1 - u)), 0, TAU)
+          g.fill()
+        }
       }
 
       lens(dt, light)
+      if (vignette) vignette.draw(main, cw, ch)
       out.drawImage(layer, 0, 0)
     }
 
@@ -920,7 +944,7 @@
       const TS = 8
       const depth = -ez
       g.globalCompositeOperation = 'lighter'
-      const strip = Math.max(2, Math.round(ch / 130))
+      const strip = Math.max(4, Math.round(ch / 72))
       for (let sy = 0; sy < ch; sy += strip) {
         // The ray through the strip's middle, unnormalized: fw + a rt +
         // b up, a along the row. It meets the surface at lam times it,
@@ -969,16 +993,87 @@
       g.globalCompositeOperation = 'source-over'
     }
 
-    // The light shafts: each from where the surface focuses the light,
-    // down along the sun's refracted ray, fading with depth and
-    // distance, flickering as the waves pass.
+    // Pre-rendered volumetric soft Gaussian sunbeam shaft & silver diamond glint sprites
+    const beamSp = (() => {
+      if (typeof document === 'undefined') return null
+      const c = document.createElement('canvas')
+      c.width = 64
+      c.height = 192
+      const bg = c.getContext('2d', { willReadFrequently: true })
+      const img2 = bg.createImageData(64, 192)
+      const d = img2.data
+      for (let y = 0; y < 192; y++) {
+        const v = y / 191
+        const vert = Math.pow(1 - v, 1.45) * Math.min(1, v * 12)
+        for (let x = 0; x < 64; x++) {
+          const u = (x - 31.5) / 31.5
+          const lat = Math.exp(-u * u * 3.8)
+          const a = vert * lat
+          const o = (y * 64 + x) * 4
+          d[o] = 175
+          d[o + 1] = 232
+          d[o + 2] = 255
+          d[o + 3] = Math.round(255 * a)
+        }
+      }
+      bg.putImageData(img2, 0, 0)
+      return c
+    })()
+    const glintSp = (() => {
+      if (typeof document === 'undefined') return null
+      const c = document.createElement('canvas')
+      c.width = c.height = 24
+      const gg = c.getContext('2d', { willReadFrequently: true })
+      const gr = gg.createRadialGradient(12, 12, 0, 12, 12, 11)
+      gr.addColorStop(0, 'rgba(255, 255, 255, 1)')
+      gr.addColorStop(0.28, 'rgba(218, 248, 255, 0.72)')
+      gr.addColorStop(1, 'rgba(155, 225, 255, 0)')
+      gg.fillStyle = gr
+      gg.fillRect(0, 0, 24, 24)
+      gg.strokeStyle = 'rgba(255, 255, 255, 0.85)'
+      gg.lineWidth = 1.1
+      gg.beginPath()
+      gg.moveTo(3, 12); gg.lineTo(21, 12)
+      gg.moveTo(12, 3); gg.lineTo(12, 21)
+      gg.stroke()
+      return c
+    })()
+
+    // Volumetric Gaussian light shafts modulated by surface caustics, plus two
+    // distant ghostly pelagic manta silhouettes cruising deep in the blue.
     function shaftsDraw (light, a) {
       const gx = Math.sin(a) * 26
       const gy = Math.cos(a) * 26
       const D = 42
+      // 2 distant ghostly deep-water pelagic manta silhouettes for oceanic scale
+      const wc = water(0, light)
+      g.fillStyle = `rgba(${Math.round(wc[0] * 0.62)}, ${Math.round(wc[1] * 0.70)}, ${Math.round(wc[2] * 0.84)}, 0.34)`
+      g.strokeStyle = `rgba(${Math.round(wc[0] * 0.62)}, ${Math.round(wc[1] * 0.70)}, ${Math.round(wc[2] * 0.84)}, 0.28)`
+      for (let m = 0; m < 2; m++) {
+        const ang = (m === 0 ? 0.35 : -0.45) + time * (m === 0 ? 0.018 : -0.014)
+        const mx = Math.sin(ang) * (36 + 10 * m)
+        const my = Math.cos(ang) * (36 + 10 * m)
+        const mz = -10 - 5 * m + Math.sin(time * 0.25 + m * 2) * 1.4
+        if (!project(mx, my, mz) || PD < 12) continue
+        const sc = 3.8 * fo / PD
+        const flap = Math.sin(time * 0.9 + m * 2.5) * 0.22
+        g.beginPath()
+        g.moveTo(PX, PY - sc * 0.11)
+        g.quadraticCurveTo(PX + sc * 0.45, PY - sc * (0.24 + flap), PX + sc * 1.15, PY + sc * (flap * 0.9 - 0.04))
+        g.quadraticCurveTo(PX + sc * 0.42, PY + sc * 0.14, PX, PY + sc * 0.17)
+        g.quadraticCurveTo(PX - sc * 0.42, PY + sc * 0.14, PX - sc * 1.15, PY + sc * (flap * 0.9 - 0.04))
+        g.quadraticCurveTo(PX - sc * 0.45, PY - sc * (0.24 + flap), PX, PY - sc * 0.11)
+        g.fill()
+        // Slender trailing manta whip tail
+        g.lineWidth = Math.max(0.8, sc * 0.025)
+        g.beginPath()
+        g.moveTo(PX, PY + sc * 0.16)
+        g.quadraticCurveTo(PX + sc * 0.06 * Math.sin(time + m), PY + sc * 0.44, PX - sc * 0.05 * Math.sin(time + m), PY + sc * 0.68)
+        g.stroke()
+      }
+
       g.globalCompositeOperation = 'lighter'
       for (const s of shafts) {
-        // Kept within 32 m of the point the gaze looks out at.
         if (s.x - gx > 32) s.x -= 64
         if (s.x - gx < -32) s.x += 64
         if (s.y - gy > 32) s.y -= 64
@@ -996,25 +1091,19 @@
         const lx = x1 - x0
         const ly = y1 - y0
         const ll = Math.hypot(lx, ly) || 1
-        const nx = -ly / ll
-        const ny = lx / ll
-        const w0 = s.w * fo / d0
-        const w1 = s.w * 1.6 * fo / d1
-        const flick = 0.55 + 0.45 * Math.sin(chop * 1.7 * s.f + s.ph) * Math.sin(chop * 0.9 + 2 * s.ph)
-        const al = 0.16 * light * flick * Math.exp(-d0 / (2 * VIS))
-        if (al < 0.004) continue
-        const gr = g.createLinearGradient(x0, y0, x1, y1)
-        gr.addColorStop(0, `rgba(170, 225, 255, ${al})`)
-        gr.addColorStop(0.5, `rgba(120, 200, 245, ${al * 0.35})`)
-        gr.addColorStop(1, 'rgba(90, 170, 230, 0)')
-        g.fillStyle = gr
-        g.beginPath()
-        g.moveTo(x0 + nx * w0, y0 + ny * w0)
-        g.lineTo(x0 - nx * w0, y0 - ny * w0)
-        g.lineTo(x1 - nx * w1, y1 - ny * w1)
-        g.lineTo(x1 + nx * w1, y1 + ny * w1)
-        g.fill()
+        const wAvg = s.w * 1.45 * fo / ((d0 + d1) * 0.5)
+        const cMod = 0.55 + 0.85 * causticAt(tx, ty)
+        const flick = 0.62 + 0.38 * Math.sin(chop * 1.5 * s.f + s.ph)
+        const al = clamp(0.24 * light * flick * cMod * Math.exp(-d0 / (2.1 * VIS)), 0, 0.46)
+        if (al < 0.006 || !beamSp) continue
+        g.save()
+        g.translate(x0, y0)
+        g.rotate(Math.atan2(ly, lx) - Math.PI / 2)
+        g.globalAlpha = al
+        g.drawImage(beamSp, -wAvg, 0, wAvg * 2, ll)
+        g.restore()
       }
+      g.globalAlpha = 1
       g.globalCompositeOperation = 'source-over'
     }
 
@@ -1030,10 +1119,11 @@
     // its silver flank.
     const BANDS = [Infinity, 30, 23, 17, 11, 0]
     const FAR = 2
-    const LEVELS = [0.1, 0.28, 0.48, 0.72, 1]
-    const DARK = [30, 48, 66]
-    const SILVER = [228, 238, 244]
+    const LEVELS = [0.08, 0.24, 0.42, 0.62, 0.82, 1]
+    const DARK = [22, 42, 68]
+    const SILVER = [238, 248, 255]
     const bins = BANDS.slice(1).map(() => LEVELS.map(() => []))
+    const glints = []
     const box = [0, 0, 0, 0]
     const grow = (x, y, r = 4) => {
       box[0] = Math.min(box[0], x - r)
@@ -1043,8 +1133,26 @@
     }
     function creatures (light) {
       for (const b of bins) for (const l of b) l.length = 0
+      glints.length = 0
       box[0] = box[1] = Infinity
       box[2] = box[3] = -Infinity
+      // Subtle volumetric school shadow cast downward along refracted sunlight
+      const sc0 = W.centre()
+      if (project(sc0.x - SUN[0] * 3, sc0.y - SUN[1] * 3, sc0.z - 2.6) && PD > 2) {
+        const sr = Math.max(20, sc0.r * 1.25 * fo / PD)
+        g.save()
+        g.translate(PX, PY)
+        g.scale(1.18, 0.72)
+        const sh = g.createRadialGradient(0, 0, 0, 0, 0, sr)
+        sh.addColorStop(0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`)
+        sh.addColorStop(0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`)
+        sh.addColorStop(1, 'rgba(6, 26, 48, 0)')
+        g.fillStyle = sh
+        g.beginPath()
+        g.arc(0, 0, sr, 0, TAU)
+        g.fill()
+        g.restore()
+      }
       const P = flock.pos
       const V = flock.vel
       const B = back
@@ -1125,6 +1233,8 @@
           else bd = Math.max(bd, FAR)
           bins[bd][lv].push(PX, PY, qx, qy)
           if (bd < FAR) grow(PX, PY)
+          // Capture sharpest flank-specular flashes for sparkling diamond glints
+          if (v > 0.92 && bd >= FAR && glints.length < 360) glints.push(PX, PY, clamp((v - 0.85) * 3, 0.3, 1) * (1 - clamp(ds / VIS, 0, 0.8)))
         }
       }
       // The predators into their bands.
@@ -1192,6 +1302,19 @@
           }
         }
         for (const { q, d } of qs) if (band(d) === k) predator(fg, q, light)
+      }
+      // Sparkling additive diamond specular glints across flashing sardine flanks
+      if (glintSp && glints.length) {
+        g.save()
+        g.globalCompositeOperation = 'lighter'
+        for (let m = 0; m < glints.length; m += 3) {
+          const ga = glints[m + 2] * light
+          if (ga < 0.08) continue
+          const sz = 4 + 6 * ga
+          g.globalAlpha = ga * 0.78
+          g.drawImage(glintSp, glints[m] - sz, glints[m + 1] - sz, sz * 2, sz * 2)
+        }
+        g.restore()
       }
       // Scales from kills, falling and fading.
       g.fillStyle = 'rgb(220, 236, 244)'
@@ -1344,6 +1467,22 @@
       for (const v of bot.reverse()) fg.lineTo(v[0], v[1])
       fg.closePath()
       fg.fill()
+      // Sunlit dorsal edge rim & dark eye dot when predator is close
+      if (fg === g && d < 22) {
+        fg.strokeStyle = `rgba(195, 236, 255, ${(0.34 * (1 - fog) * light).toFixed(3)})`
+        fg.lineWidth = Math.max(0.8, 0.014 * Ln * fo / d)
+        fg.beginPath()
+        fg.moveTo(top[0][0], top[0][1])
+        for (const v of top.slice(1)) fg.lineTo(v[0], v[1])
+        fg.stroke()
+        const eye = pt(0.84, 0.02, W3, 0.015)
+        if (eye && d < 17) {
+          fg.fillStyle = `rgba(8, 16, 24, ${(0.85 * (1 - fog)).toFixed(3)})`
+          fg.beginPath()
+          fg.arc(eye[0], eye[1], Math.max(1.0, 0.014 * Ln * fo / d), 0, TAU)
+          fg.fill()
+        }
+      }
       if (q.kind === 'sailfish') {
         const t = pt(1, 0, W3, 0)
         const n = pt(1.32, 0, W3, 0)

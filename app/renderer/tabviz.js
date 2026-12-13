@@ -130,12 +130,25 @@ window.TabViz = (function () {
       // A quiet column is grey, so colour means activity and green alone
       // means done.
       const quiet = amp < QUIET && !lit
-      g.fillStyle = `hsla(${s.hue[x]}, ${quiet ? 0 : 90 - 70 * s.done}%, ${quiet ? 38 : 48 + 22 * lit}%, ${fade})`
+      const sat = quiet ? 0 : 90 - 70 * s.done
+      const lgt = quiet ? 38 : 48 + 22 * lit
+      // Subtle age tail fade on oldest left columns for crisp trailing motion.
+      const edgeFade = x < 6 ? 0.45 + 0.55 * (x / 6) : 1
+      const a = fade * edgeFade
+      g.fillStyle = `hsla(${s.hue[x]}, ${sat}%, ${lgt}%, ${a.toFixed(3)})`
       g.fillRect(x, mid - h, 1, 2 * h)
+      // Luminous center core gleam on active columns and lit events.
+      if (!quiet && h > 1.4) {
+        const coreH = Math.max(1, h * (lit ? 0.55 : 0.34))
+        g.fillStyle = `hsla(${s.hue[x]}, ${Math.max(0, sat - 18)}%, ${Math.min(96, lgt + 24)}%, ${(a * (lit ? 0.85 : 0.55)).toFixed(3)})`
+        g.fillRect(x, mid - coreH, 1, 2 * coreH)
+      }
     }
     if (s.done > 0.02) {
-      g.fillStyle = `rgba(143, 209, 143, ${s.done})`
-      g.fillRect(0, mid - 1, W, 2)
+      g.fillStyle = `rgba(143, 209, 143, ${(0.22 * s.done).toFixed(3)})`
+      g.fillRect(0, mid - 2, W, 4)
+      g.fillStyle = `rgba(162, 232, 162, ${s.done.toFixed(3)})`
+      g.fillRect(0, mid - 0.75, W, 1.5)
     }
   }
 
