@@ -145,10 +145,8 @@ window.TabViz = (function () {
       }
     }
     if (s.done > 0.02) {
-      g.fillStyle = `rgba(143, 209, 143, ${(0.22 * s.done).toFixed(3)})`
-      g.fillRect(0, mid - 2, W, 4)
-      g.fillStyle = `rgba(162, 232, 162, ${s.done.toFixed(3)})`
-      g.fillRect(0, mid - 0.75, W, 1.5)
+      g.fillStyle = `rgba(143, 214, 143, ${s.done.toFixed(3)})`
+      g.fillRect(0, mid - 1, W, 2)
     }
   }
 

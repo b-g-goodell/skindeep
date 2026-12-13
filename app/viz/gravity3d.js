@@ -1035,11 +1035,12 @@
     // which alone is drawn up to the pane.
     const F = root.VizFinish
     const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d')
     // The traced frame, at the trace's scale.
     const frame = document.createElement('canvas')
     const fx = frame.getContext('2d', { willReadFrequently: true })
     let post = null
+    let pg = null
     const bloom = useCpu ? new F.Bloom(4) : null
     let fimg = null
     const since = {}
@@ -2069,24 +2070,33 @@
         frame.height = img.height
       }
       fx.putImageData(img, 0, 0)
-      if (c === out && !staged && useCpu) {
+      if (c === out && useCpu) {
         const w = canvas.width
         const h = canvas.height
-        post = F.ensureCanvas(post, w, h, true)
-        const pg = post.g
+        if (!post) {
+          post = document.createElement('canvas')
+          post.width = w
+          post.height = h
+          pg = post.getContext('2d', { alpha: false, willReadFrequently: true })
+        } else if (post.width !== w || post.height !== h) {
+          post.width = w
+          post.height = h
+        }
         pg.setTransform(1, 0, 0, 1, 0, 0)
         pg.globalCompositeOperation = 'source-over'
         pg.globalAlpha = 1
         pg.imageSmoothingEnabled = true
         pg.drawImage(frame, 0, 0, img.width, img.height, 0, 0, img.width / kt, img.height / kt)
-        const isSmoke = env && env.waves && env.waves() === 'smoke'
-        bloom.apply(pg, frame, w, h, { threshold: 1, strength: isSmoke ? 0.24 : 0.46, tight: 0.45, wide: 0.65 })
-        if (!isSmoke) F.applyGrain(pg, w, h, 0.018, false)
+        if (!staged) {
+          const isSmoke = env && env.waves && env.waves() === 'smoke'
+          bloom.apply(pg, frame, w, h, { threshold: 1, strength: isSmoke ? 0.24 : 0.46, tight: 0.45, wide: 0.65 })
+          if (!isSmoke) F.applyGrain(pg, w, h, 0.018, false)
+        }
         W.label(pg, w, env && env.text ? env.text() : 1, gk)
         c.setTransform(1, 0, 0, 1, 0, 0)
         c.globalCompositeOperation = 'source-over'
         c.globalAlpha = 1
-        c.drawImage(post.c, 0, 0)
+        c.drawImage(post, 0, 0)
         return
       }
       c.setTransform(1, 0, 0, 1, 0, 0)
@@ -2119,7 +2129,7 @@
     // control's colour there, alt. Both frames are read whole, after
     // everything nearer is drawn over them.
     const ctl = document.createElement('canvas')
-    const cg = ctl.getContext('2d', { willReadFrequently: true })
+    const cg = ctl.getContext('2d', { alpha: false, willReadFrequently: true })
     let cimg = null
     let asked = -1e9
     let seen = null
