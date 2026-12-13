@@ -13,6 +13,21 @@
 
   const bandHz = Array.from({ length: BANDS }, (_, k) => 40 * Math.pow(12000 / 40, k / (BANDS - 1)))
   const hann = Float32Array.from({ length: N }, (_, n) => 0.5 - 0.5 * Math.cos(2 * Math.PI * n / (N - 1)))
+  // Precomputed Hann-windowed DFT basis for every even sample (N/2 per band):
+  // replaces 49,152 Math.cos/sin calls per frame with a tight typed dot product.
+  const HALF = N >> 1
+  const COS_W = new Float32Array(BANDS * HALF)
+  const SIN_W = new Float32Array(BANDS * HALF)
+  for (let b = 0; b < BANDS; b++) {
+    const w = 2 * Math.PI * bandHz[b] / RATE
+    const off = b * HALF
+    for (let k = 0; k < HALF; k++) {
+      const n = k << 1
+      const h = hann[n]
+      COS_W[off + k] = h * Math.cos(w * n)
+      SIN_W[off + k] = h * Math.sin(w * n)
+    }
+  }
 
   class Synth {
     constructor () {
@@ -206,16 +221,17 @@
         }
         s[n] = Math.tanh(x)
       }
+      const inv = 4 / N
       for (let b = 0; b < BANDS; b++) {
-        const w = 2 * Math.PI * bandHz[b] / RATE
+        const off = b * HALF
         let re = 0
         let im = 0
-        for (let n = 0; n < N; n += 2) {
-          const v = s[n] * hann[n]
-          re += v * Math.cos(w * n)
-          im -= v * Math.sin(w * n)
+        for (let k = 0; k < HALF; k++) {
+          const v = s[k << 1]
+          re += v * COS_W[off + k]
+          im -= v * SIN_W[off + k]
         }
-        this.bands[b] = Math.sqrt(re * re + im * im) / (N / 4)
+        this.bands[b] = Math.sqrt(re * re + im * im) * inv
       }
     }
 

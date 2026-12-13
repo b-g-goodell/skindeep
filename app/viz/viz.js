@@ -77,14 +77,19 @@
     return e
   }
 
+  const DELAY = 150
+
   function make (k) {
-    const p = { k, i: 0, a: 0, o: 0, x: 0, y: 0, w: 0, h: 0, zoomed: 0, turned: 0, menu: null, synth: new Synth.Synth(), milk: null, why: '', shown: -1, flat: null }
+    const p = { k, i: 0, a: 0, o: 0, x: 0, y: 0, w: 0, h: 0, zoomed: 0, turned: 0, menu: null, synth: new Synth.Synth(), bytesR: new Uint8Array(Synth.N), milk: null, why: '', shown: -1, flat: null, fadeTimer: null }
     p.el = el('div', 'pane')
     p.milkCanvas = el('canvas')
     p.flatCanvas = el('canvas')
+    p.fadeCanvas = el('canvas', 'xfade')
+    p.fadeCanvas.hidden = true
     p.label = el('div', 'mode')
     p.button = el('div', 'pick')
-    p.el.append(p.milkCanvas, p.flatCanvas, p.label, p.button)
+    // Keep milkCanvas and flatCanvas first so querySelector('canvas:not([hidden])') always picks the live mode canvas.
+    p.el.append(p.milkCanvas, p.flatCanvas, p.fadeCanvas, p.label, p.button)
     root.appendChild(p.el)
     watch(p)
     return p
@@ -131,6 +136,10 @@
   }
 
   function drop (p) {
+    if (p.fadeTimer) {
+      clearTimeout(p.fadeTimer)
+      p.fadeTimer = null
+    }
     if (p.milk) {
       // Cleared first: the loss event below then counts nothing.
       p.milk = null
@@ -279,7 +288,7 @@
       line(`W ${s.wins}  L ${s.losses}  D ${s.draws}   ${pct}% of ${s.games}`),
       line(`streak ${s.streak}  best ${s.bestStreak}`)
     ]
-    // The rating's last games as a sparkline.
+    // The rating's last games as a sparkline with soft gradient fill.
     const spark = el('canvas')
     spark.width = 240
     spark.height = 48
@@ -288,16 +297,28 @@
       const g = spark.getContext('2d')
       const lo = Math.min(...r)
       const hi = Math.max(lo + 1, ...r)
-      g.strokeStyle = 'rgba(160, 255, 190, 0.9)'
-      g.lineWidth = 1.5
+      const pts = r.map((v, i) => [2 + i * 236 / (r.length - 1), 43 - (v - lo) / (hi - lo) * 37])
+      const fill = g.createLinearGradient(0, 4, 0, 46)
+      fill.addColorStop(0, 'rgba(130, 245, 175, 0.3)')
+      fill.addColorStop(1, 'rgba(130, 245, 175, 0)')
       g.beginPath()
-      r.forEach((v, i) => {
-        const x = 2 + i * 236 / (r.length - 1)
-        const y = 44 - (v - lo) / (hi - lo) * 40
-        if (i) g.lineTo(x, y)
-        else g.moveTo(x, y)
-      })
+      g.moveTo(pts[0][0], 46)
+      for (const [x, y] of pts) g.lineTo(x, y)
+      g.lineTo(pts[pts.length - 1][0], 46)
+      g.closePath()
+      g.fillStyle = fill
+      g.fill()
+      g.strokeStyle = 'rgba(170, 255, 200, 0.92)'
+      g.lineWidth = 1.6
+      g.lineJoin = 'round'
+      g.beginPath()
+      pts.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y) })
       g.stroke()
+      const last = pts[pts.length - 1]
+      g.fillStyle = '#e8fff0'
+      g.beginPath()
+      g.arc(last[0], last[1], 2.5, 0, Math.PI * 2)
+      g.fill()
       nodes.push(spark)
     }
     const table = (head, rows) => {
@@ -360,14 +381,21 @@
   }
 
   // Show mode m in pane p. A butterchurn preset blends from the one
-  // before; from a Canvas2D mode it starts at once, since its canvas
-  // holds no frame. A milk mode without WebGL2 shows the scope.
+  // before; switching from a Canvas2D mode crossfades out a snapshot of
+  // the outgoing frame over 320 ms. A milk mode without WebGL2 shows the scope.
   function show (p, m) {
     if (!(m >= 0 && m < VizModes.length) || m === p.shown) return
     const prev = p.shown >= 0 ? VizModes[p.shown] : null
+    const wasFlat = !!p.flat && p.w > 0 && p.h > 0
     const mode = VizModes[m]
     p.shown = m
     const milk = mode.kind === 'milk' && milkOf(p)
+    const snap = wasFlat && (!milk || (prev && prev.kind !== 'milk'))
+    if (snap) {
+      const fg = p.fadeCanvas.getContext('2d')
+      fg.clearRect(0, 0, p.fadeCanvas.width, p.fadeCanvas.height)
+      fg.drawImage(p.flatCanvas, 0, 0)
+    }
     if (milk) {
       milk.loadPreset(VizPresets[mode.id], prev && prev.kind === 'milk' ? 1.5 : 0)
       p.flat = null
@@ -380,18 +408,41 @@
     }
     p.milkCanvas.hidden = !milk
     p.flatCanvas.hidden = !!milk
-    fade(p, !milk)
+    crossfade(p, snap, !milk && !snap)
     caption(p)
     goBar(p)
   }
 
-  // A Canvas2D mode fades in over 250 ms: opacity 0 with no transition,
-  // flushed, then 1 with one on the next frame. A milk mode shows at once.
-  function fade (p, on) {
+  // Crossfade out the outgoing snapshot over 320 ms, or fade in a fresh
+  // Canvas2D canvas over 250 ms when there is no outgoing snapshot.
+  function crossfade (p, hasSnap, fadeIn) {
+    if (p.fadeTimer) {
+      clearTimeout(p.fadeTimer)
+      p.fadeTimer = null
+    }
+    const fs = p.fadeCanvas.style
     const s = p.flatCanvas.style
+    if (hasSnap) {
+      s.transition = 'none'
+      s.opacity = '1'
+      p.fadeCanvas.hidden = false
+      fs.transition = 'none'
+      fs.opacity = '1'
+      void p.fadeCanvas.offsetWidth
+      requestAnimationFrame(() => {
+        fs.transition = 'opacity 320ms ease-out'
+        fs.opacity = '0'
+      })
+      p.fadeTimer = setTimeout(() => {
+        p.fadeCanvas.hidden = true
+        p.fadeTimer = null
+      }, 360)
+      return
+    }
+    p.fadeCanvas.hidden = true
     s.transition = 'none'
-    s.opacity = on ? '0' : '1'
-    if (!on) return
+    s.opacity = fadeIn ? '0' : '1'
+    if (!fadeIn) return
     void p.flatCanvas.offsetWidth
     requestAnimationFrame(() => {
       s.transition = 'opacity 250ms ease-out'
@@ -417,7 +468,7 @@
       if (r.w === p.w && r.h === p.h) return
       p.w = r.w
       p.h = r.h
-      for (const c of [p.milkCanvas, p.flatCanvas]) {
+      for (const c of [p.milkCanvas, p.flatCanvas, p.fadeCanvas]) {
         c.width = r.w
         c.height = r.h
       }
@@ -543,7 +594,10 @@
         p.flat.draw(p.synth, dt)
       } else if (p.milk) {
         const b = p.synth.bytes()
-        p.milk.render({ audioLevels: { timeByteArray: b, timeByteArrayL: b, timeByteArrayR: b } })
+        const br = p.bytesR
+        const n = b.length
+        for (let j = 0; j < n; j++) br[j] = b[(j + DELAY) % n]
+        p.milk.render({ audioLevels: { timeByteArray: b, timeByteArrayL: b, timeByteArrayR: br } })
         // For the live checks: the warp butterchurn applied this frame at
         // its mesh's last vertex, summed: the log of the zoom and the turn.
         const v = p.milk.renderer.mdVSVertex
