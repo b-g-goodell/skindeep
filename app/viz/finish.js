@@ -84,9 +84,11 @@
       }
 
       if (o.tint) {
-        g1.globalCompositeOperation = 'multiply'
+        g1.globalCompositeOperation = 'source-atop'
+        g1.globalAlpha = 0.45
         g1.fillStyle = o.tint
         g1.fillRect(0, 0, w1, h1)
+        g1.globalAlpha = 1
         g1.globalCompositeOperation = 'source-over'
       }
 

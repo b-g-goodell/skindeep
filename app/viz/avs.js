@@ -40,6 +40,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 window.VizCanvas = window.VizCanvas || {}
 
 ;(function (reg) {
+  const F = window.VizFinish
   const PI = Math.PI
 
   // EEL's rand(x): an integer from 0 below x.
@@ -106,19 +107,17 @@ window.VizCanvas = window.VizCanvas || {}
 
   // One Superscope of an effect list: its example and its colours, which
   // it fades through, 64 frames from one to the next.
-  function scope (example, colors) {
+  function scope (example, colors, glowW, coreW) {
     const ex = EXAMPLES[example]
     const s = { n: 100, t: 0, r: 0, i: 0, v: 0, x: 0, y: 0, w: 0, h: 0, b: 0 }
     let fresh = true
     let pos = 0
+    let ptsX = new Float32Array(256)
+    let ptsY = new Float32Array(256)
+    let valid = new Uint8Array(256)
     return {
-      frame (g, w, h, samples, beat) {
+      step (w, h, samples, beat) {
         pos = (pos + 1) % (colors.length * 64)
-        const p = Math.floor(pos / 64)
-        const f = pos & 63
-        const c1 = colors[p]
-        const c2 = colors[(p + 1) % colors.length]
-        const rgb = [16, 8, 0].map(sh => Math.floor((((c1 >> sh) & 255) * (63 - f) + ((c2 >> sh) & 255) * f) / 64))
         s.w = w
         s.h = h
         s.b = beat ? 1 : 0
@@ -128,58 +127,186 @@ window.VizCanvas = window.VizCanvas || {}
         }
         if (ex.frame) ex.frame(s)
         if (beat && ex.beat) ex.beat(s)
-        const n = Math.min(128 * 1024, Math.floor(s.n))
-        if (n < 2) return
-        g.strokeStyle = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
-        g.beginPath()
+        const n = Math.min(4096, Math.floor(s.n))
+        if (n < 2) return 0
+        if (ptsX.length < n) {
+          ptsX = new Float32Array(n)
+          ptsY = new Float32Array(n)
+          valid = new Uint8Array(n)
+        }
+        // Aspect-preserving square viewport so spirals and roses stay true circles.
+        const cx = w * 0.5
+        const cy = h * 0.5
+        const rad = Math.min(w, h) * 0.47
         for (let k = 0; k < n; k++) {
           s.i = k / (n - 1)
           s.v = wave(samples, s.i)
           ex.point(s)
-          const x = (s.x + 1) * w * 0.5
-          const y = (s.y + 1) * h * 0.5
-          // A point the equations blew up is skipped, and the line restarts.
-          if (!isFinite(x) || !isFinite(y)) {
-            g.stroke()
-            g.beginPath()
-            continue
+          const x = cx + s.x * rad
+          const y = cy + s.y * rad
+          if (isFinite(x) && isFinite(y)) {
+            ptsX[k] = x
+            ptsY[k] = y
+            valid[k] = 1
+          } else {
+            valid[k] = 0
           }
-          if (k) g.lineTo(x, y)
-          else g.moveTo(x, y)
         }
-        g.stroke()
+        return n
+      },
+      paint (g, n, pulse, scale) {
+        if (n < 2) return
+        const p = Math.floor(pos / 64)
+        const f = pos & 63
+        const c1 = colors[p]
+        const c2 = colors[(p + 1) % colors.length]
+        const r = Math.floor((((c1 >> 16) & 255) * (63 - f) + ((c2 >> 16) & 255) * f) / 64)
+        const gr = Math.floor((((c1 >> 8) & 255) * (63 - f) + ((c2 >> 8) & 255) * f) / 64)
+        const b = Math.floor(((c1 & 255) * (63 - f) + (c2 & 255) * f) / 64)
+
+        const trace = () => {
+          g.beginPath()
+          let pen = false
+          for (let k = 0; k < n; k++) {
+            if (!valid[k]) {
+              pen = false
+              continue
+            }
+            if (pen) g.lineTo(ptsX[k], ptsY[k])
+            else {
+              g.moveTo(ptsX[k], ptsY[k])
+              pen = true
+            }
+          }
+          g.stroke()
+        }
+
+        // Pass 1: wide translucent luminous halo
+        g.strokeStyle = `rgba(${r}, ${gr}, ${b}, 0.30)`
+        g.lineWidth = glowW * scale * (1 + 0.42 * pulse)
+        trace()
+        // Pass 2: crisp jewel-toned filament core
+        const hr = Math.min(255, r + 52)
+        const hg = Math.min(255, gr + 52)
+        const hb = Math.min(255, b + 52)
+        g.strokeStyle = `rgba(${hr}, ${hg}, ${hb}, 0.92)`
+        g.lineWidth = coreW * scale * (1 + 0.30 * pulse)
+        trace()
       }
     }
   }
 
-  // The effect list of the superscope mode: a fade, then three scopes.
+  // The effect list of the superscope mode: half-res zoom-rotate optical
+  // tunnel feedback, three luminous scopes on CPU offscreen layer, and bloom.
   function superscope (canvas) {
-    const g = canvas.getContext('2d')
+    const useCpu = !!(F && F.hasDoc())
+    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
     const list = [
-      scope('graph', [0x1c2899, 0x5a2290, 0x125e5e]),
-      scope('bow', [0xff7a1a, 0xff2a5a, 0xffd21a]),
-      scope('spiral', [0xffffff, 0x9fe8ff, 0xffe08a])
+      scope('graph', [0x4876ff, 0xa256ff, 0x26ded4], 4.2, 1.35),
+      scope('bow', [0xff8424, 0xff366e, 0xffdc36], 5.0, 1.65),
+      scope('spiral', [0xeef8ff, 0x82e6ff, 0xffe296], 4.4, 1.45)
     ]
     const STEP = 1 / 60
     let acc = 0
     let beats = -1
-    g.fillStyle = '#000'
-    g.fillRect(0, 0, canvas.width, canvas.height)
+    let pulse = 0
+    let layer = null
+    let sharp = null
+    let fbA = null
+    let fbB = null
+    const bloom = useCpu ? new F.Bloom(4) : null
+    const vig = useCpu ? new F.Vignette(0.36, 0.56, '3, 4, 14') : null
+    let lastN = [0, 0, 0]
+
     return {
-      draw (synth, dt) {
+      draw (synth, dt = 1 / 60) {
         const w = canvas.width
         const h = canvas.height
+        if (w < 4 || h < 4) return
         acc = Math.min(acc + dt, 0.1)
-        g.lineWidth = Math.max(1, Math.round(Math.min(w, h) / 360))
-        g.lineJoin = 'round'
+        pulse *= Math.exp(-dt * 7)
+
+        if (!useCpu) {
+          out.fillStyle = '#040612'
+          out.fillRect(0, 0, w, h)
+          return
+        }
+
+        const fw = Math.max(8, w >> 1)
+        const fh = Math.max(8, h >> 1)
+        const resized = !layer || layer.w !== w || layer.h !== h
+        layer = F.ensureCanvas(layer, w, h, true)
+        sharp = F.ensureCanvas(sharp, w, h, true)
+        fbA = F.ensureCanvas(fbA, fw, fh, true)
+        fbB = F.ensureCanvas(fbB, fw, fh, true)
+        if (resized) {
+          fbA.g.fillStyle = '#040614'
+          fbA.g.fillRect(0, 0, fw, fh)
+          fbB.g.fillStyle = '#040614'
+          fbB.g.fillRect(0, 0, fw, fh)
+        }
+
+        const sg = sharp.g
+        const scale = Math.max(0.75, Math.min(w, h) / 420)
+        let stepped = false
         while (acc >= STEP) {
           acc -= STEP
+          stepped = true
           const beat = beats >= 0 && synth.beats !== beats
           beats = synth.beats
-          g.fillStyle = 'rgba(0, 0, 0, 0.14)'
-          g.fillRect(0, 0, w, h)
-          for (const sc of list) sc.frame(g, w, h, synth.samples, beat)
+          if (beat) pulse = 1
+
+          // Zoom-rotate AVS Dynamic Movement tunnel pass at half-res
+          const bg = fbB.g
+          bg.globalCompositeOperation = 'source-over'
+          bg.globalAlpha = 1
+          bg.fillStyle = '#040614'
+          bg.fillRect(0, 0, fw, fh)
+          bg.save()
+          bg.translate(fw * 0.5, fh * 0.5)
+          bg.rotate(0.0042 + 0.004 * synth.level.treble)
+          const z = 1.016 + 0.012 * synth.level.bass
+          bg.scale(z, z)
+          bg.globalAlpha = 0.87
+          bg.imageSmoothingEnabled = true
+          bg.drawImage(fbA.c, -fw * 0.5, -fh * 0.5)
+          bg.restore()
+          // Swap ping-pong buffers
+          const tmp = fbA
+          fbA = fbB
+          fbB = tmp
+
+          for (let i = 0; i < list.length; i++) lastN[i] = list[i].step(w, h, synth.samples, beat)
         }
+
+        if (stepped) {
+          sg.clearRect(0, 0, w, h)
+          sg.globalCompositeOperation = 'lighter'
+          sg.lineJoin = 'round'
+          sg.lineCap = 'round'
+          for (let i = 0; i < list.length; i++) list[i].paint(sg, lastN[i], pulse, scale)
+          sg.globalCompositeOperation = 'source-over'
+
+          // Stamp fresh glowing scopes into the feedback tunnel
+          fbA.g.globalCompositeOperation = 'lighter'
+          fbA.g.globalAlpha = 0.72
+          fbA.g.drawImage(sharp.c, 0, 0, fw, fh)
+          fbA.g.globalAlpha = 1
+          fbA.g.globalCompositeOperation = 'source-over'
+        }
+
+        const g = layer.g
+        // Deep midnight-indigo ground + glowing tunnel + razor-sharp active scopes
+        g.globalCompositeOperation = 'source-over'
+        g.globalAlpha = 1
+        g.imageSmoothingEnabled = true
+        g.drawImage(fbA.c, 0, 0, w, h)
+        g.globalCompositeOperation = 'lighter'
+        g.drawImage(sharp.c, 0, 0)
+        g.globalCompositeOperation = 'source-over'
+        bloom.apply(g, sharp.c, w, h, { strength: 0.56, tight: 0.5, wide: 0.65 })
+        vig.draw(g, w, h)
+        out.drawImage(layer.c, 0, 0)
       }
     }
   }
@@ -243,13 +370,15 @@ window.VizCanvas = window.VizCanvas || {}
   }
 
   function dotplane (canvas) {
-    const g = canvas.getContext('2d')
-    // AVS drew into a frame buffer one pixel per dot. Here the buffer is
-    // half the window, scaled up without smoothing.
-    const buf = document.createElement('canvas')
-    const bg = buf.getContext('2d')
+    const useCpu = !!(F && F.hasDoc())
+    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    let layer = null
+    let bgCache = null
+    let buf = null
     let img = null
     let px = null
+    const bloom = useCpu ? new F.Bloom(4) : null
+    const vig = useCpu ? new F.Vignette(0.38, 0.56, '2, 3, 10') : null
     const height = new Float32Array(GRID * GRID)
     const delta = new Float32Array(GRID * GRID)
     const color = new Uint32Array(GRID * GRID)
@@ -257,14 +386,16 @@ window.VizCanvas = window.VizCanvas || {}
     const transform = new Float32Array(16)
     const t2 = new Float32Array(16)
     const line = new Float32Array(GRID)
+    const ridgeX = new Float32Array(GRID)
+    const ridgeY = new Float32Array(GRID)
+    const ridgeOk = new Uint8Array(GRID)
     let rotation = 0
-    // AVS's rotation speed runs from -50 to 50, 16 by default, in fifths
-    // of a degree per frame. 6 turns the plane once in 10 s at 30 frames:
-    // here a step of STEP, however many frames are drawn.
     const SPEED = 6
     const ANGLE = -20
     const STEP = 1 / 30
     let acc = STEP
+    let cw = 0
+    let ch = 0
 
     function frame (bands) {
       line.set(height.subarray(0, GRID))
@@ -289,15 +420,60 @@ window.VizCanvas = window.VizCanvas || {}
       }
     }
 
+    // Additive saturating pixel write in ABGR Uint32 format
+    function addPx (idx, r, g, b) {
+      const cur = px[idx]
+      const nr = (cur & 255) + r
+      const ng = ((cur >> 8) & 255) + g
+      const nb = ((cur >> 16) & 255) + b
+      px[idx] = 0xff000000 | ((nb > 255 ? 255 : nb) << 16) | ((ng > 255 ? 255 : ng) << 8) | (nr > 255 ? 255 : nr)
+    }
+
+    function project (px3, py3, pz3, m, zoom, hw, hh) {
+      const ox = px3 * m[0] + py3 * m[1] + pz3 * m[2] + m[3]
+      const oy = px3 * m[4] + py3 * m[5] + pz3 * m[6] + m[7]
+      const oz = px3 * m[8] + py3 * m[9] + pz3 * m[10] + m[11]
+      if (oz <= 1) return null
+      const z = zoom / oz
+      return [ox * z + hw, oy * z + hh, oz]
+    }
+
+    function paintBackdrop (g, w, h) {
+      const gr = g.createRadialGradient(w * 0.5, h * 0.54, Math.min(w, h) * 0.04, w * 0.5, h * 0.52, Math.hypot(w, h) * 0.62)
+      gr.addColorStop(0, '#0c1530')
+      gr.addColorStop(0.45, '#060a1c')
+      gr.addColorStop(1, '#020309')
+      g.fillStyle = gr
+      g.fillRect(0, 0, w, h)
+      // Subtle horizon glow band
+      const hz = g.createLinearGradient(0, h * 0.34, 0, h * 0.72)
+      hz.addColorStop(0, 'rgba(56, 98, 210, 0)')
+      hz.addColorStop(0.5, 'rgba(66, 118, 235, 0.075)')
+      hz.addColorStop(1, 'rgba(56, 98, 210, 0)')
+      g.fillStyle = hz
+      g.fillRect(0, h * 0.34, w, h * 0.38)
+    }
+
     function plot (w, h) {
-      px.fill(0xff000000)
+      // Fast packed persistence decay (~0.74x per step) for silky luminous trails
+      for (let i = 0; i < px.length; i++) {
+        const v = px[i]
+        if (v === 0xff000000) continue
+        const r = ((v & 255) * 188) >> 8
+        const gr = (((v >> 8) & 255) * 188) >> 8
+        const b = (((v >> 16) & 255) * 194) >> 8
+        px[i] = 0xff000000 | (b << 16) | (gr << 8) | r
+      }
       rotate(transform, 2, rotation)
       rotate(t2, 1, ANGLE)
       multiply(transform, t2)
       translate(t2, 0, -20, 400)
       multiply(transform, t2)
       const m = transform
-      const zoom = Math.min(w * 440 / 640, h * 440 / 480)
+      const zoom = Math.min(w * 460 / 640, h * 460 / 480)
+      const hw = w >> 1
+      const hh = h >> 1
+
       for (let y = 0; y < GRID; y++) {
         const start = (rotation < 90 || rotation > 270) ? GRID - y - 1 : y
         let step = 350 / GRID
@@ -312,17 +488,36 @@ window.VizCanvas = window.VizCanvas || {}
           at += GRID - 1
         }
         for (let x = 0; x < GRID; x++) {
-          const vy = 64 - height[at]
+          const hVal = height[at]
+          const vy = 64 - hVal
           const ox = cy * m[0] + vy * m[1] + cx * m[2] + m[3]
           const oy = cy * m[4] + vy * m[5] + cx * m[6] + m[7]
           const oz = cy * m[8] + vy * m[9] + cx * m[10] + m[11]
           if (oz > 1) {
             const z = zoom / oz
-            const sx = Math.trunc(ox * z) + (w >> 1)
-            const sy = Math.trunc(oy * z) + (h >> 1)
-            if (sy >= 0 && sy < h && sx >= 0 && sx < w) {
+            const sx = Math.trunc(ox * z) + hw
+            const sy = Math.trunc(oy * z) + hh
+            if (sy >= 1 && sy < h - 1 && sx >= 1 && sx < w - 1) {
               const c = color[at]
-              px[sy * w + sx] = 0xff000000 | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)
+              // Lift luminance with height and atmospheric depth clarity
+              const depth = Math.max(0.28, Math.min(1.25, 440 / oz))
+              const lift = 0.78 + (hVal / 255) * 0.85
+              const gain = depth * lift
+              const br = Math.min(255, Math.round(((c >> 16) & 255) * gain + (hVal > 90 ? 48 : 16)))
+              const bg = Math.min(255, Math.round(((c >> 8) & 255) * gain + (hVal > 90 ? 44 : 18)))
+              const bb = Math.min(255, Math.round((c & 255) * gain + (hVal > 90 ? 58 : 26)))
+              const idx = sy * w + sx
+              // Core pixel (brighter near camera)
+              addPx(idx, br, bg, bb)
+              // Depth-sized glowing additive cross splat
+              const arm = oz < 430 ? 0.52 : 0.28
+              const ar = Math.round(br * arm)
+              const ag = Math.round(bg * arm)
+              const ab = Math.round(bb * arm)
+              addPx(idx - 1, ar, ag, ab)
+              addPx(idx + 1, ar, ag, ab)
+              addPx(idx - w, ar, ag, ab)
+              addPx(idx + w, ar, ag, ab)
             }
           }
           cy += step
@@ -331,16 +526,90 @@ window.VizCanvas = window.VizCanvas || {}
       }
     }
 
-    return {
-      draw (synth, dt) {
-        const w = Math.max(1, canvas.width >> 1)
-        const h = Math.max(1, canvas.height >> 1)
-        if (!img || img.width !== w || img.height !== h) {
-          buf.width = w
-          buf.height = h
-          img = bg.createImageData(w, h)
-          px = new Uint32Array(img.data.buffer)
+    // Draw subtle 3D zero-level reference grid + luminous front crest polyline
+    function drawGridAndCrest (g, w, h) {
+      const m = transform
+      const zoom = Math.min(w * 460 / 640, h * 460 / 480)
+      const hw = w * 0.5
+      const hh = h * 0.5
+      const half = 175
+
+      // Subtle holographic base coordinate grid at y = 64
+      g.strokeStyle = 'rgba(92, 162, 255, 0.22)'
+      g.lineWidth = 1
+      g.beginPath()
+      for (let i = 0; i <= 8; i++) {
+        const t = -half + (350 * i) / 8
+        const a = project(t, 64, -half, m, zoom, hw, hh)
+        const b = project(t, 64, half, m, zoom, hw, hh)
+        if (a && b) {
+          g.moveTo(a[0], a[1])
+          g.lineTo(b[0], b[1])
         }
+        const c = project(-half, 64, t, m, zoom, hw, hh)
+        const d = project(half, 64, t, m, zoom, hw, hh)
+        if (c && d) {
+          g.moveTo(c[0], c[1])
+          g.lineTo(d[0], d[1])
+        }
+      }
+      g.stroke()
+
+      // Leading active spectrum ridge at row 0
+      const step = 350 / GRID
+      const cx0 = -(GRID * 0.5) * step
+      for (let x = 0; x < GRID; x++) {
+        const cy0 = (x - GRID * 0.5) * step
+        const p = project(cy0, 64 - height[x], cx0, m, zoom, hw, hh)
+        if (p) {
+          ridgeX[x] = p[0]
+          ridgeY[x] = p[1]
+          ridgeOk[x] = 1
+        } else {
+          ridgeOk[x] = 0
+        }
+      }
+      g.globalCompositeOperation = 'lighter'
+      g.lineJoin = 'round'
+      g.strokeStyle = 'rgba(130, 210, 255, 0.32)'
+      g.lineWidth = 3.2
+      g.beginPath()
+      let pen = false
+      for (let x = 0; x < GRID; x++) {
+        if (!ridgeOk[x]) { pen = false; continue }
+        if (pen) g.lineTo(ridgeX[x], ridgeY[x])
+        else { g.moveTo(ridgeX[x], ridgeY[x]); pen = true }
+      }
+      g.stroke()
+      g.strokeStyle = 'rgba(218, 242, 255, 0.78)'
+      g.lineWidth = 1.1
+      g.stroke()
+      g.globalCompositeOperation = 'source-over'
+    }
+
+    return {
+      draw (synth, dt = 1 / 60) {
+        const W = canvas.width
+        const H = canvas.height
+        if (W < 4 || H < 4) return
+        if (!useCpu) return
+
+        // Adaptive crisp buffer up to 240,000 px
+        const k = Math.max(1, Math.sqrt((W * H) / 240000))
+        const w = Math.max(1, Math.round(W / k))
+        const h = Math.max(1, Math.round(H / k))
+        if (W !== cw || H !== ch || !img || img.width !== w || img.height !== h) {
+          cw = W
+          ch = H
+          layer = F.ensureCanvas(layer, W, H, true)
+          bgCache = F.ensureCanvas(bgCache, W, H, true)
+          buf = F.ensureCanvas(buf, w, h, true)
+          paintBackdrop(bgCache.g, W, H)
+          img = buf.g.createImageData(w, h)
+          px = new Uint32Array(img.data.buffer)
+          px.fill(0xff000000)
+        }
+
         acc = Math.min(acc + dt, 0.2)
         if (acc < STEP) return
         while (acc >= STEP) {
@@ -351,9 +620,20 @@ window.VizCanvas = window.VizCanvas || {}
           if (rotation < 0) rotation += 360
         }
         plot(w, h)
-        bg.putImageData(img, 0, 0)
-        g.imageSmoothingEnabled = false
-        g.drawImage(buf, 0, 0, canvas.width, canvas.height)
+        buf.g.putImageData(img, 0, 0)
+
+        const g = layer.g
+        g.globalCompositeOperation = 'source-over'
+        g.globalAlpha = 1
+        g.drawImage(bgCache.c, 0, 0)
+        drawGridAndCrest(g, W, H)
+        g.globalCompositeOperation = 'lighter'
+        g.imageSmoothingEnabled = true
+        g.drawImage(buf.c, 0, 0, W, H)
+        g.globalCompositeOperation = 'source-over'
+        bloom.apply(g, buf.c, W, H, { strength: 0.78, tight: 0.5, wide: 0.75 })
+        vig.draw(g, W, H)
+        out.drawImage(layer.c, 0, 0)
       },
 
       // For the tests: the plane's turn, in degrees.
