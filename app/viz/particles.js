@@ -365,7 +365,8 @@
           layer.height = h
           trailBuf.width = w
           trailBuf.height = h
-          tg.clearRect(0, 0, w, h)
+          tg.fillStyle = '#000'
+          tg.fillRect(0, 0, w, h)
           if (colBuf) {
             colBuf.width = Math.max(16, Math.round(w / 5))
             colBuf.height = Math.max(16, Math.round(h / 5))
@@ -465,14 +466,14 @@
           return
         }
 
-        // Ghost-free stepped persistence fade on transparent offscreen trail layer.
+        // Ghost-free stepped persistence fade on additive/screen trail layer.
         const tau = (filaments ? 0.68 : 0.16) / (1 - 0.42 * idle)
-        const minStep = filaments ? 0.055 : 0.08
+        const minStep = filaments ? 0.035 : 0.035
         const fade = Finish ? Finish.fadeAlpha(fadeAcc, span, tau, minStep) : (1 - Math.exp(-span / tau))
         if (fade > 0) {
-          tg.globalCompositeOperation = 'destination-out'
+          tg.globalCompositeOperation = 'source-over'
           tg.globalAlpha = 1
-          tg.fillStyle = `rgba(0, 0, 0, ${fade.toFixed(4)})`
+          tg.fillStyle = `rgba(0, 0, 0, ${fade.toFixed(5)})`
           tg.fillRect(0, 0, w, h)
         }
 
@@ -646,7 +647,10 @@
           lg.globalCompositeOperation = 'source-over'
         }
 
+        lg.globalCompositeOperation = 'screen'
+        lg.globalAlpha = 1
         lg.drawImage(trailBuf, 0, 0)
+        lg.globalCompositeOperation = 'source-over'
 
         // Subtle bioluminescent interaction wave on click/poke.
         if (ripples.length) {

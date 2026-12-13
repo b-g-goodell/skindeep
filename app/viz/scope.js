@@ -179,7 +179,8 @@ window.VizCanvas = window.VizCanvas || {}
         trace = F.ensureCanvas(trace, w, h, true)
         if (resized) {
           paintBezel(bezel.g, w, h)
-          trace.g.clearRect(0, 0, w, h)
+          trace.g.fillStyle = '#000'
+          trace.g.fillRect(0, 0, w, h)
         }
         const g = layer.g
         const tg = trace.g
@@ -273,13 +274,13 @@ window.VizCanvas = window.VizCanvas || {}
         }
         g.globalCompositeOperation = 'source-over'
 
-        // 4. Stepped persistence fade on the transparent phosphor trace buffer.
-        const fa = F.fadeAlpha(fadeAcc, dt, 0.19, 0.055)
+        // 4. Stepped persistence fade on the additive phosphor trace buffer.
+        const fa = F.fadeAlpha(fadeAcc, dt, 0.19, 0.035)
         if (fa > 0) {
-          tg.globalCompositeOperation = 'destination-out'
-          tg.fillStyle = `rgba(0, 0, 0, ${fa.toFixed(4)})`
-          tg.fillRect(0, 0, w, h)
           tg.globalCompositeOperation = 'source-over'
+          tg.globalAlpha = 1
+          tg.fillStyle = `rgba(0, 0, 0, ${fa.toFixed(5)})`
+          tg.fillRect(0, 0, w, h)
         }
 
         // 5. Rising-edge trigger-locked waveform with 4-pass volumetric filament.
