@@ -21,6 +21,8 @@
 
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
+  // Canvas shorthands (finish.js).
+  const { fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The school: its size at rest and its most, and the sardines drawn
@@ -983,10 +985,7 @@
         g.fill()
         // Slender trailing manta whip tail
         g.lineWidth = Math.max(0.8, sc * 0.025)
-        g.beginPath()
-        g.moveTo(PX, PY + sc * 0.16)
-        g.quadraticCurveTo(PX + sc * 0.06 * Math.sin(time + m), PY + sc * 0.44, PX - sc * 0.05 * Math.sin(time + m), PY + sc * 0.68)
-        g.stroke()
+        stroke(g, PX, PY + sc * 0.16, PX - sc * 0.05 * Math.sin(time + m), PY + sc * 0.68, PX + sc * 0.06 * Math.sin(time + m), PY + sc * 0.44)
       }
 
       g.globalCompositeOperation = 'lighter'
@@ -1064,10 +1063,7 @@
         sh.addColorStop(0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`)
         sh.addColorStop(0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`)
         sh.addColorStop(1, 'rgba(6, 26, 48, 0)')
-        g.fillStyle = sh
-        g.beginPath()
-        g.arc(0, 0, sr, 0, TAU)
-        g.fill()
+        disc(g, 0, 0, sr, sh)
         g.restore()
       }
       const P = flock.pos
@@ -1368,13 +1364,7 @@
         fill = gr
       }
       fg.fillStyle = rgb(topC)
-      for (const f of fins) {
-        fg.beginPath()
-        fg.moveTo(f[0][0], f[0][1])
-        for (const v of f.slice(1)) fg.lineTo(v[0], v[1])
-        fg.closePath()
-        fg.fill()
-      }
+      for (const f of fins) fillPoly(fg, f)
       fg.fillStyle = fill
       fg.beginPath()
       fg.moveTo(top[0][0], top[0][1])
@@ -1392,10 +1382,7 @@
         fg.stroke()
         const eye = pt(0.84, 0.02, W3, 0.015)
         if (eye && d < 17) {
-          fg.fillStyle = `rgba(8, 16, 24, ${(0.85 * (1 - fog)).toFixed(3)})`
-          fg.beginPath()
-          fg.arc(eye[0], eye[1], Math.max(1.0, 0.014 * Ln * fo / d), 0, TAU)
-          fg.fill()
+          disc(fg, eye[0], eye[1], Math.max(1.0, 0.014 * Ln * fo / d), `rgba(8, 16, 24, ${(0.85 * (1 - fog)).toFixed(3)})`)
         }
       }
       if (q.kind === 'sailfish') {
@@ -1404,10 +1391,7 @@
         if (t && n) {
           fg.strokeStyle = rgb(topC)
           fg.lineWidth = Math.max(1, 0.012 * Ln * fo / d)
-          fg.beginPath()
-          fg.moveTo(t[0], t[1])
-          fg.lineTo(n[0], n[1])
-          fg.stroke()
+          stroke(fg, t[0], t[1], n[0], n[1])
           // Its bars, lit in the dash.
           if (q.sail > 0.3) {
             fg.strokeStyle = `rgba(120, 190, 255, ${0.5 * q.sail * (1 - fog)})`

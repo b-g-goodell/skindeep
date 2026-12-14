@@ -300,10 +300,7 @@ window.VizCanvas = window.VizCanvas || {}
             const rgb = shadeRGB(FIRE_STOPS, Math.min(1, u * 0.92))
             const a = (1 - u) * (1 - u) * 0.95
             const r = Math.max(1.1, px * 0.28 * (1 - 0.55 * u))
-            lg.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`
-            lg.beginPath()
-            lg.arc(embX[i], embY[i], r, 0, Math.PI * 2)
-            lg.fill()
+            F.disc(lg, embX[i], embY[i], r, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`)
           }
         }
 

@@ -334,10 +334,7 @@
         nuc.addColorStop(0, 'rgba(255, 255, 255, 0.94)')
         nuc.addColorStop(0.45, `rgba(${Math.min(255, r + 95)}, ${Math.min(255, g + 95)}, ${Math.min(255, b + 95)}, 0.78)`)
         nuc.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
-        k.fillStyle = nuc
-        k.beginPath()
-        k.arc(c0, c0, c0 * 0.26, 0, Math.PI * 2)
-        k.fill()
+        Finish.disc(k, c0, c0, c0 * 0.26, nuc)
         return c
       })
       return cellSp

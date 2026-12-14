@@ -115,35 +115,8 @@
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
   const rgb = c => `rgb(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])})`
   const rgba = (c, a) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`
-  // A gradient given its stops, [offset, colour] each.
-  function colorStops (gr, stops) {
-    for (const [t, col] of stops) gr.addColorStop(t, col)
-    return gr
-  }
-  // A closed polygon through [x, y] points, filled.
-  function fillPoly (c, pts) {
-    c.beginPath()
-    c.moveTo(pts[0][0], pts[0][1])
-    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1])
-    c.closePath()
-    c.fill()
-  }
-  // A disc of colour col.
-  function disc (c, x, y, r, col) {
-    c.fillStyle = col
-    c.beginPath()
-    c.arc(x, y, r, 0, TAU)
-    c.fill()
-  }
-  // A line stroked from (x0, y0) to (x1, y1), through (cx, cy) as a
-  // quadratic curve's control point when one is given.
-  function stroke (c, x0, y0, x1, y1, cx, cy) {
-    c.beginPath()
-    c.moveTo(x0, y0)
-    if (cx === undefined) c.lineTo(x1, y1)
-    else c.quadraticCurveTo(cx, cy, x1, y1)
-    c.stroke()
-  }
+  // Canvas shorthands (finish.js).
+  const { colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   // The glow's colour, the darkening of the sky's corners by the
   // vignette, and the even steps of the sky's ramp.
   const GLOW = [255, 198, 136]

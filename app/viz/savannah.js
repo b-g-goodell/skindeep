@@ -20,6 +20,8 @@
 
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
+  // Canvas shorthands (finish.js).
+  const { stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The herd: its size at rest and its most, and the share of zebra.
@@ -69,10 +71,7 @@
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
           if (x + ox < -8 || x + ox > 264 || y + oy < -8 || y + oy > 264) continue
-          g.beginPath()
-          g.moveTo(x + ox, y + oy)
-          g.lineTo(x + ox + l * Math.cos(a), y + oy + l * Math.sin(a))
-          g.stroke()
+          stroke(g, x + ox, y + oy, x + ox + l * Math.cos(a), y + oy + l * Math.sin(a))
         }
       }
     }
@@ -850,10 +849,7 @@
         // Sweeping counter-balance tail
         g.strokeStyle = q.kind === 'dog' ? '#3a2c1e' : K.body
         g.lineWidth = Math.max(0.65, 0.14 * s)
-        g.beginPath()
-        g.moveTo(x - ca * rx * 0.85, by - sa * rx * 0.85)
-        g.lineTo(x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s)
-        g.stroke()
+        stroke(g, x - ca * rx * 0.85, by - sa * rx * 0.85, x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s)
         // Torso & head
         g.fillStyle = K.body
         g.strokeStyle = 'rgba(28, 18, 8, 0.85)'
@@ -921,10 +917,7 @@
           g.strokeStyle = '#3f2e1e'
           g.lineCap = 'round'
           g.lineWidth = Math.max(1.1, 0.38 * s)
-          g.beginPath()
-          g.moveTo(x, y)
-          g.lineTo(x, top + rr * 0.32)
-          g.stroke()
+          stroke(g, x, y, x, top + rr * 0.32)
           g.lineWidth = Math.max(0.8, 0.22 * s)
           g.beginPath()
           g.moveTo(x, top + rr * 0.42)

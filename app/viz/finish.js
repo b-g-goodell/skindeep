@@ -52,6 +52,39 @@
     }
   }
 
+  // A gradient given its stops, [offset, colour] each.
+  function colorStops (gr, stops) {
+    for (const [t, col] of stops) gr.addColorStop(t, col)
+    return gr
+  }
+
+  // A closed polygon through [x, y] points, filled.
+  function fillPoly (c, pts) {
+    c.beginPath()
+    c.moveTo(pts[0][0], pts[0][1])
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1])
+    c.closePath()
+    c.fill()
+  }
+
+  // A disc of colour col.
+  function disc (c, x, y, r, col) {
+    c.fillStyle = col
+    c.beginPath()
+    c.arc(x, y, r, 0, Math.PI * 2)
+    c.fill()
+  }
+
+  // A line stroked from (x0, y0) to (x1, y1), through (cx, cy) as a
+  // quadratic curve's control point when one is given.
+  function stroke (c, x0, y0, x1, y1, cx, cy) {
+    c.beginPath()
+    c.moveTo(x0, y0)
+    if (cx === undefined) c.lineTo(x1, y1)
+    else c.quadraticCurveTo(cx, cy, x1, y1)
+    c.stroke()
+  }
+
   // A hash of an integer to [0, 1).
   function jit (n) {
     let h = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
@@ -377,6 +410,10 @@
     mulberry32,
     jit,
     Squares,
+    colorStops,
+    fillPoly,
+    disc,
+    stroke,
     fadeAlpha,
     Bloom,
     Vignette,

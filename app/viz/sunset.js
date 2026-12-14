@@ -74,8 +74,8 @@
   const sstep = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)
   const mix = (a, b, t) => a + (b - a) * t
 
-  // A seeded generator in [0, 1) (finish.js).
-  const rng = (typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish).mulberry32
+  // A seeded generator in [0, 1), and canvas shorthands (finish.js).
+  const { mulberry32: rng, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   // A lattice hash to [0, 1), and value noise and its sum of octaves.
   function hash (i, j, s) {
     let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0
@@ -172,10 +172,7 @@
       const l = 4 + r() * 14
       g.strokeStyle = `rgba(120, 98, 78, ${0.035 + 0.048 * r()})`
       g.lineWidth = 0.55
-      g.beginPath()
-      g.moveTo(x, y)
-      g.quadraticCurveTo(x + l * 0.5 * Math.cos(a + 0.4), y + l * 0.5 * Math.sin(a + 0.4), x + l * Math.cos(a), y + l * Math.sin(a))
-      g.stroke()
+      stroke(g, x, y, x + l * Math.cos(a), y + l * Math.sin(a), x + l * 0.5 * Math.cos(a + 0.4), y + l * 0.5 * Math.sin(a + 0.4))
     }
     return c
   }

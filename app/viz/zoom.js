@@ -87,10 +87,7 @@
     bg.addColorStop(0.55, 'rgba(7, 10, 32, 1)')
     bg.addColorStop(0.84, 'rgba(3, 5, 18, 0.96)')
     bg.addColorStop(1, 'rgba(3, 5, 18, 0)')
-    g.fillStyle = bg
-    g.beginPath()
-    g.arc(0, 0, 1, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 1, bg)
 
     // Soft probability-density d-orbital lobes
     g.globalCompositeOperation = 'lighter'
@@ -149,10 +146,7 @@
       // Soft icy glow beneath branch
       g.strokeStyle = `rgba(115, 215, 255, ${(0.24 * bright).toFixed(3)})`
       g.lineWidth = hw * 4.2
-      g.beginPath()
-      g.moveTo(0, 0)
-      g.lineTo(len, 0)
-      g.stroke()
+      F.stroke(g, 0, 0, len, 0)
       // Upper sunlit crystal facet
       g.fillStyle = `rgba(235, 250, 255, ${(0.92 * bright).toFixed(3)})`
       g.beginPath()
@@ -174,10 +168,7 @@
       // Crisp specular center ridge
       g.strokeStyle = `rgba(255, 255, 255, ${(0.85 * bright).toFixed(3)})`
       g.lineWidth = Math.max(0.0025, hw * 0.35)
-      g.beginPath()
-      g.moveTo(0, 0)
-      g.lineTo(len * 0.96, 0)
-      g.stroke()
+      F.stroke(g, 0, 0, len * 0.96, 0)
       g.restore()
     }
 
@@ -232,18 +223,12 @@
     skin.addColorStop(0.46, 'rgba(84, 48, 38, 0.94)')
     skin.addColorStop(0.74, 'rgba(42, 22, 22, 0.56)')
     skin.addColorStop(1, 'rgba(18, 12, 16, 0)')
-    g.fillStyle = skin
-    g.beginPath()
-    g.arc(0, 0, 1, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 1, skin)
 
     // Upper eyelid fold crease
     g.strokeStyle = 'rgba(42, 18, 14, 0.45)'
     g.lineWidth = 0.022
-    g.beginPath()
-    g.moveTo(-0.92, -0.10)
-    g.quadraticCurveTo(0, -0.96, 0.92, -0.08)
-    g.stroke()
+    F.stroke(g, -0.92, -0.10, 0.92, -0.08, 0, -0.96)
 
     // Clip to open eye almond
     g.save()
@@ -281,10 +266,7 @@
     iris.addColorStop(0.82, '#215442')
     iris.addColorStop(0.92, '#102826')
     iris.addColorStop(1, '#081214')
-    g.fillStyle = iris
-    g.beginPath()
-    g.arc(0, 0, irR, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, irR, iris)
 
     // 320 layered radial collagen stroma fibers with subtle organic waviness
     const rnd = F.lcg(7331)
@@ -303,20 +285,14 @@
       else if (kind < 0.68) g.strokeStyle = `rgba(116, 224, 178, ${(0.15 + 0.22 * rnd()).toFixed(3)})`
       else g.strokeStyle = `rgba(18, 48, 38, ${(0.25 + 0.28 * rnd()).toFixed(3)})`
       g.lineWidth = 0.003 + 0.0045 * rnd()
-      g.beginPath()
-      g.moveTo(r0 * Math.cos(a), r0 * Math.sin(a))
-      g.quadraticCurveTo(midR * Math.cos(a + bend), midR * Math.sin(a + bend), r1 * Math.cos(a + bend * 0.4), r1 * Math.sin(a + bend * 0.4))
-      g.stroke()
+      F.stroke(g, r0 * Math.cos(a), r0 * Math.sin(a), r1 * Math.cos(a + bend * 0.4), r1 * Math.sin(a + bend * 0.4), midR * Math.cos(a + bend), midR * Math.sin(a + bend))
     }
     // Golden-ochre central heterochromia starburst & serrated collarette ring
     const het = g.createRadialGradient(0, 0, 0.22, 0, 0, 0.34)
     het.addColorStop(0, 'rgba(218, 152, 46, 0.72)')
     het.addColorStop(0.55, 'rgba(232, 184, 68, 0.28)')
     het.addColorStop(1, 'rgba(218, 152, 46, 0)')
-    g.fillStyle = het
-    g.beginPath()
-    g.arc(0, 0, 0.35, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 0.35, het)
     // Subtle dark limbal ring shadow
     g.strokeStyle = 'rgba(6, 18, 20, 0.78)'
     g.lineWidth = 0.032
@@ -334,10 +310,7 @@
     g.fillRect(-1, -0.6, 2, 0.7)
 
     // Deep velvety pupil hosting the snowflake
-    g.fillStyle = '#04060c'
-    g.beginPath()
-    g.arc(0, 0, 0.244, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 0.244, '#04060c')
     g.restore()
 
     // Delicate waterline rim along eyelid edge
@@ -378,10 +351,7 @@
         const lit = 36 + 22 * u + 8 * rnd()
         g.strokeStyle = `hsla(${hue.toFixed(0)}, 68%, ${lit.toFixed(0)}%, ${(0.34 + 0.34 * u).toFixed(3)})`
         g.lineWidth = 0.0042
-        g.beginPath()
-        g.moveTo(0, y)
-        g.quadraticCurveTo(sgn * w * 0.55, y - rise * 0.45, sgn * w, y - rise)
-        g.stroke()
+        F.stroke(g, 0, y, sgn * w, y - rise, sgn * w * 0.55, y - rise * 0.45)
       }
     }
     // Gleaming central rachis / quill shaft
@@ -391,10 +361,7 @@
     qg.addColorStop(1, '#7ab872')
     g.strokeStyle = qg
     g.lineWidth = 0.009
-    g.beginPath()
-    g.moveTo(0, 0)
-    g.lineTo(0, -0.92)
-    g.stroke()
+    F.stroke(g, 0, 0, 0, -0.92)
 
     // Exquisite layered iridescent ocellus eyespot at tip (0, -0.84)
     const ey = -0.83
@@ -418,10 +385,7 @@
     g.lineWidth = 0.0028
     for (let k = 0; k < 36; k++) {
       const a = (k / 36) * TAU
-      g.beginPath()
-      g.moveTo(0.065 * Math.cos(a), ey + 0.082 * Math.sin(a))
-      g.lineTo(0.142 * Math.cos(a), ey + 0.172 * Math.sin(a))
-      g.stroke()
+      F.stroke(g, 0.065 * Math.cos(a), ey + 0.082 * Math.sin(a), 0.142 * Math.cos(a), ey + 0.172 * Math.sin(a))
     }
     return { c: b.c, cx, footY, sc }
   }
@@ -435,10 +399,7 @@
     bg.addColorStop(0, 'rgba(42, 20, 56, 1)')
     bg.addColorStop(0.65, 'rgba(20, 11, 32, 1)')
     bg.addColorStop(1, 'rgba(14, 8, 24, 0)')
-    g.fillStyle = bg
-    g.beginPath()
-    g.arc(0, 0, 1, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 1, bg)
 
     const rnd = F.lcg(9103)
     for (const side of [-1, 1]) {
@@ -504,10 +465,7 @@
           : [[-0.06, 0.06, -0.34, 0.16, -0.64, 0.28], [-0.06, 0.09, -0.34, 0.34, -0.62, 0.56], [-0.06, 0.12, -0.26, 0.46, -0.42, 0.74], [-0.05, 0.14, -0.16, 0.48, -0.24, 0.70]]
         for (const [x0, y0, cx1, cy1, x2, y2] of veins) {
           g.lineWidth = 0.011
-          g.beginPath()
-          g.moveTo(x0, y0)
-          g.quadraticCurveTo(cx1, cy1, x2, y2)
-          g.stroke()
+          F.stroke(g, x0, y0, x2, y2, cx1, cy1)
         }
         g.restore()
 
@@ -520,10 +478,7 @@
 
       // Pearlescent-ivory marginal wing spots
       for (const [mx, my, mr] of [[-0.86, -0.58, 0.024], [-0.88, -0.43, 0.022], [-0.82, -0.28, 0.020], [-0.74, -0.15, 0.017], [-0.56, 0.46, 0.022], [-0.46, 0.62, 0.020]]) {
-        g.fillStyle = 'rgba(252, 240, 214, 0.86)'
-        g.beginPath()
-        g.arc(mx, my, mr, 0, TAU)
-        g.fill()
+        F.disc(g, mx, my, mr, 'rgba(252, 240, 214, 0.86)')
       }
       g.restore()
     }
@@ -533,16 +488,10 @@
       const eg = g.createRadialGradient(0.42, -0.33, r * 0.1, 0.45, -0.3, r)
       eg.addColorStop(0, c0)
       eg.addColorStop(1, c1)
-      g.fillStyle = eg
-      g.beginPath()
-      g.arc(0.45, -0.3, r, 0, TAU)
-      g.fill()
+      F.disc(g, 0.45, -0.3, r, eg)
     }
     // Delicate specular crescent on right eyespot
-    g.fillStyle = 'rgba(255, 250, 232, 0.65)'
-    g.beginPath()
-    g.arc(0.41, -0.34, 0.022, 0, TAU)
-    g.fill()
+    F.disc(g, 0.41, -0.34, 0.022, 'rgba(255, 250, 232, 0.65)')
 
     // Velvety segmented thorax & head
     const tb = g.createLinearGradient(-0.05, 0, 0.05, 0)
@@ -569,10 +518,7 @@
     bg.addColorStop(0, 'rgba(10, 12, 30, 1)')
     bg.addColorStop(0.65, 'rgba(3, 4, 14, 1)')
     bg.addColorStop(1, 'rgba(2, 2, 8, 0)')
-    g.fillStyle = bg
-    g.beginPath()
-    g.arc(0, 0, 1, 0, TAU)
-    g.fill()
+    F.disc(g, 0, 0, 1, bg)
 
     const rnd = F.lcg(42071)
     // Soft luminous spiral arm gas clouds
@@ -606,10 +552,7 @@
         const dg = g.createRadialGradient(x, y, 0, x, y, rad)
         dg.addColorStop(0, 'rgba(6, 4, 14, 0.46)')
         dg.addColorStop(1, 'rgba(6, 4, 14, 0)')
-        g.fillStyle = dg
-        g.beginPath()
-        g.arc(x, y, rad, 0, TAU)
-        g.fill()
+        F.disc(g, x, y, rad, dg)
       }
     }
 
@@ -637,10 +580,7 @@
         g.lineWidth = 0.0022
         spikes(g, x, y, sr * 4.5)
       } else {
-        g.fillStyle = `rgba(${col}, ${(0.35 + 0.62 * mag).toFixed(3)})`
-        g.beginPath()
-        g.arc(x, y, sr, 0, TAU)
-        g.fill()
+        F.disc(g, x, y, sr, `rgba(${col}, ${(0.35 + 0.62 * mag).toFixed(3)})`)
       }
     }
     g.globalCompositeOperation = 'source-over'
@@ -683,18 +623,12 @@
             const tx = 0.84 * Math.cos(ta)
             const ty = 0.27 * Math.sin(ta)
             const fa = (1 - k / 11) * 0.48
-            g.fillStyle = `rgba(145, 232, 255, ${fa.toFixed(3)})`
-            g.beginPath()
-            g.arc(tx, ty, 0.026 * (1 - k / 12), 0, TAU)
-            g.fill()
+            F.disc(g, tx, ty, 0.026 * (1 - k / 12), `rgba(145, 232, 255, ${fa.toFixed(3)})`)
           }
           const x = 0.84 * Math.cos(a)
           const y = 0.27 * Math.sin(a)
           glow(g, x, y, 0.11 + 0.09 * s.p, '145, 232, 255', 0.65 + 0.35 * s.p)
-          g.fillStyle = s.p > 0 ? `hsla(${s.hue}, 100%, 78%, 1)` : '#f0fbff'
-          g.beginPath()
-          g.arc(x, y, 0.032, 0, TAU)
-          g.fill()
+          F.disc(g, x, y, 0.032, s.p > 0 ? `hsla(${s.hue}, 100%, 78%, 1)` : '#f0fbff')
           if (s.p > 0) {
             g.strokeStyle = `hsla(${s.hue}, 100%, 76%, ${s.p})`
             g.lineWidth = 0.012
@@ -789,10 +723,7 @@
         g.beginPath()
         g.ellipse(-0.19, -0.19, 0.072, 0.048, -0.45, 0, TAU)
         g.fill()
-        g.fillStyle = 'rgba(235, 248, 255, 0.34)'
-        g.beginPath()
-        g.arc(0.18, 0.16, 0.018, 0, TAU)
-        g.fill()
+        F.disc(g, 0.18, 0.16, 0.018, 'rgba(235, 248, 255, 0.34)')
         g.restore()
 
         // Shaded blinking eyelids & graceful swept lashes
@@ -830,10 +761,7 @@
           const y = 2 * (1 - u) * u * (-1.3 * h)
           const sweep = (t - 0.42) * 1.45
           const len = 0.045 + 0.055 * Math.sin(t * Math.PI)
-          g.beginPath()
-          g.moveTo(x, y)
-          g.quadraticCurveTo(x + sweep * len * 0.65, y - len * 0.45, x + sweep * len * 1.25, y - len * 0.92)
-          g.stroke()
+          F.stroke(g, x, y, x + sweep * len * 1.25, y - len * 0.92, x + sweep * len * 0.65, y - len * 0.45)
         }
       },
       lids (g, open) {
