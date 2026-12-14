@@ -311,21 +311,17 @@ window.VizCanvas = window.VizCanvas || {}
         tg.globalCompositeOperation = 'lighter'
         tg.lineJoin = 'round'
         tg.lineCap = 'round'
-        for (const [width, alpha] of LAYERS) {
-          tg.strokeStyle = C.rgba(rgb, alpha)
+        const stroke = (style, width) => {
+          tg.strokeStyle = style
           tg.lineWidth = width
           tg.beginPath()
           tg.moveTo(xs[0], ys[0])
           for (let j = 1; j < n; j++) tg.lineTo(xs[j], ys[j])
           tg.stroke()
         }
+        for (const [width, alpha] of LAYERS) stroke(C.rgba(rgb, alpha), width)
         // Incandescent white-hot inner phosphor filament core.
-        tg.strokeStyle = `rgba(${Math.min(255, rgb[0] + 125)}, ${Math.min(255, rgb[1] + 125)}, ${Math.min(255, rgb[2] + 125)}, 0.94)`
-        tg.lineWidth = 1.25
-        tg.beginPath()
-        tg.moveTo(xs[0], ys[0])
-        for (let j = 1; j < n; j++) tg.lineTo(xs[j], ys[j])
-        tg.stroke()
+        stroke(`rgba(${Math.min(255, rgb[0] + 125)}, ${Math.min(255, rgb[1] + 125)}, ${Math.min(255, rgb[2] + 125)}, 0.94)`, 1.25)
         tg.globalCompositeOperation = 'source-over'
 
         // 6. Composite trace + pyramid optical bloom onto CPU layer, blit once.
