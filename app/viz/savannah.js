@@ -172,7 +172,6 @@
     let heading = rnd() * TAU
     const wind = rnd() * TAU
     const sunAz = rnd() * TAU
-    const trailSeed = seed
     // The camera: where it tracks, its scale in pixels a metre, the
     // pointer's pan, and the view as last drawn. North is up.
     const cam = { x: 0, y: 0, s: 3, px: 0, py: 0 }
@@ -180,7 +179,6 @@
     let cw = 0
     let ch = 0
     let clock = 0
-    let calm = 0
     // Hunts, kills, dust, startles, stots, and the counts for the probe.
     const hunts = []
     const carcasses = []
@@ -541,37 +539,45 @@
       return [a.x, a.y, b.x, b.y]
     }
 
+    // Wavy lines across the world box bx into the current path of g, D
+    // metres apart along the heading a, padded by pad: line k lies l(k,
+    // s) to the side of the heading at s metres along it, a point every
+    // step metres.
+    function wavy (g, bx, a, D, step, pad, l) {
+      const ux = Math.cos(a)
+      const uy = Math.sin(a)
+      let s0 = Infinity
+      let s1 = -Infinity
+      let l0 = Infinity
+      let l1 = -Infinity
+      for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
+        s0 = Math.min(s0, x * ux + y * uy)
+        s1 = Math.max(s1, x * ux + y * uy)
+        l0 = Math.min(l0, -x * uy + y * ux)
+        l1 = Math.max(l1, -x * uy + y * ux)
+      }
+      for (let k = Math.floor((l0 - pad) / D); k <= Math.ceil((l1 + pad) / D); k++) {
+        for (let s = Math.floor(s0 / step) * step, first = true; s <= s1 + step; s += step, first = false) {
+          const lk = l(k, s)
+          const x = s * ux - lk * uy
+          const y = s * uy + lk * ux
+          if (first) g.moveTo(x, y)
+          else g.lineTo(x, y)
+        }
+      }
+    }
+
     // Braided game trails & winding dry sandy seasonal creek bed (donga).
     function trails (g, bx) {
       g.lineCap = 'round'
       g.lineJoin = 'round'
       // One broad dry sandy riverbed (donga) every 480 m
-      const ca = 0.85 + (trailSeed % 71) / 71
-      const cux = Math.cos(ca)
-      const cuy = Math.sin(ca)
-      let cs0 = Infinity
-      let cs1 = -Infinity
-      let cl0 = Infinity
-      let cl1 = -Infinity
-      for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
-        cs0 = Math.min(cs0, x * cux + y * cuy)
-        cs1 = Math.max(cs1, x * cux + y * cuy)
-        cl0 = Math.min(cl0, -x * cuy + y * cux)
-        cl1 = Math.max(cl1, -x * cuy + y * cux)
-      }
+      const ca = 0.85 + (seed % 71) / 71
       for (const [col, lw] of [['rgba(94, 72, 42, 0.34)', 7.2], ['rgba(224, 198, 146, 0.56)', 4.6], ['rgba(242, 224, 182, 0.36)', 1.8]]) {
         g.strokeStyle = col
         g.lineWidth = lw
         g.beginPath()
-        for (let k = Math.floor((cl0 - 60) / 480); k <= Math.ceil((cl1 + 60) / 480); k++) {
-          for (let s = Math.floor(cs0 / 10) * 10, first = true; s <= cs1 + 10; s += 10, first = false) {
-            const l = k * 480 + 48 * Math.sin(s / 170 + k * 2.3) + 18 * Math.sin(s / 62 - k)
-            const x = s * cux - l * cuy
-            const y = s * cuy + l * cux
-            if (first) g.moveTo(x, y)
-            else g.lineTo(x, y)
-          }
-        }
+        wavy(g, bx, ca, 480, 10, 60, (k, s) => k * 480 + 48 * Math.sin(s / 170 + k * 2.3) + 18 * Math.sin(s / 62 - k))
         g.stroke()
       }
       // Three families of worn braided animal tracks
@@ -580,38 +586,32 @@
         g.strokeStyle = col
         g.lineWidth = lw
         g.beginPath()
-        fam.forEach(([a0, D], j) => {
-          const a = a0 + (trailSeed % 97) / 97
-          const ux = Math.cos(a)
-          const uy = Math.sin(a)
-          let s0 = Infinity
-          let s1 = -Infinity
-          let l0 = Infinity
-          let l1 = -Infinity
-          for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
-            s0 = Math.min(s0, x * ux + y * uy)
-            s1 = Math.max(s1, x * ux + y * uy)
-            l0 = Math.min(l0, -x * uy + y * ux)
-            l1 = Math.max(l1, -x * uy + y * ux)
-          }
-          for (let k = Math.floor((l0 - 40) / D); k <= Math.ceil((l1 + 40) / D); k++) {
-            for (let s = Math.floor(s0 / 8) * 8, first = true; s <= s1 + 8; s += 8, first = false) {
-              const l = k * D + off + 30 * Math.sin(s / 130 + k * 1.7 + j) + 12 * Math.sin(s / 45 + k) + 4 * Math.sin(s / 17 + 2 * k)
-              const x = s * ux - l * uy
-              const y = s * uy + l * ux
-              if (first) g.moveTo(x, y)
-              else g.lineTo(x, y)
-            }
-          }
-        })
+        fam.forEach(([a0, D], j) => wavy(g, bx, a0 + (seed % 97) / 97, D, 8, 40, (k, s) => k * D + off + 30 * Math.sin(s / 130 + k * 1.7 + j) + 12 * Math.sin(s / 45 + k) + 4 * Math.sin(s / 17 + 2 * k)))
         g.stroke()
       }
+    }
+
+    // The trees of the cells about the world box bx.
+    function treesIn (bx) {
+      const out = []
+      for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
+        for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) out.push(...cellTrees(ix, iy, seed))
+      }
+      return out
     }
 
     // An ellipse in the current path of g, its start joined to nothing.
     function oval (x, y, rx, ry, a, c = g) {
       c.moveTo(x + rx * Math.cos(a), y + rx * Math.sin(a))
       c.ellipse(x, y, rx, ry, a, 0, TAU)
+    }
+
+    // One ellipse filled in colour col.
+    function blob (col, x, y, rx, ry, a) {
+      g.fillStyle = col
+      g.beginPath()
+      oval(x, y, rx, ry, a)
+      g.fill()
     }
 
     // The ground's canvas, a quarter of the pane's larger side past each
@@ -639,19 +639,16 @@
       trails(c, bx)
       // Two nested shadows, the outer larger at half the alpha, to soften
       // the edge.
+      const trees = treesIn(bx)
       for (const [grow, alpha] of [[1.18, 0.18], [1, 0.36]]) {
         c.fillStyle = `rgba(52, 36, 18, ${alpha})`
         c.beginPath()
-        for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
-          for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) {
-            for (const t of cellTrees(ix, iy, seed)) {
-              const l = t.h * lenK
-              if (t.acacia) {
-                oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15 * grow, t.r * 0.85 * grow, shA, c)
-                oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25 * grow, 0.4 * grow, shA, c)
-              } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, (l * 0.5 + t.r * 0.6) * grow, t.r * 0.8 * grow, shA, c)
-            }
-          }
+        for (const t of trees) {
+          const l = t.h * lenK
+          if (t.acacia) {
+            oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15 * grow, t.r * 0.85 * grow, shA, c)
+            oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25 * grow, 0.4 * grow, shA, c)
+          } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, (l * 0.5 + t.r * 0.6) * grow, t.r * 0.8 * grow, shA, c)
         }
         c.fill()
       }
@@ -678,7 +675,7 @@
         advance(hh, L)
         left -= hh
       }
-      calm = L.idle
+      const calm = L.idle
       track(w, h, dt)
       const s = view.s
       const bx = box(-30, -30, w + 30, h + 30)
@@ -689,10 +686,7 @@
       const shx = -Math.cos(sunAz)
       const shy = -Math.sin(sunAz)
       const shA = Math.atan2(shy, shx)
-      const trees = []
-      for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
-        for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) for (const t of cellTrees(ix, iy, seed)) trees.push(t)
-      }
+      const trees = treesIn(bx)
 
       // The ground, from its canvas, painted again when it no longer
       // covers the pane at about this scale.
@@ -759,7 +753,15 @@
         const hop = st !== undefined ? Math.abs(Math.sin((clock - st) * Math.PI / 0.45)) * 1.1 * (1 - (clock - st)) : 0
         const gait = flock.odo[i] / (sp > 4 ? 3.2 : 1.6) * TAU
         const bob = sp > 4 ? Math.abs(Math.sin(gait)) * 0.15 : 0
-        groups[zebra ? 2 : u < 0.6 ? 0 : 1].push([x, y, a, k, 0.85 + 0.3 * hash(id + 7), hop + bob, gait, sp, zebra])
+        // Its size, its lift off the ground, its body's middle and radii
+        // on screen, and its head's nod: down to the grass while grazing.
+        const z = 0.85 + 0.3 * hash(id + 7)
+        const up = hop + bob
+        const by = y - (0.85 + up) * s * CZ
+        const rx = Math.max(1, 1.15 * z * s * k)
+        const ry = Math.max(0.7, 0.42 * z * s)
+        const nod = sp < 0.6 ? 0.45 * s * CZ : -0.15 * s * CZ
+        groups[zebra ? 2 : u < 0.6 ? 0 : 1].push({ x, y, a, k, z, up, gait, by, rx, ry, nod })
       }
       const bodies = ['#2f2924', '#3d342c', '#ddd8cc']
       // The sun's side of a body, one lighter ellipse a group.
@@ -770,14 +772,13 @@
         g.lineWidth = Math.max(0.6, 0.18 * s)
         g.beginPath()
         for (const set of groups) {
-          for (const [x, y, a, k, z, up, gait] of set) {
+          for (const { x, y, a, k, z, up, gait, by } of set) {
             const L2 = 0.75 * z * s * k
             const ca = Math.cos(a)
             const sa = Math.sin(a)
-            const top = y - (0.85 + up) * s * CZ
             const sw = 0.3 * Math.sin(gait) * s * k
             for (const [o, ph] of [[L2, 1], [-L2, -1]]) {
-              g.moveTo(x + ca * o, top + sa * o)
+              g.moveTo(x + ca * o, by + sa * o)
               g.lineTo(x + ca * (o + sw * ph), y - up * s * CZ + sa * (o + sw * ph))
             }
           }
@@ -788,25 +789,14 @@
         if (!set.length) return
         g.fillStyle = bodies[gi]
         g.beginPath()
-        for (const [x, y, a, k, z, up, , sp] of set) {
-          const by = y - (0.85 + up) * s * CZ
-          const rx = Math.max(1, 1.15 * z * s * k)
-          const ry = Math.max(0.7, 0.42 * z * s)
+        for (const { x, a, z, by, rx, ry, nod } of set) {
           oval(x, by, rx, ry, a)
-          // The head: down to the grass while grazing.
-          const hx = x + Math.cos(a) * rx * 1.15
-          const hy = by + Math.sin(a) * rx * 1.15 + (sp < 0.6 ? 0.45 * s * CZ : -0.15 * s * CZ)
-          oval(hx, hy, Math.max(0.6, 0.36 * z * s), Math.max(0.5, 0.26 * z * s), a)
+          oval(x + Math.cos(a) * rx * 1.15, by + Math.sin(a) * rx * 1.15 + nod, Math.max(0.6, 0.36 * z * s), Math.max(0.5, 0.26 * z * s), a)
         }
         g.fill()
         g.fillStyle = lights[gi]
         g.beginPath()
-        for (const [x, y, a, k, z, up] of set) {
-          const rx = Math.max(1, 1.15 * z * s * k)
-          if (rx < 2) continue
-          const ry = Math.max(0.7, 0.42 * z * s)
-          oval(x + sun[0] * 0.25 * rx, y - (0.85 + up) * s * CZ + sun[1] * 0.5 * ry, 0.7 * rx, 0.55 * ry, a)
-        }
+        for (const { x, a, by, rx, ry } of set) if (rx >= 2) oval(x + sun[0] * 0.25 * rx, by + sun[1] * 0.5 * ry, 0.7 * rx, 0.55 * ry, a)
         g.fill()
       })
       // Zebra's crisp stripes, visible across wider zoom range.
@@ -815,8 +805,7 @@
         g.strokeStyle = `rgba(22, 20, 18, ${(0.82 * stripes).toFixed(3)})`
         g.lineWidth = Math.max(0.55, 0.14 * s)
         g.beginPath()
-        for (const [x, y, a, k, z, up] of groups[2]) {
-          const by = y - (0.85 + up) * s * CZ
+        for (const { x, a, k, z, by } of groups[2]) {
           const ca = Math.cos(a)
           const sa = Math.sin(a)
           for (const o of [-0.72, -0.32, 0.08, 0.48, 0.82]) {
@@ -834,11 +823,9 @@
         g.lineWidth = Math.max(0.5, 0.09 * s)
         g.beginPath()
         for (const gi of [0, 1]) {
-          for (const [x, y, a, k, z, up, , sp] of groups[gi]) {
-            const by = y - (0.85 + up) * s * CZ
-            const rx = Math.max(1, 1.15 * z * s * k)
+          for (const { x, a, z, by, rx, nod } of groups[gi]) {
             const hx = x + Math.cos(a) * rx * 1.25
-            const hy = by + Math.sin(a) * rx * 1.25 + (sp < 0.6 ? 0.45 * s * CZ : -0.15 * s * CZ)
+            const hy = by + Math.sin(a) * rx * 1.25 + nod
             const ca = Math.cos(a)
             const sa = Math.sin(a)
             const hw = 0.28 * z * s
@@ -880,10 +867,7 @@
         // Species markings
         if (q.kind === 'lion') {
           // Dark shaggy mane collar behind head
-          g.fillStyle = '#5c3b1e'
-          g.beginPath()
-          oval(x + ca * rx * 0.65, by + sa * rx * 0.65, Math.max(1.2, 0.48 * K.size * s), Math.max(1.0, 0.42 * K.size * s), a)
-          g.fill()
+          blob('#5c3b1e', x + ca * rx * 0.65, by + sa * rx * 0.65, Math.max(1.2, 0.48 * K.size * s), Math.max(1.0, 0.42 * K.size * s), a)
         } else if (q.kind === 'cheetah' && rx > 3.2) {
           // Crisp dark spots along cheetah back
           g.fillStyle = 'rgba(30, 18, 10, 0.82)'
@@ -893,14 +877,8 @@
             g.fill()
           }
         } else if (q.kind === 'dog') {
-          g.fillStyle = '#d4a85c'
-          g.beginPath()
-          oval(x + ca * rx * 0.15, by + sa * rx * 0.15, rx * 0.35, ry * 0.7, a)
-          g.fill()
-          g.fillStyle = '#f6f2e8'
-          g.beginPath()
-          oval(x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s, Math.max(0.7, 0.22 * s), Math.max(0.7, 0.22 * s), 0)
-          g.fill()
+          blob('#d4a85c', x + ca * rx * 0.15, by + sa * rx * 0.15, rx * 0.35, ry * 0.7, a)
+          blob('#f6f2e8', x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s, Math.max(0.7, 0.22 * s), Math.max(0.7, 0.22 * s), 0)
         }
       }
 
@@ -936,10 +914,7 @@
           oval(x, y - rr * 0.28, rr * 1.05, rr * 0.62, t.tone * 3)
           oval(x + rr * 0.48, y - rr * 0.14, rr * 0.62, rr * 0.42, t.tone * 5)
           g.fill()
-          g.fillStyle = 'rgba(235, 222, 194, 0.34)'
-          g.beginPath()
-          oval(x + lx * rr * 0.28, y - rr * 0.42 + ly * rr * 0.15, rr * 0.68, rr * 0.34, t.tone * 3)
-          g.fill()
+          blob('rgba(235, 222, 194, 0.34)', x + lx * rr * 0.28, y - rr * 0.42 + ly * rr * 0.15, rr * 0.68, rr * 0.34, t.tone * 3)
           continue
         }
         if (t.acacia) {
