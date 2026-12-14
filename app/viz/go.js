@@ -191,10 +191,8 @@
     let pwoodBaseKey = ''
     let pwood = null
     let pgeo = null
-    let ptable = null
-    let ptableKey = ''
-    let wtable = null
-    let wtableKey = ''
+    // The cached tatami tables of the watch and the play view.
+    const tables = { watch: { c: null, key: '' }, play: { c: null, key: '' } }
 
     const mark = {}
     const board = new Board(N)
@@ -579,18 +577,31 @@
     }
 
     function getTable (isPlay, w, h, g0) {
-      if (typeof document === 'undefined') return null
       const key = `${w},${h},${g0.x},${g0.y},${g0.size}`
-      if (isPlay) {
-        if (ptable && ptableKey === key) return ptable
-        if (!ptable) ptable = document.createElement('canvas')
-        ptableKey = key
-        return buildTable(ptable, w, h, g0)
+      const t = isPlay ? tables.play : tables.watch
+      if (t.c && t.key === key) return t.c
+      if (!t.c) t.c = document.createElement('canvas')
+      t.key = key
+      return buildTable(t.c, w, h, g0)
+    }
+
+    // The room under board geometry q: the table, the bowls with capB
+    // and capW captured stones and the tea when the margin has room,
+    // the petals, and the board's canvas wood on top.
+    function drawRoom (isPlay, q, wood, capB, capW, w, h, dt, t, activity) {
+      const { size } = q
+      g.drawImage(getTable(isPlay, w, h, q), 0, 0)
+      const margin = q.x
+      if (margin >= 44) {
+        const br = Math.min(margin * 0.36, size * 0.115, 36)
+        const lx = margin * 0.5
+        const rx = q.x + size + margin * 0.5
+        drawBowl(lx, q.y + size * 0.25, br, BLACK, capB)
+        drawBowl(rx, q.y + size * 0.72, br, WHITE, capW)
+        drawTea(lx, q.y + size * 0.76, br * 0.64, t, activity)
       }
-      if (wtable && wtableKey === key) return wtable
-      if (!wtable) wtable = document.createElement('canvas')
-      wtableKey = key
-      return buildTable(wtable, w, h, g0)
+      drawPetals(w, h, q, dt, t, activity)
+      g.drawImage(wood, q.x, q.y)
     }
 
     // Lathe-turned wooden goke bowl with glossy stones on its upturned lid
@@ -821,24 +832,7 @@
       }
       if (painted !== st) paintPlay(st)
       const { step, m, size, n } = pgeo
-      const tbl = getTable(true, w, h, pgeo)
-      if (tbl) g.drawImage(tbl, 0, 0)
-      else {
-        g.fillStyle = '#242117'
-        g.fillRect(0, 0, w, h)
-      }
-
-      const margin = pgeo.x
-      if (margin >= 44) {
-        const br = Math.min(margin * 0.36, size * 0.115, 36)
-        const lx = margin * 0.5
-        const rx = pgeo.x + size + margin * 0.5
-        drawBowl(lx, pgeo.y + size * 0.25, br, BLACK, st.captures.black)
-        drawBowl(rx, pgeo.y + size * 0.72, br, WHITE, st.captures.white)
-        drawTea(lx, pgeo.y + size * 0.76, br * 0.64, t, activity)
-      }
-      drawPetals(w, h, pgeo, dt, t, activity)
-      g.drawImage(pwood, pgeo.x, pgeo.y)
+      drawRoom(true, pgeo, pwood, st.captures.black, st.captures.white, w, h, dt, t, activity)
 
       if (activity > 0.04) {
         g.save()
@@ -971,23 +965,7 @@
         const L = synth.level
         const V = synth.vis || L
         const activity = Math.min(1, 0.5 * L.busy + 0.5 * V.bass + 0.4 * V.treble)
-        const tbl = getTable(false, w, h, geo)
-        if (tbl) g.drawImage(tbl, 0, 0)
-        else {
-          g.fillStyle = '#242117'
-          g.fillRect(0, 0, w, h)
-        }
-        const margin = geo.x
-        if (margin >= 44) {
-          const br = Math.min(margin * 0.36, size * 0.115, 36)
-          const lx = margin * 0.5
-          const rx = geo.x + size + margin * 0.5
-          drawBowl(lx, geo.y + size * 0.25, br, BLACK, watchCapB)
-          drawBowl(rx, geo.y + size * 0.72, br, WHITE, watchCapW)
-          drawTea(lx, geo.y + size * 0.76, br * 0.64, t, activity)
-        }
-        drawPetals(w, h, geo, dt, t, activity)
-        g.drawImage(wood, geo.x, geo.y)
+        drawRoom(false, geo, wood, watchCapB, watchCapW, w, h, dt, t, activity)
 
         const at = i => [geo.x + m + (i % N) * step, geo.y + m + Math.floor(i / N) * step]
         const fade = Math.max(L.idle, ending ? Math.min(1, (t - ending) / 0.8) : 0)
