@@ -24,9 +24,9 @@ for fonts, among others. Every candidate below is one of the two.
 
 ## 2. The palette
 
-`docs/research/chalk-fonts/palette.png` sets each face in the board's real
+`docs/research/chalk-fonts/palette.webp` sets each face in the board's real
 context, Gochi Hand first. One PNG per face sits beside it, named by slug
-(`caveat-brush.png` and so on).
+(`caveat-brush.webp` and so on).
 
 How it was made: `skins/library` copied once per candidate into scratch,
 the font file put in the copy's `fonts/<Family>/`, the `"Gochi Hand"`

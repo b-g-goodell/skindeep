@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 7:10 PM*
 
-![A sheet of Codex's log with arrows fanning out to five readouts](heroes/10-codex.png)
+![A sheet of Codex's log with arrows fanning out to five readouts](heroes/10-codex.webp)
 
 Codex gives skindeep one window into its work,
 which is the log file it writes for each conversation.

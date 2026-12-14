@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 8:53 PM*
 
-![The library's shelf of books and lit lamp above the coffee shop's chalkboard, corkboard and lava lamp](heroes/15-library-and-coffee.png)
+![The library's shelf of books and lit lamp above the coffee shop's chalkboard, corkboard and lava lamp](heroes/15-library-and-coffee.webp)
 
 I asked for two more skins:
 a library, and a coffee shop with quiet sounds.

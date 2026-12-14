@@ -1,6 +1,6 @@
 # Bloat audit of skindeep
 
-Status: written 2026-12-01 from the tree at branch feat/streamline-newtab-viz-research. Every figure comes from `git ls-files`, `du` and `wc -l` run that day. Nothing listed under "Optional cuts" is removed. Each needs the owner's word.
+Status: written 2026-12-01 from the tree at branch feat/streamline-newtab-viz-research. Every figure comes from `git ls-files`, `du` and `wc -l` run that day. Nothing listed under "Optional cuts" is removed. Each needs the owner's word. Revised 2026-12-14: the 41 PNGs under `docs/` are WebP now, 12289 KB to 2298 KB by `du`, which settles cuts 1 to 4 with nothing removed. Cuts 5 and 6 stay: `ASSETS.json` and `app/viz/carbon-data.js` cite those scripts as their source.
 
 ## Verdict
 

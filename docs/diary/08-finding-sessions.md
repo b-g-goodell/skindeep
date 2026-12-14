@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 6:30 PM*
 
-![A list of running programs with Claude Code and Codex lit up, under a magnifying glass](heroes/08-finding-sessions.png)
+![A list of running programs with Claude Code and Codex lit up, under a magnifying glass](heroes/08-finding-sessions.webp)
 
 skindeep can also watch a Claude Code or Codex conversation
 you're running in some other terminal.

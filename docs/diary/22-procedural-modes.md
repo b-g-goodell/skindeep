@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 11:16 PM*
 
-![Five new visualizer modes side by side: a fern, a Go board, a galaxy with an atom at its center, a star with planets, and a wave passing through two slits](heroes/22-procedural-modes.png)
+![Five new visualizer modes side by side: a fern, a Go board, a galaxy with an atom at its center, a star with planets, and a wave passing through two slits](heroes/22-procedural-modes.webp)
 
 The visualizer gained five new modes,
 each drawn by code, with no pictures or video.

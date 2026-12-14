@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 7:51 PM*
 
-![The top of the deck window with two tabs open and a plus sign for a new one](heroes/12-tabs.png)
+![The top of the deck window with two tabs open and a plus sign for a new one](heroes/12-tabs.webp)
 
 Closing a tab works like closing a terminal.
 skindeep tells the program to hang up,

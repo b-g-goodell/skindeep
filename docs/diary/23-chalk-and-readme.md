@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 11:42 PM*
 
-![Nine font names on a chalkboard with one circled, beside the front page shrinking from 3,022 words to 1,638](heroes/23-chalk-and-readme.png)
+![Nine font names on a chalkboard with one circled, beside the front page shrinking from 3,022 words to 1,638](heroes/23-chalk-and-readme.webp)
 
 The library skin's chalkboard used a font called Gochi Hand,
 and I thought it looked too much like Comic Sans.

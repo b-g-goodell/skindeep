@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 5:49 PM*
 
-![The deck skin's instruments above the phosphor skin's radar sweep, lamps and dials](heroes/06-deck-and-phosphor.png)
+![The deck skin's instruments above the phosphor skin's radar sweep, lamps and dials](heroes/06-deck-and-phosphor.webp)
 
 The first two real skins both use the format from last time
 and show the same readings.

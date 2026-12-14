@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 6:07 PM*
 
-![The visualizer showing Winamp's classic bars, green rising to yellow, with gray caps on top](heroes/07-visualization.png)
+![The visualizer showing Winamp's classic bars, green rising to yellow, with gray caps on top](heroes/07-visualization.webp)
 
 Winamp had a second window that danced along to your music,
 and skindeep has one too, except there is no music.

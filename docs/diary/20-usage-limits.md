@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 10:37 PM*
 
-![Three limit meters, the five-hour and weekly limits with the time left until each resets, and a spending cap in the weekly meter's place](heroes/20-usage-limits.png)
+![Three limit meters, the five-hour and weekly limits with the time left until each resets, and a spending cap in the weekly meter's place](heroes/20-usage-limits.webp)
 
 Claude Code can show a usage report:
 how much of your limits you've used,

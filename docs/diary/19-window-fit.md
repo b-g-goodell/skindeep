@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 10:16 PM*
 
-![A skin shrunk to fit half a screen, a Settings menu with the font size, and a tab dragged out into a window of its own](heroes/19-window-fit.png)
+![A skin shrunk to fit half a screen, a Settings menu with the font size, and a tab dragged out into a window of its own](heroes/19-window-fit.webp)
 
 Snap a window to one half of a wide screen, and it should fill that half.
 Every skin needed at least 1,100 pixels, more than half of a common 1,920,

@@ -5,7 +5,7 @@ Skindeep Knickknacks, Instruments, and Needles, Delivering Essentially Equivalen
 [**Read the dev diary**](https://b-g-goodell.github.io/skindeep/): one
 entry per chapter, in plain words, with a picture. The latest:
 
-[![Nine font names on a chalkboard with one circled, beside the front page shrinking](docs/diary/heroes/23-chalk-and-readme.png)](docs/diary/23-chalk-and-readme.md)
+[![Nine font names on a chalkboard with one circled, beside the front page shrinking](docs/diary/heroes/23-chalk-and-readme.webp)](docs/diary/23-chalk-and-readme.md)
 
 [Chapter 23: Chalk, and a shorter front page](docs/diary/23-chalk-and-readme.md)
 
@@ -15,7 +15,7 @@ needles and lamps that move with what the agent is doing, and a second
 window draws a visualizer from it. Its commands are `claude-skins`,
 `codex-skins` and `skinned`.
 
-![skindeep running Claude Code in the deck skin: an answer in the first of two tabs, its task list beside it, the usage limits at the top right, a trace of each tab in the tab strip, and the visualization window with a pane per tab](docs/screenshot.png)
+![skindeep running Claude Code in the deck skin: an answer in the first of two tabs, its task list beside it, the usage limits at the top right, a trace of each tab in the tab strip, and the visualization window with a pane per tab](docs/screenshot.webp)
 
 The gauges show how full the context is, how near auto-compact is, the
 session's cost, your usage limits, and the tools and helpers the agent
@@ -116,7 +116,7 @@ it is done.
 **Visualization input** in the Visualization menu switches it to what
 your speakers play, and it never records a microphone. Each pane has a
 drop-down at its top left to pick its mode, and space steps through
-them all, six of which [docs/viz-modes.png](docs/viz-modes.png) shows.
+them all, six of which [docs/viz-modes.webp](docs/viz-modes.webp) shows.
 A click goes to the mode: in Quantum a drag throws a packet, a press
 held still paints a barrier and a click measures, a click in Go plays
 a stone against the computer, and a click on Carbon's level diagram excites the
@@ -144,9 +144,9 @@ instead of painting a field of colour or smoke.
 
 | deck | phosphor |
 | --- | --- |
-| ![deck, with the task list in its playlist area](docs/skins/deck.png) | ![phosphor](docs/skins/phosphor.png) |
+| ![deck, with the task list in its playlist area](docs/skins/deck.webp) | ![phosphor](docs/skins/phosphor.webp) |
 | **library** | **coffee** |
-| ![library](docs/skins/library.png) | ![coffee, with the task list on its slate and a jar per usage limit](docs/skins/coffee.png) |
+| ![library](docs/skins/library.webp) | ![coffee, with the task list on its slate and a jar per usage limit](docs/skins/coffee.webp) |
 
 Drag the edge between the terminal and a panel beside it to give the
 panel more room or less. The skin keeps the size, and **Reset panel

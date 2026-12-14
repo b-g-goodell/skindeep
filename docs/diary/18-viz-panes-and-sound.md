@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 9:56 PM*
 
-![The visualizer split into four panes, one per tab, each in its own mode, beside a speaker whose sound feeds in](heroes/18-viz-panes-and-sound.png)
+![The visualizer split into four panes, one per tab, each in its own mode, beside a speaker whose sound feeds in](heroes/18-viz-panes-and-sound.webp)
 
 The visualizer showed only the tab you were looking at,
 so with three tabs open, two of them went unseen.
