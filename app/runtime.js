@@ -2,8 +2,8 @@
 // Per-instance runtime dir (generated settings, userData) and log rotation.
 
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
+const state = require('./state')
 
 const KEEP_LOGS = 10
 
@@ -12,11 +12,7 @@ const KEEP_LOGS = 10
 // first, and beside the log dir, not in it (decision 0016).
 function base () {
   if (process.env.XDG_RUNTIME_DIR) return path.join(process.env.XDG_RUNTIME_DIR, 'claude-skins')
-  return path.join(stateHome(), 'claude-skins-run')
-}
-
-function stateHome () {
-  return process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state')
+  return path.join(state.home(), 'claude-skins-run')
 }
 
 // Throws unless dir is a directory, not a link, of this uid, with no
@@ -86,7 +82,7 @@ function remove (dir) {
 
 // bin/skinned writes one log per launch here, named for its own pid.
 function logDir () {
-  return path.join(stateHome(), 'claude-skins')
+  return path.join(state.home(), 'claude-skins')
 }
 
 function logNames () {

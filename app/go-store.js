@@ -5,8 +5,8 @@
 // difficulty can follow it so that the games stay even.
 
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
+const { statePath, readJson, writeWhole } = require('./state')
 
 const HISTORY = 200
 const START = 1000
@@ -14,7 +14,7 @@ const SIZES = [9, 13, 19]
 
 // The state directory of the game's record.
 function dir (env = process.env) {
-  return path.join(env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'claude-skins', 'go')
+  return statePath('go', env)
 }
 
 // One rank is 70 points: 15k at 1000, 1d at 2050, clamped to 25k and 9d.
@@ -50,12 +50,7 @@ function blank () {
 // The stats in d, or a fresh record when the file is missing or broken.
 function readStats (d) {
   const out = blank()
-  let s
-  try {
-    s = JSON.parse(fs.readFileSync(path.join(d, 'stats.json'), 'utf8'))
-  } catch {
-    return out
-  }
+  const s = readJson(path.join(d, 'stats.json'))
   if (!s || typeof s !== 'object') return out
   for (const k of ['rating', 'games', 'wins', 'losses', 'draws', 'streak', 'bestStreak']) {
     if (Number.isFinite(s[k])) out[k] = s[k]
@@ -74,10 +69,7 @@ function readStats (d) {
 
 function writeStats (d, stats) {
   fs.mkdirSync(d, { recursive: true })
-  const file = path.join(d, 'stats.json')
-  const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(stats, null, 1) + '\n')
-  fs.renameSync(tmp, file)
+  writeWhole(path.join(d, 'stats.json'), JSON.stringify(stats, null, 1) + '\n')
 }
 
 // Store the preferences, the rest of the stats as they are.

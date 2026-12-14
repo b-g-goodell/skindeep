@@ -8,6 +8,7 @@
 
 const fs = require('fs')
 const path = require('path')
+const { writeWhole } = require('../../state')
 
 const MAX = 120
 
@@ -28,10 +29,7 @@ function record (transcript, session, name) {
   fs.appendFileSync(transcript, JSON.stringify({ type: 'custom-title', customTitle: name, sessionId: session }) + '\n')
   const dir = path.join(path.dirname(transcript), session)
   fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, 'custom-title.json')
-  const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify({ customTitle: name }))
-  fs.renameSync(tmp, file)
+  writeWhole(path.join(dir, 'custom-title.json'), JSON.stringify({ customTitle: name }))
 }
 
 module.exports = { titleOf, record, MAX }

@@ -8,6 +8,7 @@
 // option missing here.
 
 const { pick } = require('./carry')
+const { create } = require('./plain')
 
 const kind = 'antigravity'
 
@@ -87,16 +88,6 @@ function listModels (env = process.env, now = Date.now()) {
     } catch (e) { done([]) }
   }
   return cached ? cached.list : FALLBACK_MODELS.slice()
-}
-
-function create () {
-  return {
-    prepare: async () => ({ args: [], notice: null }),
-    attach () {},
-    poll () {},
-    report: () => ({ session: null, channels: [], notice: null }),
-    close () {}
-  }
 }
 
 module.exports = { kind, matches, create, carry, OPTIONS, FALLBACK_MODELS, parseModels, listModels }

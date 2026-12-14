@@ -12,6 +12,7 @@ const os = require('os')
 const path = require('path')
 const crypto = require('crypto')
 const { spawn } = require('child_process')
+const { resolveCommand } = require('./cli')
 
 const EMPTY = 0
 const BLACK = 1
@@ -439,28 +440,6 @@ function builtinMove (rules, color, last, otherPassed, komi, level, opts = {}) {
   return search(rules, color, last, komi, level, opts)
 }
 
-// An executable called name on the PATH, or null.
-function which (name, env) {
-  for (const d of String(env.PATH || '').split(path.delimiter)) {
-    if (!d) continue
-    const f = path.join(d, name)
-    try {
-      fs.accessSync(f, fs.constants.X_OK)
-      if (fs.statSync(f).isFile()) return f
-    } catch {}
-  }
-  return null
-}
-
-function executable (f) {
-  try {
-    fs.accessSync(f, fs.constants.X_OK)
-    return fs.statSync(f).isFile()
-  } catch {
-    return false
-  }
-}
-
 // KataGo's model and GTP config: from the environment, else the first
 // found in ~/.katago or /usr/share/katago.
 function katagoFiles (env, home) {
@@ -518,13 +497,14 @@ function detectEngine (env = process.env, home = os.homedir()) {
   if (want) {
     if (want.includes(path.sep)) {
       const kind = KINDS.find(k => path.basename(want).toLowerCase().includes(k))
-      return (kind && executable(want) && spec(kind, want, env, home)) || BUILTIN
+      // want runs as given, once it is an executable file.
+      return (kind && resolveCommand(want) && spec(kind, want, env, home)) || BUILTIN
     }
-    const bin = KINDS.includes(want) && which(want, env)
+    const bin = KINDS.includes(want) && resolveCommand(want, env.PATH)
     return (bin && spec(want, bin, env, home)) || BUILTIN
   }
   for (const kind of KINDS) {
-    const bin = which(kind, env)
+    const bin = resolveCommand(kind, env.PATH)
     const s = bin && spec(kind, bin, env, home)
     if (s) return s
   }

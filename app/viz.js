@@ -61,17 +61,11 @@ function inputDir (env = process.env) {
   return path.join(path.dirname(last.dir(env)), 'last-viz-input')
 }
 
-// The mode a launch starts in: the newest record that names a mode, else
-// the first.
-function startMode (records) {
-  const r = records.find(r => MODES.some(m => m.id === r.spec))
-  return r ? MODES.findIndex(m => m.id === r.spec) : 0
-}
-
-// The input a launch starts on: the newest record's, else the sessions.
-function startInput (records) {
-  const r = records.find(r => INPUTS.some(m => m.id === r.spec))
-  return r ? INPUTS.findIndex(m => m.id === r.spec) : 0
+// The mode or the input a launch starts on: the index in list of the
+// newest record that names one, else the first.
+function startOf (list, records) {
+  const r = records.find(r => list.some(m => m.id === r.spec))
+  return r ? list.findIndex(m => m.id === r.spec) : 0
 }
 
 class Viz {
@@ -107,11 +101,11 @@ class Viz {
     this.cap = 0
     this.trace = 0
     this.waves = 0
-    this.base = startMode(records)
+    this.base = startOf(MODES, records)
     this.inputs = inputDir()
     const inputs = last.read(this.inputs)
     try { last.prune(this.inputs, inputs) } catch (e) { log(`last viz input: ${e.message}`) }
-    this.input = startInput(inputs)
+    this.input = startOf(INPUTS, inputs)
     this.sound = new Sound({ log })
     process.on('exit', () => this.sound.stop())
     this.timer = setInterval(() => this.feed(), 33)
@@ -419,4 +413,4 @@ class Viz {
   }
 }
 
-module.exports = { Viz, modeDir, startMode, startInput, INPUTS, GEMINI_MEMORY_S, memoryFor }
+module.exports = { Viz, modeDir, INPUTS, GEMINI_MEMORY_S, memoryFor }

@@ -26,6 +26,13 @@ window.Chooser = (function () {
     return e
   }
 
+  // An option of select: text shown, value picked.
+  function option (select, text, value) {
+    const o = el('option', null, text)
+    o.value = value
+    select.appendChild(o)
+  }
+
   function button (text, fn, cls) {
     const b = el('button', cls, text)
     b.type = 'button'
@@ -87,11 +94,7 @@ window.Chooser = (function () {
 
   function fillProfiles (dir) {
     f.profile.textContent = ''
-    for (const p of current().profiles) {
-      const o = el('option', null, p.shown + (p.isDefault ? '  (default)' : ''))
-      o.value = p.dir
-      f.profile.appendChild(o)
-    }
+    for (const p of current().profiles) option(f.profile, p.shown + (p.isDefault ? '  (default)' : ''), p.dir)
     f.profile.value = current().profiles.some(p => p.dir === dir) ? dir : current().profiles[0].dir
     showProfile()
   }
@@ -104,19 +107,9 @@ window.Chooser = (function () {
     if (!a.models) return
     const id = modelOf(f.line.value)
     f.model.textContent = ''
-    const none = el('option', null, 'Default')
-    none.value = ''
-    if (!id) f.model.appendChild(none)
-    for (const m of a.models) {
-      const o = el('option', null, `${m.label}  (${m.id})`)
-      o.value = m.id
-      f.model.appendChild(o)
-    }
-    if (id && !a.models.some(m => m.id === id)) {
-      const o = el('option', null, id)
-      o.value = id
-      f.model.appendChild(o)
-    }
+    if (!id) option(f.model, 'Default', '')
+    for (const m of a.models) option(f.model, `${m.label}  (${m.id})`, m.id)
+    if (id && !a.models.some(m => m.id === id)) option(f.model, id, id)
     f.model.value = id || ''
   }
 
@@ -194,14 +187,8 @@ window.Chooser = (function () {
     f.snapshot = null
     if (state.snapshots) {
       f.snapshot = el('select', 'snapshot')
-      const live = el('option', null, 'Live configuration')
-      live.value = ''
-      f.snapshot.appendChild(live)
-      for (const s of state.snapshots) {
-        const o = el('option', null, s.shown)
-        o.value = s.id
-        f.snapshot.appendChild(o)
-      }
+      option(f.snapshot, 'Live configuration', '')
+      for (const s of state.snapshots) option(f.snapshot, s.shown, s.id)
       f.snapshot.value = state.snapshots.some(s => s.id === state.snapshot) ? state.snapshot : ''
       f.snapshot.addEventListener('change', showProfile)
       row(form, 'Config', f.snapshot)

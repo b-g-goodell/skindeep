@@ -2,17 +2,12 @@
 // CLI-agnostic meters: /proc of the child tree, pty rates, idle, clock
 // (decision 0014). Reads only stat, statm and children.
 
-const fs = require('fs')
 const { EVENT } = require('./bus')
-const { tree } = require('./proc')
+const { tree, read } = require('./proc')
 
 const TICKS = 100
 const PAGE = 4096
 const SILENCE_MS = 250
-
-function read (p) {
-  try { return fs.readFileSync(p, 'utf8') } catch (e) { return null }
-}
 
 function cpuTicks (pid) {
   const s = read(`/proc/${pid}/stat`)
