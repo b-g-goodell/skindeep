@@ -305,6 +305,31 @@
       field.shift(dx, dy, 0)
     }
 
+    // The moon a drag a throws, in the frame of the last view: its place
+    // under the press, and the velocity of the sun sn plus the drag's, or
+    // for a click a circular orbit about sn.
+    function fling (a, sn) {
+      const { s, cx, cy } = view
+      const px = (a.x0 - cx) / s
+      const py = (a.y0 - cy) / s
+      const dx = (a.x1 - a.x0) / s
+      const dy = (a.y1 - a.y0) / s
+      let vx = sn ? sn.vx : 0
+      let vy = sn ? sn.vy : 0
+      if (Math.hypot(dx, dy) * s < 5 && sn) {
+        const rx = px - sn.x
+        const ry = py - sn.y
+        const r = Math.max(sn.r + 4, Math.hypot(rx, ry))
+        const v = Math.sqrt(sn.m / r)
+        vx -= v * ry / r
+        vy += v * rx / r
+      } else {
+        vx += dx * 0.02
+        vy += dy * 0.02
+      }
+      return [px, py, vx, vy]
+    }
+
     function fall (h) {
       for (const d of dust) {
         let ax = 0
@@ -324,7 +349,7 @@
       }
     }
 
-    function drawWaves (w, h, s, cx, cy, dim) {
+    function drawWaves (w, h, s, cx, cy, dim, isSmoke) {
       const cell = Math.max(8, Math.round(Math.min(w, h) / 32))
       const gw = Math.ceil(w / cell) + 1
       const gh = Math.ceil(h / cell) + 1
@@ -359,7 +384,7 @@
         }
       }
       W.shown(hs, gw, gh, vs)
-      if (env && env.waves && env.waves() === 'smoke') {
+      if (isSmoke) {
         drawSmoke(gw, gh, cell, dim)
         return
       }
@@ -546,7 +571,7 @@
         }
 
         const isSmoke = env && env.waves && env.waves() === 'smoke'
-        drawWaves(w, h, s, cx, cy, dim)
+        drawWaves(w, h, s, cx, cy, dim, isSmoke)
         // Blend deep-space starfield subtly over background (subdued in smoke mode to keep neutral ratio)
         g.globalCompositeOperation = 'lighter'
         g.globalAlpha = isSmoke ? 0.26 * dim : 0.85 * dim
@@ -650,23 +675,7 @@
 
         // Interactive 24-step predicted orbital arc while dragging a flung moon
         if (aim) {
-          const px0 = (aim.x0 - cx) / s
-          const py0 = (aim.y0 - cy) / s
-          const dx = (aim.x1 - aim.x0) / s
-          const dy = (aim.y1 - aim.y0) / s
-          let pvx = sn ? sn.vx : 0
-          let pvy = sn ? sn.vy : 0
-          if (Math.hypot(dx, dy) * s < 5 && sn) {
-            const rx = px0 - sn.x
-            const ry = py0 - sn.y
-            const dist = Math.max(sn.r + 4, Math.hypot(rx, ry))
-            const v = Math.sqrt(sn.m / dist)
-            pvx -= v * ry / dist
-            pvy += v * rx / dist
-          } else {
-            pvx += dx * 0.02
-            pvy += dy * 0.02
-          }
+          let [tx, ty, tvx, tvy] = fling(aim, sn)
           g.strokeStyle = 'rgba(255, 238, 185, 0.55)'
           g.lineWidth = 1.4
           g.setLineDash([4, 4])
@@ -676,10 +685,6 @@
           g.stroke()
           g.setLineDash([])
           // 24-step leapfrog ballistic preview curve in current gravity field
-          let tx = px0
-          let ty = py0
-          let tvx = pvx
-          let tvy = pvy
           g.beginPath()
           g.moveTo(cx + tx * s, cy + ty * s)
           for (let k = 0; k < 28; k++) {
@@ -715,26 +720,8 @@
         if (kind === 'down') aim = { x0: x, y0: y, x1: x, y1: y }
         else if (aim && down) Object.assign(aim, { x1: x, y1: y })
         if (kind !== 'up' || !aim || !view) return
-        const { s, cx, cy } = view
-        const px = (aim.x0 - cx) / s
-        const py = (aim.y0 - cy) / s
-        const dx = (aim.x1 - aim.x0) / s
-        const dy = (aim.y1 - aim.y0) / s
+        const [px, py, vx, vy] = fling(aim, sun())
         aim = null
-        const sn = sun()
-        let vx = sn.vx
-        let vy = sn.vy
-        if (Math.hypot(dx, dy) * s < 5) {
-          const rx = px - sn.x
-          const ry = py - sn.y
-          const r = Math.max(sn.r + 4, Math.hypot(rx, ry))
-          const v = Math.sqrt(sn.m / r)
-          vx -= v * ry / r
-          vy += v * rx / r
-        } else {
-          vx += dx * 0.02
-          vy += dy * 0.02
-        }
         body(px, py, vx, vy, 2 + Math.random() * 3, 55)
         thrown++
         trim()
