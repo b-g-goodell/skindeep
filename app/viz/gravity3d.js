@@ -795,8 +795,8 @@
   }
 
   // A seeded generator, so every pane shows the same sky, a hash of an
-  // integer to [0, 1), and gradient stops (finish.js).
-  const { mulberry32: rng, jit, colorStops } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  // integer to [0, 1), and canvas shorthands (finish.js).
+  const { mulberry32: rng, jit, cpuCanvas, colorStops } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
   // Two unit vectors normal to unit n and to each other.
   function basis (n) {
@@ -947,9 +947,7 @@
     for (const c of cubes) if (c.F === F) return c
     if (!SKY) SKY = sky(PITCH)
     const { stars, haze } = SKY
-    const can = document.createElement('canvas')
-    can.width = can.height = F
-    const g = can.getContext('2d', { willReadFrequently: true })
+    const [can, g] = cpuCanvas(F)
     const blue = sprite(224)
     const warm = sprite(34)
     const rose = sprite(338)
@@ -1022,8 +1020,7 @@
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d')
     // The traced frame, at the trace's scale.
-    const frame = document.createElement('canvas')
-    const fx = frame.getContext('2d', { willReadFrequently: true })
+    const [frame, fx] = cpuCanvas()
     let post = null
     let pg = null
     const bloom = useCpu ? new F.Bloom(4) : null

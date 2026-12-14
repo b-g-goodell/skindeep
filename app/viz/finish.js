@@ -52,6 +52,14 @@
     }
   }
 
+  // A canvas of the CPU and its 2D context, [canvas, context], s pixels
+  // square when s is given.
+  function cpuCanvas (s) {
+    const c = document.createElement('canvas')
+    if (s !== undefined) c.width = c.height = s
+    return [c, c.getContext('2d', { willReadFrequently: true })]
+  }
+
   // A gradient given its stops, [offset, colour] each.
   function colorStops (gr, stops) {
     for (const [t, col] of stops) gr.addColorStop(t, col)
@@ -410,6 +418,7 @@
     mulberry32,
     jit,
     Squares,
+    cpuCanvas,
     colorStops,
     fillPoly,
     disc,

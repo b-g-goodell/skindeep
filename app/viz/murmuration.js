@@ -116,7 +116,7 @@
   const rgb = c => `rgb(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])})`
   const rgba = (c, a) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`
   // Canvas shorthands (finish.js).
-  const { colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { cpuCanvas, colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   // The glow's colour, the darkening of the sky's corners by the
   // vignette, and the even steps of the sky's ramp.
   const GLOW = [255, 198, 136]
@@ -731,10 +731,8 @@
 
   function create (canvas, env) {
     const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
-    const dens = document.createElement('canvas')
-    const dg = dens.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = cpuCanvas()
+    const [dens, dg] = cpuCanvas()
     const seed = (Math.random() * 4294967296) >>> 0
     const rnd = F.rng(seed)
     const W = world(rnd)
@@ -772,9 +770,7 @@
     function glowSprite (c) {
       const key = `${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])}`
       if (glowSprites.has(key)) return glowSprites.get(key)
-      const sc = document.createElement('canvas')
-      sc.width = sc.height = 48
-      const sg = sc.getContext('2d', { willReadFrequently: true })
+      const [sc, sg] = cpuCanvas(48)
       sg.fillStyle = colorStops(sg.createRadialGradient(24, 24, 0, 24, 24, 24), [[0, rgba(c, 0.75)], [0.4, rgba(c, 0.22)], [1, rgba(c, 0)]])
       sg.fillRect(0, 0, 48, 48)
       glowSprites.set(key, sc)
@@ -863,9 +859,7 @@
         cg.fillStyle = colorStops(halo, [[0, rgba([214, 228, 250], 0.18 * vis)], [0.5, rgba([188, 206, 240], 0.05 * vis)], [1, rgba([188, 206, 240], 0)]])
         cg.fillRect(mx - mr * 4.5, my - mr * 4.5, mr * 9, mr * 9)
         const sz = Math.max(16, Math.ceil(mr * 3))
-        const mc = document.createElement('canvas')
-        mc.width = mc.height = sz
-        const mg = mc.getContext('2d', { willReadFrequently: true })
+        const [mc, mg] = cpuCanvas(sz)
         const cx = sz * 0.5
         disc(mg, cx, cx, mr, rgba([240, 246, 255], 0.90 * vis))
         mg.globalCompositeOperation = 'destination-out'

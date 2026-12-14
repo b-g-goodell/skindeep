@@ -168,10 +168,8 @@
   function create (canvas, env) {
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
-    const trails = document.createElement('canvas')
-    const tg = trails.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = F.cpuCanvas()
+    const [trails, tg] = F.cpuCanvas()
     const stars = document.createElement('canvas')
     const bloom = useCpu ? new F.Bloom(4) : null
     const mark = {}
@@ -188,15 +186,13 @@
     let owed = 0
     const field = new W.Field(C)
     const watch = new W.Watch(field, false)
-    const grid = document.createElement('canvas')
-    const gg = grid.getContext('2d', { willReadFrequently: true })
+    const [grid, gg] = F.cpuCanvas()
     let img = null
     let hs = null
     let vig = new Float32Array(0)
     let vs = null
     const hv = [0, 0]
-    const sgrid = document.createElement('canvas')
-    const sg = sgrid.getContext('2d', { willReadFrequently: true })
+    const [sgrid, sg] = F.cpuCanvas()
     let simg = null
     let sbuf = null
 

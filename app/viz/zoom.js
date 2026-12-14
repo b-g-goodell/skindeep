@@ -846,8 +846,7 @@
 
   function create (canvas) {
     const out = canvas.getContext('2d', { alpha: false })
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = F.cpuCanvas()
     const bloom = new F.Bloom(4)
     const vig = new F.Vignette(0.42, 0.48, '0, 0, 4')
     const mark = {}

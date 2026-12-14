@@ -21,7 +21,7 @@
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
   // Canvas shorthands (finish.js).
-  const { stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { cpuCanvas, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The herd: its size at rest and its most, and the share of zebra.
@@ -54,9 +54,7 @@
   // sage scrub, pale dry grass, dark clay) at 600 m.
   let tiles = null
   function makeTiles (rnd) {
-    const grass = document.createElement('canvas')
-    grass.width = grass.height = 256
-    const g = grass.getContext('2d', { willReadFrequently: true })
+    const [grass, g] = cpuCanvas(256)
     g.fillStyle = '#be9e62'
     g.fillRect(0, 0, 256, 256)
     const blades = ['#d4b876', '#b89858', '#e2cc92', '#a8894e', '#8f7b46', '#9d9856', '#d8c284', '#c6a464']
@@ -80,9 +78,7 @@
     for (let k = 0; k < 360; k++) {
       g.fillRect(rnd() * 256, rnd() * 256, 1.3, 1.3)
     }
-    const patch = document.createElement('canvas')
-    patch.width = patch.height = 256
-    const p = patch.getContext('2d', { willReadFrequently: true })
+    const [patch, p] = cpuCanvas(256)
     p.clearRect(0, 0, 256, 256)
     const tints = [
       'rgba(238, 218, 166, 0.58)', // sunlit golden grass
@@ -106,9 +102,7 @@
         }
       }
     }
-    const dust = document.createElement('canvas')
-    dust.width = dust.height = 64
-    const d = dust.getContext('2d', { willReadFrequently: true })
+    const [dust, d] = cpuCanvas(64)
     const gr = d.createRadialGradient(32, 32, 0, 32, 32, 32)
     gr.addColorStop(0, 'rgba(245, 214, 158, 0.92)')
     gr.addColorStop(0.45, 'rgba(228, 188, 132, 0.48)')
@@ -146,8 +140,7 @@
 
   function create (canvas) {
     const out = canvas.getContext('2d')
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = cpuCanvas()
     const seed = (Math.random() * 4294967296) >>> 0
     const rnd = F.rng(seed)
     if (!tiles) tiles = makeTiles(F.rng(20261022))
@@ -157,13 +150,11 @@
     // when the view leaves it or its scale or the shadows change: its
     // world corner, scale and shadows' length. And the light over the
     // whole, painted again when the dusk changes.
-    const field = document.createElement('canvas')
-    const fg = field.getContext('2d', { willReadFrequently: true })
+    const [field, fg] = cpuCanvas()
     const grassFill = fg.createPattern(tiles.grass, 'repeat')
     const patchFill = fg.createPattern(tiles.patch, 'repeat')
     let laid = null
-    const light = document.createElement('canvas')
-    const lg = light.getContext('2d', { willReadFrequently: true })
+    const [light, lg] = cpuCanvas()
     let lit = null
     const mark = {}
     // The world: the herd's slow drift, the wind, the sun's bearing.

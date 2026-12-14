@@ -22,7 +22,7 @@
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
   // Canvas shorthands (finish.js).
-  const { colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { cpuCanvas, colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The school: its size at rest and its most, and the sardines drawn
@@ -603,21 +603,15 @@
   function create (canvas) {
     const Finish = root.VizFinish || null
     const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
-    const cpu = c => c.getContext('2d', { willReadFrequently: true })
-    const layer = document.createElement('canvas')
-    const main = cpu(layer)
+    const [layer, main] = cpuCanvas()
     let g = main
     // The far half of the water, drawn at half the pane's size and
     // scaled up, so far fish are softer than near ones. All offscreen
     // buffers use CPU backing so compositing never triggers GPU readback.
-    const far = document.createElement('canvas')
-    const gf = cpu(far)
+    const [far, gf] = cpuCanvas()
     // The water behind it all, smooth, drawn at half size too.
-    const bk = document.createElement('canvas')
-    const gb = cpu(bk)
-    const tex = document.createElement('canvas')
-    tex.width = tex.height = TEX
-    const gt = cpu(tex)
+    const [bk, gb] = cpuCanvas()
+    const [tex, gt] = cpuCanvas(TEX)
     const vignette = Finish ? new Finish.Vignette(0.36, 0.34, '2, 16, 36') : null
     const img = gt.createImageData(TEX, TEX)
     const field = new Float32Array(TEX * TEX)
@@ -940,9 +934,7 @@
       return c
     })()
     const glintSp = (() => {
-      const c = document.createElement('canvas')
-      c.width = c.height = 24
-      const gg = c.getContext('2d', { willReadFrequently: true })
+      const [c, gg] = cpuCanvas(24)
       const gr = gg.createRadialGradient(12, 12, 0, 12, 12, 11)
       gr.addColorStop(0, 'rgba(255, 255, 255, 1)')
       gr.addColorStop(0.28, 'rgba(218, 248, 255, 0.72)')

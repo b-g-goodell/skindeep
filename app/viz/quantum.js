@@ -437,8 +437,7 @@
     const F = root.VizFinish
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = F.cpuCanvas()
     // 2x zero-padded spectral FFT upsampling (128x64 -> 256x128) for razor-sharp
     // quantum interference fringes with zero staircase pixelation.
     const UX = NX * 2
@@ -456,8 +455,7 @@
     const planX2 = plan(UX)
     const planY2 = plan(UY)
     // Cached pane-resolution optical glass barriers & glowing amethyst wells
-    const wallCan = document.createElement('canvas')
-    const wallG = wallCan.getContext('2d', { willReadFrequently: true })
+    const [wallCan, wallG] = F.cpuCanvas()
     let wallKey = ''
     const bloom = useCpu ? new F.Bloom(4) : null
     const sparkHot = useCpu ? F.radialGlow(24, 210, 255, 232, true) : null

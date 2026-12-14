@@ -75,7 +75,7 @@
   const mix = (a, b, t) => a + (b - a) * t
 
   // A seeded generator in [0, 1), and canvas shorthands (finish.js).
-  const { mulberry32: rng, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { mulberry32: rng, cpuCanvas, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   // A lattice hash to [0, 1), and value noise and its sum of octaves.
   function hash (i, j, s) {
     let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0
@@ -142,9 +142,7 @@
   ]
 
   function makePaper () {
-    const c = document.createElement('canvas')
-    c.width = c.height = 256
-    const g = c.getContext('2d', { willReadFrequently: true })
+    const [c, g] = cpuCanvas(256)
     const img = g.createImageData(256, 256)
     const d = img.data
     for (let y = 0; y < 256; y++) {
@@ -179,9 +177,7 @@
 
   function makeWashSprite (rgb, seed, isWater) {
     const S = 96
-    const c = document.createElement('canvas')
-    c.width = c.height = S
-    const g = c.getContext('2d', { willReadFrequently: true })
+    const [c, g] = cpuCanvas(S)
     const img = g.createImageData(S, S)
     const d = img.data
     const half = S * 0.5
@@ -227,9 +223,7 @@
 
   function makeShadowSprite () {
     const S = 64
-    const c = document.createElement('canvas')
-    c.width = c.height = S
-    const g = c.getContext('2d', { willReadFrequently: true })
+    const [c, g] = cpuCanvas(S)
     const gr = g.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.5)
     gr.addColorStop(0, 'rgba(116, 92, 134, 1)')
     gr.addColorStop(0.55, 'rgba(128, 102, 140, 0.45)')
@@ -255,8 +249,7 @@
     // drawn onto it is of the CPU too.
     const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
     const cpu = c => c.getContext('2d', { willReadFrequently: true })
-    const layer = document.createElement('canvas')
-    const lg = cpu(layer)
+    const [layer, lg] = cpuCanvas()
     const seed = (Math.random() * 4294967296) >>> 0
     const rnd = rng(seed)
     if (!paper) paper = makePaper()
