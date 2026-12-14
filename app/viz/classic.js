@@ -121,8 +121,7 @@ window.VizCanvas = window.VizCanvas || {}
   }
 
   function create (canvas, fire) {
-    const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d', { alpha: false })
     const bars = new Float32Array(BARS)
     const peaks = new Float32Array(BARS)
     const peakAge = new Float32Array(BARS)
@@ -143,8 +142,8 @@ window.VizCanvas = window.VizCanvas || {}
     let layer = null
     let chassis = null
     let litBuf = null
-    const bloom = useCpu ? new F.Bloom(4) : null
-    const vig = useCpu ? new F.Vignette(0.42, 0.48, fire ? '12, 3, 1' : '0, 3, 6') : null
+    const bloom = new F.Bloom(4)
+    const vig = new F.Vignette(0.42, 0.48, fire ? '12, 3, 1' : '0, 3, 6')
     let sprites = []
     let rgbs = []
     let cacheKey = ''
@@ -188,7 +187,7 @@ window.VizCanvas = window.VizCanvas || {}
         const stops = fire ? FIRE_STOPS : METER_STOPS
 
         const key = `${w}x${h}:${rows}:${Math.round(px * 10)}`
-        if (useCpu && key !== cacheKey) {
+        if (key !== cacheKey) {
           cacheKey = key
           layer = F.ensureCanvas(layer, w, h, true)
           chassis = F.ensureCanvas(chassis, w, h, true)
@@ -196,8 +195,6 @@ window.VizCanvas = window.VizCanvas || {}
           paintChassis(chassis.g, w, h, ox, oy, px, gap, rows, fire)
           rgbs = Array.from({ length: rows }, (_, r) => shadeRGB(stops, r / Math.max(1, rows - 1)))
           sprites = rgbs.map(rgb => makeRowSprite(px, gap, rgb, fire))
-        } else if (!useCpu && rgbs.length !== rows) {
-          rgbs = Array.from({ length: rows }, (_, r) => shadeRGB(stops, r / Math.max(1, rows - 1)))
         }
 
         let energy = 0
@@ -235,22 +232,6 @@ window.VizCanvas = window.VizCanvas || {}
           }
         }
         energy /= BARS
-
-        if (!useCpu) {
-          out.fillStyle = '#000'
-          out.fillRect(0, 0, w, h)
-          for (let b = 0; b < BARS; b++) {
-            const x0 = ox + b * 4 * px
-            const n = Math.round(bars[b] * rows)
-            for (let k = 0; k < n; k++) {
-              const row = rows - 1 - k
-              const rgb = fire ? rgbs[Math.min(rows - 1, n - 1 - k)] : rgbs[row]
-              out.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`
-              for (let c = 0; c < 3; c++) out.fillRect(x0 + c * px, oy + row * px, px - gap, px - gap)
-            }
-          }
-          return
-        }
 
         const g = layer.g
         const lg = litBuf.g

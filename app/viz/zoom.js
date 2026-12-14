@@ -21,28 +21,31 @@
     return x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a))
   }
 
-  function lcg (seed) {
-    let s = seed >>> 0
-    return () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-      return s / 4294967296
-    }
+  const makeBuf = (w, h) => F.makeCanvas(w, h, true)
+
+  // A 768 px square canvas whose unit disc fills it, for a painting: its
+  // context, the painting's own origin at the centre.
+  function unitCanvas () {
+    const S = 768
+    const g = makeBuf(S, S).g
+    g.translate(S / 2, S / 2)
+    g.scale(S / 2, S / 2)
+    return g
   }
 
-  const hasDoc = () => typeof document !== 'undefined' && typeof document.createElement === 'function'
-
-  function makeBuf (w, h) {
-    const c = document.createElement('canvas')
-    c.width = w
-    c.height = h
-    const g = c.getContext('2d', { willReadFrequently: true })
-    return { c, g }
+  // A four-point star of half-length sp at (x, y), stroked.
+  function spikes (g, x, y, sp) {
+    g.beginPath()
+    g.moveTo(x - sp, y)
+    g.lineTo(x + sp, y)
+    g.moveTo(x, y - sp)
+    g.lineTo(x, y + sp)
+    g.stroke()
   }
 
   // Radial falloff sprite cache (CPU canvases)
   const SPRITES = new Map()
   function sprite (rgb, mid, size) {
-    if (!hasDoc()) return null
     const key = `${rgb}/${mid}/${size}`
     let c = SPRITES.get(key)
     if (!c) {
@@ -62,44 +65,22 @@
   }
 
   function backdrop (g, rgb) {
-    const sp = sprite(rgb, 0.68, 256)
-    if (sp) {
-      g.drawImage(sp, -1.04, -1.04, 2.08, 2.08)
-      return
-    }
-    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1)
-    grad.addColorStop(0, `rgba(${rgb}, 1)`)
-    grad.addColorStop(0.68, `rgba(${rgb}, 1)`)
-    grad.addColorStop(1, `rgba(${rgb}, 0)`)
-    g.fillStyle = grad
-    g.fillRect(-1, -1, 2, 2)
+    g.drawImage(sprite(rgb, 0.68, 256), -1.04, -1.04, 2.08, 2.08)
   }
 
   function glow (g, x, y, r, rgb, a) {
     const sp = sprite(rgb, 0, 128)
-    if (sp) {
-      const was = g.globalAlpha
-      g.globalAlpha = was * a
-      g.drawImage(sp, x - r, y - r, 2 * r, 2 * r)
-      g.globalAlpha = was
-      return
-    }
-    const grad = g.createRadialGradient(x, y, 0, x, y, r)
-    grad.addColorStop(0, `rgba(${rgb}, ${a})`)
-    grad.addColorStop(1, `rgba(${rgb}, 0)`)
-    g.fillStyle = grad
-    g.fillRect(x - r, y - r, 2 * r, 2 * r)
+    const was = g.globalAlpha
+    g.globalAlpha = was * a
+    g.drawImage(sp, x - r, y - r, 2 * r, 2 * r)
+    g.globalAlpha = was
   }
 
   // ---- Lazy high-res procedural paintings (cached once per process) -----
   const BAKED = {}
 
   function paintAtom () {
-    const S = 768
-    const b = makeBuf(S, S)
-    const g = b.g
-    g.translate(S / 2, S / 2)
-    g.scale(S / 2, S / 2)
+    const g = unitCanvas()
     // Quantum vacuum radial depth
     const bg = g.createRadialGradient(0, 0, 0.05, 0, 0, 1.0)
     bg.addColorStop(0, 'rgba(20, 26, 68, 1)')
@@ -127,7 +108,7 @@
       g.restore()
     }
     // Fine quantum cloud stipple
-    const rnd = lcg(1019)
+    const rnd = F.lcg(1019)
     for (let k = 0; k < 420; k++) {
       const ang = rnd() * TAU
       const rad = 0.25 + 0.65 * Math.pow(rnd(), 0.7)
@@ -143,7 +124,7 @@
     glow(g, 0, 0, 0.36, '255, 196, 128', 0.48)
     glow(g, 0, 0, 0.28, '125, 210, 255', 0.22)
     g.globalCompositeOperation = 'source-over'
-    return b.c
+    return g.canvas
   }
 
   // One intricately faceted hexagonal ice dendrite arm along +X (radius 0..1)
@@ -243,11 +224,7 @@
 
   // Hyper-detailed macro emerald-amber-teal human eye painting
   function paintEye () {
-    const S = 768
-    const b = makeBuf(S, S)
-    const g = b.g
-    g.translate(S / 2, S / 2)
-    g.scale(S / 2, S / 2)
+    const g = unitCanvas()
 
     // Warm velvety skin surround softly feathering into the peacock eyespot behind it
     const skin = g.createRadialGradient(0, -0.06, 0.24, 0, 0, 1.0)
@@ -310,7 +287,7 @@
     g.fill()
 
     // 320 layered radial collagen stroma fibers with subtle organic waviness
-    const rnd = lcg(7331)
+    const rnd = F.lcg(7331)
     g.save()
     g.beginPath()
     g.arc(0, 0, irR * 0.96, 0, TAU)
@@ -373,7 +350,7 @@
     g.closePath()
     g.stroke()
 
-    return b.c
+    return g.canvas
   }
 
   // Lavishly painted single iridescent peacock feather (quill pointing up along -Y)
@@ -388,7 +365,7 @@
     g.translate(cx, footY)
     g.scale(sc, sc)
 
-    const rnd = lcg(5521)
+    const rnd = F.lcg(5521)
     // 240 shimmering bronze-emerald-turquoise diagonal barbules fanning from quill
     g.lineCap = 'round'
     for (let i = 0; i < 120; i++) {
@@ -451,11 +428,7 @@
 
   // Velvety veined swallowtail butterfly painting
   function paintButterfly () {
-    const S = 768
-    const b = makeBuf(S, S)
-    const g = b.g
-    g.translate(S / 2, S / 2)
-    g.scale(S / 2, S / 2)
+    const g = unitCanvas()
 
     // Deep plum-velvet twilight backdrop
     const bg = g.createRadialGradient(0, 0, 0.1, 0, 0, 1.0)
@@ -467,7 +440,7 @@
     g.arc(0, 0, 1, 0, TAU)
     g.fill()
 
-    const rnd = lcg(9103)
+    const rnd = F.lcg(9103)
     for (const side of [-1, 1]) {
       g.save()
       g.scale(side, 1)
@@ -584,16 +557,12 @@
     g.arc(0, -0.36, 0.042, 0, TAU)
     g.fill()
 
-    return b.c
+    return g.canvas
   }
 
   // Hubble Deep-Field grand-design spiral galaxy painting
   function paintGalaxy () {
-    const S = 768
-    const b = makeBuf(S, S)
-    const g = b.g
-    g.translate(S / 2, S / 2)
-    g.scale(S / 2, S / 2)
+    const g = unitCanvas()
 
     // Deep cosmic velvet backdrop
     const bg = g.createRadialGradient(0, 0, 0.05, 0, 0, 1.0)
@@ -605,7 +574,7 @@
     g.arc(0, 0, 1, 0, TAU)
     g.fill()
 
-    const rnd = lcg(42071)
+    const rnd = F.lcg(42071)
     // Soft luminous spiral arm gas clouds
     g.globalCompositeOperation = 'lighter'
     for (let arm = 0; arm < 2; arm++) {
@@ -666,13 +635,7 @@
         // Subtle 4-point diffraction spikes on bright OB stars
         g.strokeStyle = `rgba(${col}, 0.55)`
         g.lineWidth = 0.0022
-        const sp = sr * 4.5
-        g.beginPath()
-        g.moveTo(x - sp, y)
-        g.lineTo(x + sp, y)
-        g.moveTo(x, y - sp)
-        g.lineTo(x, y + sp)
-        g.stroke()
+        spikes(g, x, y, sr * 4.5)
       } else {
         g.fillStyle = `rgba(${col}, ${(0.35 + 0.62 * mag).toFixed(3)})`
         g.beginPath()
@@ -681,11 +644,10 @@
       }
     }
     g.globalCompositeOperation = 'source-over'
-    return b.c
+    return g.canvas
   }
 
   function getBaked (name, fn) {
-    if (!hasDoc()) return null
     if (!BAKED[name]) BAKED[name] = fn()
     return BAKED[name]
   }
@@ -696,9 +658,7 @@
       name: 'atom',
       anchor: [0, 0],
       under (g) {
-        const img = getBaked('atom', paintAtom)
-        if (img) g.drawImage(img, -1, -1, 2, 2)
-        else backdrop(g, '4, 6, 22')
+        g.drawImage(getBaked('atom', paintAtom), -1, -1, 2, 2)
       },
       over (g, s) {
         g.save()
@@ -762,18 +722,16 @@
         glow(g, 0, 0, 0.72, '58, 148, 235', 0.22)
         const grow = 0.42 + 0.58 * smooth(s.u)
         const arm = getBaked('snowArm', paintSnowflakeArm)
-        if (arm) {
-          const sx = arm.c.width / arm.sc
-          const sy = arm.c.height / arm.sc
-          const ox = -arm.ox / arm.sc
-          const oy = -arm.oy / arm.sc
-          for (let i = 0; i < 6; i++) {
-            g.save()
-            g.rotate(i * Math.PI / 3)
-            g.scale(grow, grow)
-            g.drawImage(arm.c, ox, oy, sx, sy)
-            g.restore()
-          }
+        const sx = arm.c.width / arm.sc
+        const sy = arm.c.height / arm.sc
+        const ox = -arm.ox / arm.sc
+        const oy = -arm.oy / arm.sc
+        for (let i = 0; i < 6; i++) {
+          g.save()
+          g.rotate(i * Math.PI / 3)
+          g.scale(grow, grow)
+          g.drawImage(arm.c, ox, oy, sx, sy)
+          g.restore()
         }
         // Central faceted hexagonal stellar collar framing the atom
         g.strokeStyle = 'rgba(220, 246, 255, 0.92)'
@@ -798,13 +756,7 @@
           glow(g, gx, gy, 0.08 * tw, s.p > 0.1 ? '185, 242, 255' : '205, 240, 255', 0.65 * tw)
           g.strokeStyle = s.p > 0.1 ? `hsla(${s.hue}, 100%, 82%, ${tw.toFixed(3)})` : `rgba(240, 252, 255, ${(tw * 0.85).toFixed(3)})`
           g.lineWidth = 0.008
-          const sp = 0.065 * tw
-          g.beginPath()
-          g.moveTo(gx - sp, gy)
-          g.lineTo(gx + sp, gy)
-          g.moveTo(gx, gy - sp)
-          g.lineTo(gx, gy + sp)
-          g.stroke()
+          spikes(g, gx, gy, 0.065 * tw)
         }
         g.restore()
       }
@@ -813,22 +765,17 @@
       name: 'eye',
       anchor: [0, 0],
       under (g, s) {
-        const img = getBaked('eye', paintEye)
-        if (img) {
-          g.drawImage(img, -1, -1, 2, 2)
-          // Subtle chroma shimmer on event pulse
-          if (s.p > 0.02) {
-            g.save()
-            g.globalCompositeOperation = 'lighter'
-            g.strokeStyle = `hsla(${s.hue}, 95%, 65%, ${(0.32 * s.p).toFixed(3)})`
-            g.lineWidth = 0.045
-            g.beginPath()
-            g.arc(0, 0, 0.34, 0, TAU)
-            g.stroke()
-            g.restore()
-          }
-        } else {
-          backdrop(g, '40, 22, 18')
+        g.drawImage(getBaked('eye', paintEye), -1, -1, 2, 2)
+        // Subtle chroma shimmer on event pulse
+        if (s.p > 0.02) {
+          g.save()
+          g.globalCompositeOperation = 'lighter'
+          g.strokeStyle = `hsla(${s.hue}, 95%, 65%, ${(0.32 * s.p).toFixed(3)})`
+          g.lineWidth = 0.045
+          g.beginPath()
+          g.arc(0, 0, 0.34, 0, TAU)
+          g.stroke()
+          g.restore()
         }
       },
       over (g, s) {
@@ -913,18 +860,16 @@
           g.save()
           g.translate(0, 0.92)
           g.rotate(a)
-          if (f) {
-            // Outer ring plume (leave center quill framing the eye anchor!)
-            const scale = k === mid ? len * 0.98 : len
-            const w = f.c.width / f.sc * scale
-            const h = f.c.height / f.sc * scale
-            const ox = -f.cx / f.sc * scale
-            const oy = -f.footY / f.sc * scale
-            g.drawImage(f.c, ox, oy, w, h)
-            if (k % 2 === 0 && k !== mid) {
-              const sc2 = len * 0.62
-              g.drawImage(f.c, -f.cx / f.sc * sc2, -f.footY / f.sc * sc2, f.c.width / f.sc * sc2, f.c.height / f.sc * sc2)
-            }
+          // Outer ring plume (leave center quill framing the eye anchor!)
+          const scale = k === mid ? len * 0.98 : len
+          const w = f.c.width / f.sc * scale
+          const h = f.c.height / f.sc * scale
+          const ox = -f.cx / f.sc * scale
+          const oy = -f.footY / f.sc * scale
+          g.drawImage(f.c, ox, oy, w, h)
+          if (k % 2 === 0 && k !== mid) {
+            const sc2 = len * 0.62
+            g.drawImage(f.c, -f.cx / f.sc * sc2, -f.footY / f.sc * sc2, f.c.width / f.sc * sc2, f.c.height / f.sc * sc2)
           }
           g.restore()
         }
@@ -941,20 +886,15 @@
       name: 'butterfly',
       anchor: [-0.45, -0.3],
       under (g, s) {
-        const img = getBaked('butterfly', paintButterfly)
-        if (img) {
-          g.drawImage(img, -1, -1, 2, 2)
-          // Subtle living iridescent wing shimmer on reveal / events
-          const shine = Math.max(bump(s.u, 0.35, 1), s.p)
-          if (shine > 0.01) {
-            g.save()
-            g.globalCompositeOperation = 'lighter'
-            glow(g, -0.45, -0.30, 0.42, '255, 196, 112', 0.22 * shine)
-            glow(g, 0.45, -0.30, 0.42, '120, 210, 255', 0.22 * shine)
-            g.restore()
-          }
-        } else {
-          backdrop(g, '24, 14, 34')
+        g.drawImage(getBaked('butterfly', paintButterfly), -1, -1, 2, 2)
+        // Subtle living iridescent wing shimmer on reveal / events
+        const shine = Math.max(bump(s.u, 0.35, 1), s.p)
+        if (shine > 0.01) {
+          g.save()
+          g.globalCompositeOperation = 'lighter'
+          glow(g, -0.45, -0.30, 0.42, '255, 196, 112', 0.22 * shine)
+          glow(g, 0.45, -0.30, 0.42, '120, 210, 255', 0.22 * shine)
+          g.restore()
         }
         // Gently waving club-tipped antennae
         const wave = 0.055 * Math.sin(s.t * 2.8)
@@ -979,14 +919,10 @@
       anchor: [0.42, 0.22],
       under (g, s) {
         const img = getBaked('galaxy', paintGalaxy)
-        if (img) {
-          g.save()
-          g.rotate(s.t * 0.03)
-          g.drawImage(img, -1, -1, 2, 2)
-          g.restore()
-        } else {
-          backdrop(g, '1, 1, 6')
-        }
+        g.save()
+        g.rotate(s.t * 0.03)
+        g.drawImage(img, -1, -1, 2, 2)
+        g.restore()
         // Radiant supernova flare on reveal and events
         const nova = Math.max(bump(s.u, 0.45, 1), s.p)
         if (nova > 0.01) {
@@ -996,13 +932,7 @@
           glow(g, x, y, 0.34 * nova, s.p > 0 ? '255, 248, 232' : '255, 224, 172', 0.9 * nova)
           g.strokeStyle = `rgba(255, 252, 240, ${(0.9 * nova).toFixed(3)})`
           g.lineWidth = 0.008
-          const sp = 0.34 * nova
-          g.beginPath()
-          g.moveTo(x - sp, y)
-          g.lineTo(x + sp, y)
-          g.moveTo(x, y - sp)
-          g.lineTo(x, y + sp)
-          g.stroke()
+          spikes(g, x, y, 0.34 * nova)
           g.restore()
         }
       }
@@ -1011,12 +941,11 @@
   const K = SCENES.length
 
   function create (canvas) {
-    const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d', { alpha: false })
     const layer = document.createElement('canvas')
     const g = layer.getContext('2d', { willReadFrequently: true })
-    const bloom = useCpu ? new F.Bloom(4) : null
-    const vig = useCpu ? new F.Vignette(0.42, 0.48, '0, 0, 4') : null
+    const bloom = new F.Bloom(4)
+    const vig = new F.Vignette(0.42, 0.48, '0, 0, 4')
     const mark = {}
     let z = 0
     let surge = 0
@@ -1109,10 +1038,8 @@
         }
         g.globalAlpha = 1
         g.setTransform(1, 0, 0, 1, 0, 0)
-        if (useCpu) {
-          bloom.apply(g, layer, w, h, { threshold: 2, strength: 0.44, tight: 0.45, wide: 0.62 })
-          vig.draw(g, w, h)
-        }
+        bloom.apply(g, layer, w, h, { threshold: 2, strength: 0.44, tight: 0.45, wide: 0.62 })
+        vig.draw(g, w, h)
         out.drawImage(layer, 0, 0)
       },
 

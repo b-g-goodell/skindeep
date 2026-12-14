@@ -199,8 +199,7 @@ window.VizCanvas = window.VizCanvas || {}
   // The effect list of the superscope mode: half-res zoom-rotate optical
   // tunnel feedback, three luminous scopes on CPU offscreen layer, and bloom.
   function superscope (canvas) {
-    const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d', { alpha: false })
     const list = [
       scope('graph', [0x4876ff, 0xa256ff, 0x26ded4], 4.2, 1.35),
       scope('bow', [0xff8424, 0xff366e, 0xffdc36], 5.0, 1.65),
@@ -214,8 +213,8 @@ window.VizCanvas = window.VizCanvas || {}
     let sharp = null
     let fbA = null
     let fbB = null
-    const bloom = useCpu ? new F.Bloom(4) : null
-    const vig = useCpu ? new F.Vignette(0.36, 0.56, '3, 4, 14') : null
+    const bloom = new F.Bloom(4)
+    const vig = new F.Vignette(0.36, 0.56, '3, 4, 14')
     let lastN = [0, 0, 0]
 
     return {
@@ -225,12 +224,6 @@ window.VizCanvas = window.VizCanvas || {}
         if (w < 4 || h < 4) return
         acc = Math.min(acc + dt, 0.1)
         pulse *= Math.exp(-dt * 7)
-
-        if (!useCpu) {
-          out.fillStyle = '#040612'
-          out.fillRect(0, 0, w, h)
-          return
-        }
 
         const fw = Math.max(8, w >> 1)
         const fh = Math.max(8, h >> 1)
@@ -370,15 +363,14 @@ window.VizCanvas = window.VizCanvas || {}
   }
 
   function dotplane (canvas) {
-    const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d', { alpha: false })
     let layer = null
     let bgCache = null
     let buf = null
     let img = null
     let px = null
-    const bloom = useCpu ? new F.Bloom(4) : null
-    const vig = useCpu ? new F.Vignette(0.38, 0.56, '2, 3, 10') : null
+    const bloom = new F.Bloom(4)
+    const vig = new F.Vignette(0.38, 0.56, '2, 3, 10')
     const height = new Float32Array(GRID * GRID)
     const delta = new Float32Array(GRID * GRID)
     const color = new Uint32Array(GRID * GRID)
@@ -592,7 +584,6 @@ window.VizCanvas = window.VizCanvas || {}
         const W = canvas.width
         const H = canvas.height
         if (W < 4 || H < 4) return
-        if (!useCpu) return
 
         // Adaptive crisp buffer up to 240,000 px
         const k = Math.max(1, Math.sqrt((W * H) / 240000))
