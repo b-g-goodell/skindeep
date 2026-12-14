@@ -33,23 +33,9 @@
   // Paczynski-Wiita pull grows without bound at a horizon, a fall in
   // general relativity does not.
   function quadrupole (bodies, out = [0, 0, 0, 0, 0, 0], c = 0) {
-    let m = 0
-    const cm = [0, 0, 0, 0, 0, 0, 0, 0, 0]
-    for (const b of bodies) {
-      m += b.m
-      cm[0] += b.m * b.x
-      cm[1] += b.m * b.y
-      cm[2] += b.m * (b.z || 0)
-      cm[3] += b.m * b.vx
-      cm[4] += b.m * b.vy
-      cm[5] += b.m * (b.vz || 0)
-      cm[6] += b.m * (b.ax - (b.ex || 0))
-      cm[7] += b.m * (b.ay - (b.ey || 0))
-      cm[8] += b.m * ((b.az || 0) - (b.ez || 0))
-    }
+    const cm = centre(bodies)
     out.fill(0)
-    if (!m) return out
-    for (let i = 0; i < 9; i++) cm[i] /= m
+    if (!cm) return out
     for (const b of bodies) {
       const x = b.x - cm[0]
       const y = b.y - cm[1]
@@ -81,6 +67,29 @@
     return out
   }
 
+  // The centre of mass of bodies, [x, y, z, vx, vy, vz, ax, ay, az],
+  // its acceleration as quadrupole takes a body's, or null when they
+  // have no mass.
+  function centre (bodies) {
+    let m = 0
+    const cm = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for (const b of bodies) {
+      m += b.m
+      cm[0] += b.m * b.x
+      cm[1] += b.m * b.y
+      cm[2] += b.m * (b.z || 0)
+      cm[3] += b.m * b.vx
+      cm[4] += b.m * b.vy
+      cm[5] += b.m * (b.vz || 0)
+      cm[6] += b.m * (b.ax - (b.ex || 0))
+      cm[7] += b.m * (b.ay - (b.ey || 0))
+      cm[8] += b.m * ((b.az || 0) - (b.ez || 0))
+    }
+    if (!m) return null
+    for (let i = 0; i < 9; i++) cm[i] /= m
+    return cm
+  }
+
   // A body's id, kept on it, which keys its pair's trace.
   const id = b => b.gw || (b.gw = ++ids)
 
@@ -89,23 +98,13 @@
   // and a as quadrupole takes it: Omega for a circular pair, the
   // heaviest orbit's for a crowd.
   function frequency (bodies) {
-    let m = 0
-    const cm = [0, 0, 0, 0, 0, 0]
-    for (const b of bodies) {
-      m += b.m
-      cm[0] += b.m * b.x
-      cm[1] += b.m * b.y
-      cm[2] += b.m * (b.z || 0)
-      cm[3] += b.m * (b.ax - (b.ex || 0))
-      cm[4] += b.m * (b.ay - (b.ey || 0))
-      cm[5] += b.m * ((b.az || 0) - (b.ez || 0))
-    }
-    if (!m) return 0
+    const cm = centre(bodies)
+    if (!cm) return 0
     let top = 0
     let bottom = 0
     for (const b of bodies) {
-      const x = len(b.x - cm[0] / m, b.y - cm[1] / m, (b.z || 0) - cm[2] / m)
-      const a = len(b.ax - (b.ex || 0) - cm[3] / m, b.ay - (b.ey || 0) - cm[4] / m, (b.az || 0) - (b.ez || 0) - cm[5] / m)
+      const x = len(b.x - cm[0], b.y - cm[1], (b.z || 0) - cm[2])
+      const a = len(b.ax - (b.ex || 0) - cm[6], b.ay - (b.ey || 0) - cm[7], (b.az || 0) - (b.ez || 0) - cm[8])
       top += b.m * x * a
       bottom += b.m * x * x
     }
@@ -170,24 +169,15 @@
       out.push({ key: ka < kb ? `${ka}-${kb}` : `${kb}-${ka}`, Q: quadrupole([a, b], undefined, c), x: p.x, y: p.y, z: p.z, size: Math.sqrt(mu / m) * r, axis: unit(cross(d, v)), omega: frequency([a, b]), d, m })
     }
     for (let i = 0; i < n; i++) if (!used[i]) rest.push(bodies[i])
-    let m = 0
-    const cm = [0, 0, 0, 0, 0, 0]
-    for (const b of rest) {
-      m += b.m
-      cm[0] += b.m * b.x
-      cm[1] += b.m * b.y
-      cm[2] += b.m * (b.z || 0)
-      cm[3] += b.m * b.vx
-      cm[4] += b.m * b.vy
-      cm[5] += b.m * (b.vz || 0)
-    }
-    if (m) {
-      for (let i = 0; i < 6; i++) cm[i] /= m
+    const cm = centre(rest)
+    if (cm) {
+      let m = 0
       let I = 0
       const L = [0, 0, 0]
       for (const b of rest) {
         const d = [b.x - cm[0], b.y - cm[1], (b.z || 0) - cm[2]]
         const l = cross(d, [b.vx - cm[3], b.vy - cm[4], (b.vz || 0) - cm[5]])
+        m += b.m
         I += b.m * (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)
         for (let k = 0; k < 3; k++) L[k] += b.m * l[k]
       }
