@@ -132,6 +132,13 @@
     }
   }
 
+  // In place, the nx by ny grid of re and im, index y * nx + x: every
+  // row by plan px, then every column by plan py.
+  function fftGrid (re, im, nx, ny, px, py, sign) {
+    for (let y = 0; y < ny; y++) fft(re, im, y * nx, 1, px, sign)
+    for (let x = 0; x < nx; x++) fft(re, im, x, nx, py, sign)
+  }
+
   // A wave function on an nx by ny periodic grid, index y * nx + x.
   class Wave {
     constructor (nx, ny, dt) {
@@ -227,9 +234,7 @@
     }
 
     fft2 (sign) {
-      const { re, im, nx, ny } = this
-      for (let y = 0; y < ny; y++) fft(re, im, y * nx, 1, this.px, sign)
-      for (let x = 0; x < nx; x++) fft(re, im, x, nx, this.py, sign)
+      fftGrid(this.re, this.im, this.nx, this.ny, this.px, this.py, sign)
     }
 
     step () {
@@ -407,22 +412,9 @@
   }
 
   // The spectral scale, 256 steps of one open arc of hue from red to
-  // violet at one Oklch lightness and chroma: VizColor.SPECTRAL in the
-  // page, a table built the same way where the module is absent (a bare
-  // vm in the tests). Held as 0..1 channels, built once.
-  function fallbackSpectral () {
-    const enc = c => Math.round(255 * Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)))
-    return Array.from({ length: 256 }, (_, i) => {
-      const r = (25 + 275 * i / 255) * Math.PI / 180
-      const a = 0.14 * Math.cos(r)
-      const b = 0.14 * Math.sin(r)
-      const l = Math.pow(0.74 + 0.3963377774 * a + 0.2158037573 * b, 3)
-      const m = Math.pow(0.74 - 0.1055613458 * a - 0.0638541728 * b, 3)
-      const s = Math.pow(0.74 - 0.0894841775 * a - 1.2914855480 * b, 3)
-      return [enc(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)]
-    })
-  }
-  const SPEC = (typeof window !== 'undefined' && window.VizColor ? window.VizColor.SPECTRAL : fallbackSpectral()).map(c => c.map(v => v / 255))
+  // violet at one Oklch lightness and chroma, VizColor.SPECTRAL
+  // (color.js), held as 0..1 channels, built once.
+  const SPEC = (typeof module === 'object' && module.exports ? require('./color') : root.VizColor).SPECTRAL.map(c => c.map(v => v / 255))
 
   // The colour of wavenumber k on the spectral scale, written to out.
   function spectral (k, out) {
@@ -534,8 +526,7 @@
     function upsampleWave () {
       fRe.set(wave.re)
       fIm.set(wave.im)
-      for (let y = 0; y < NY; y++) fft(fRe, fIm, y * NX, 1, wave.px, -1)
-      for (let x = 0; x < NX; x++) fft(fRe, fIm, x, NX, wave.py, -1)
+      fftGrid(fRe, fIm, NX, NY, wave.px, wave.py, -1)
       uRe.fill(0)
       uIm.fill(0)
       const hx = NX >> 1
@@ -561,8 +552,7 @@
           }
         }
       }
-      for (let y = 0; y < UY; y++) fft(uRe, uIm, y * UX, 1, planX2, 1)
-      for (let x = 0; x < UX; x++) fft(uRe, uIm, x, UX, planY2, 1)
+      fftGrid(uRe, uIm, UX, UY, planX2, planY2, 1)
       const inv = 1 / (NX * NY)
       for (let i = 0; i < uRe.length; i++) {
         uRe[i] *= inv
@@ -629,8 +619,7 @@
         }
       }
       tmp.g.putImageData(ti, 0, 0)
-      if (v.turn) wg.setTransform(0, v.s, v.sy, 0, v.oy, v.ox)
-      else wg.setTransform(v.s, 0, 0, v.sy, v.ox, v.oy)
+      toGrid(wg, v)
       wg.imageSmoothingEnabled = true
       wg.drawImage(tmp.c, 0, 0, UX, UY, 0, 0, NX, NY)
       wg.setTransform(1, 0, 0, 1, 0, 0)
@@ -668,6 +657,13 @@
         for (let k = 1; k <= n; k++) paint(pen[0] + (gx - pen[0]) * k / n, pen[1] + (gy - pen[1]) * k / n)
       }
       pen = [gx, gy]
+    }
+
+    // Context c set to draw in grid points by view v, turned a quarter
+    // when v.turn.
+    function toGrid (c, v) {
+      if (v.turn) c.setTransform(0, v.s, v.sy, 0, v.oy, v.ox)
+      else c.setTransform(v.s, 0, 0, v.sy, v.ox, v.oy)
     }
 
     // The pane's pixel (x, y) as a grid point, by the transform the last
@@ -895,8 +891,7 @@
         g.fillStyle = bench
         g.fillRect(0, 0, w, h)
 
-        if (turn) g.setTransform(0, s, sy, 0, oy, ox)
-        else g.setTransform(s, 0, 0, sy, ox, oy)
+        toGrid(g, view)
         g.imageSmoothingEnabled = true
         g.drawImage(buf, 0, 0, UX, UY, 0, 0, NX, NY)
 

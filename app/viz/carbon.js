@@ -322,14 +322,19 @@
     return s / (q.length - 1)
   }
 
+  // The value of map at key, made by make() when first asked for.
+  function cached (map, key, make) {
+    let v = map.get(key)
+    if (!v) {
+      v = make()
+      map.set(key, v)
+    }
+    return v
+  }
+
   const tables = new Map()
   function table (key) {
-    let q = tables.get(key)
-    if (!q) {
-      q = radialTable(r => radialP(key, r) ** 2, reach(key))
-      tables.set(key, q)
-    }
-    return q
+    return cached(tables, key, () => radialTable(r => radialP(key, r) ** 2, reach(key)))
   }
 
   // The electrons of a level by orbital: { key, count, outer, l, nl }.
@@ -671,28 +676,29 @@
 
   // The mean over the sphere of each pattern, for the angular density.
   const patternMean = (type, q) => type === 'E2' ? [2 / 15, 0.8, 0.8][Math.abs(q)] : 2 / 3
+  // The polynomial [p0, p1, p2] in x of degree 2 through at(x) at x = 0,
+  // 1/2 and 1.
+  function quadratic (at) {
+    const f0 = at(0)
+    const fh = at(0.5)
+    const f1 = at(1)
+    const p2 = 2 * (f1 - 2 * fh + f0)
+    return [f0, f1 - f0 - p2, p2]
+  }
   // The angular density of line k's photon from M_L = M about the
   // atom's axis, over the isotropic one: sum over q of the weight times
   // the pattern over its mean, a polynomial in x = cos^2 Theta, [p0, p1,
   // p2], exact since every pattern is of degree 2 or less in x.
   const linePolys = new Map()
   function linePoly (k, M) {
-    const key = k * 32 + M + 16
-    let p = linePolys.get(key)
-    if (p) return p
-    const ln = D.lines[k]
-    const at = x => {
-      let s = 0
-      for (const [q, w] of Ensemble.weights(ln, M)) s += w * pattern(ln.type, q, Math.sqrt(x)) / patternMean(ln.type, q)
-      return s
-    }
-    const f0 = at(0)
-    const fh = at(0.5)
-    const f1 = at(1)
-    const p2 = 2 * (f1 - 2 * fh + f0)
-    p = [f0, f1 - f0 - p2, p2]
-    linePolys.set(key, p)
-    return p
+    return cached(linePolys, k * 32 + M + 16, () => {
+      const ln = D.lines[k]
+      return quadratic(x => {
+        let s = 0
+        for (const [q, w] of Ensemble.weights(ln, M)) s += w * pattern(ln.type, q, Math.sqrt(x)) / patternMean(ln.type, q)
+        return s
+      })
+    })
   }
   // The angular density of level i's next photon from M_L = M, about its
   // axis, over the isotropic density: sum over its lines of the branch
@@ -701,26 +707,18 @@
   // flat: an atom excited without regard to M radiates isotropically.
   const polys = new Map()
   function emission (i, M) {
-    const key = i * 32 + M + 16
-    let p = polys.get(key)
-    if (p) return p
-    graph()
-    const at = x => {
-      let s = 0
-      const c = Math.sqrt(x)
-      for (const k of downs[i]) {
-        const ln = D.lines[k]
-        for (const [q, w] of Ensemble.weights(ln, M)) s += ln.branch * w * pattern(ln.type, q, c) / patternMean(ln.type, q)
-      }
-      return s
-    }
-    const f0 = at(0)
-    const fh = at(0.5)
-    const f1 = at(1)
-    const p2 = 2 * (f1 - 2 * fh + f0)
-    p = [f0, f1 - f0 - p2, p2]
-    polys.set(key, p)
-    return p
+    return cached(polys, i * 32 + M + 16, () => {
+      graph()
+      return quadratic(x => {
+        let s = 0
+        const c = Math.sqrt(x)
+        for (const k of downs[i]) {
+          const ln = D.lines[k]
+          for (const [q, w] of Ensemble.weights(ln, M)) s += ln.branch * w * pattern(ln.type, q, c) / patternMean(ln.type, q)
+        }
+        return s
+      })
+    })
   }
 
   // ---- The cloud ---------------------------------------------------------
@@ -756,8 +754,7 @@
   const LN_N = 4096
   const lnTables = new Map()
   function lnTable (key) {
-    let t = lnTables.get(key)
-    if (!t) {
+    return cached(lnTables, key, () => {
       const rmax = reach(key)
       const f = new Float64Array(LN_N + 1)
       const d = new Float64Array(LN_N)
@@ -766,10 +763,8 @@
         f[k] = Math.log(Math.max(1e-300, (radialP(key, r) / r) ** 2))
       }
       for (let k = 0; k < LN_N; k++) d[k] = (f[k + 1] - f[k]) / (rmax * (2 * k + 1) / (LN_N * LN_N))
-      t = { rmax, f, d }
-      lnTables.set(key, t)
-    }
-    return t
+      return { rmax, f, d }
+    })
   }
 
   // ln P_l^m(c)^2 on a grid of c = cos theta, each segment's slope, and
@@ -777,9 +772,7 @@
   const ANG_N = 1024
   const angTables = new Map()
   function angTable (l, m) {
-    const key = l * 8 + m
-    let t = angTables.get(key)
-    if (!t) {
+    return cached(angTables, l * 8 + m, () => {
       const f = new Float64Array(ANG_N + 1)
       const d = new Float64Array(ANG_N)
       const cdf = new Float64Array(ANG_N + 1)
@@ -792,10 +785,8 @@
       }
       for (let k = 0; k < ANG_N; k++) d[k] = (f[k + 1] - f[k]) * ANG_N / 2
       for (let k = 1; k <= ANG_N; k++) cdf[k] /= cdf[ANG_N]
-      t = { f, d, cdf }
-      angTables.set(key, t)
-    }
-    return t
+      return { f, d, cdf }
+    })
   }
 
   // The share of the radial table below r, and the share of the angular
@@ -1435,6 +1426,23 @@
 
   const inside = (b, x, y) => b && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h
 
+  // A straight stroke from (x0, y0) to (x1, y1) in g's present style.
+  function segment (g, x0, y0, x1, y1) {
+    g.beginPath()
+    g.moveTo(x0, y0)
+    g.lineTo(x1, y1)
+    g.stroke()
+  }
+
+  // A filled arrowhead at (x, y), pointing along the angle an.
+  function arrowHead (g, x, y, an) {
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x - 8 * Math.cos(an - 0.4), y - 8 * Math.sin(an - 0.4))
+    g.lineTo(x - 8 * Math.cos(an + 0.4), y - 8 * Math.sin(an + 0.4))
+    g.fill()
+  }
+
   function cpu (w, h) {
     const c = document.createElement('canvas')
     c.width = Math.max(1, w)
@@ -1743,8 +1751,6 @@
 
     // ---- Drawing ----
 
-    // ---- Drawing ----
-
     // Every text the pane draws, as its ink box in the pane's pixels:
     // the diagram's and the spectrum's, drawn once a resize, in still,
     // and the frame's in said.
@@ -1771,9 +1777,6 @@
     function write (g, b, list = said) {
       g.fillText(b.t, b.gx, b.gy)
       list.push(b)
-    }
-    function say (g, t, x, y, ox = 0, oy = 0, list = said) {
-      write(g, box(g, t, x, y, ox, oy), list)
     }
     // Draws t where it overlaps no text before it, or not at all.
     function sayIf (g, t, x, y, ox, oy, list) {
@@ -1822,20 +1825,14 @@
       // The ionization limit, dashed.
       g.strokeStyle = '#7d89a1'
       g.setLineDash([5, 4])
-      g.beginPath()
-      g.moveTo(dd.x0 - 4, dd.top)
-      g.lineTo(diag.w - 4, dd.top)
-      g.stroke()
+      segment(g, dd.x0 - 4, dd.top, diag.w - 4, dd.top)
       g.setLineDash([])
       g.fillStyle = '#7d89a1'
       g.textAlign = 'right'
       put((small ? 'limit ' : 'ionization limit ') + D.limitEV.toFixed(2) + ' eV', diag.w - 6, dd.top - 8 * T)
       // The energy axis in eV.
       g.strokeStyle = '#1f2838'
-      g.beginPath()
-      g.moveTo(dd.x0 - 6, dd.top)
-      g.lineTo(dd.x0 - 6, dd.bot)
-      g.stroke()
+      segment(g, dd.x0 - 6, dd.top, dd.x0 - 6, dd.bot)
       const perEV = D.limit / D.limitEV
       // Every 2 eV, or 5 in a small diagram, or wider where the labels'
       // rows would meet.
@@ -1849,20 +1846,14 @@
       for (const r of D.rydberg) {
         const c = r.series.startsWith('2pnp') ? 2 : 3
         const y = Math.round(yOf(r.E)) + 0.5
-        g.beginPath()
-        g.moveTo(colX(c) + dd.cw * 0.25, y)
-        g.lineTo(colX(c) + dd.cw * 0.65, y)
-        g.stroke()
+        segment(g, colX(c) + dd.cw * 0.25, y, colX(c) + dd.cw * 0.65, y)
       }
       // Every level, its fine structure within a pixel.
       g.strokeStyle = '#4d5b77'
       g.lineWidth = 1.5
       for (const lv of levels) {
         const y = Math.round(yOf(lv.E)) + 0.5
-        g.beginPath()
-        g.moveTo(colX(colOf(lv)) + 3, y)
-        g.lineTo(colX(colOf(lv)) + dd.cw - 5, y)
-        g.stroke()
+        segment(g, colX(colOf(lv)) + 3, y, colX(colOf(lv)) + dd.cw - 5, y)
       }
       g.lineWidth = 1
       // The ground term's fine structure, magnified, in the triplet
@@ -1881,10 +1872,7 @@
         g.strokeStyle = '#2e3a50'
         g.strokeRect(ix + 0.5, iy + 0.5, iw, ih)
         g.setLineDash([2, 3])
-        g.beginPath()
-        g.moveTo(ix + iw / 2, iy + ih)
-        g.lineTo(colX(2) + dd.cw / 2, yOf(0) - 2)
-        g.stroke()
+        segment(g, ix + iw / 2, iy + ih, colX(2) + dd.cw / 2, yOf(0) - 2)
         g.setLineDash([])
         g.textAlign = 'left'
         g.fillStyle = '#7d89a1'
@@ -1894,10 +1882,7 @@
           const y = Math.round(R.inset.y0(lv.E)) + 0.5
           g.strokeStyle = '#4d5b77'
           g.lineWidth = 1.5
-          g.beginPath()
-          g.moveTo(ix + 6, y)
-          g.lineTo(ix + iw * 0.45, y)
-          g.stroke()
+          segment(g, ix + 6, y, ix + iw * 0.45, y)
           g.lineWidth = 1
           g.fillStyle = '#8c97ad'
           put('J=' + lv.J + (iw > 90 * T ? '  ' + lv.E.toFixed(1) + ' cm' + U(0x207b, 0xb9) : ''), ix + iw * 0.45 + 4, y)
@@ -1950,10 +1935,7 @@
       g.fillRect(vx0, 2, vx1 - vx0, base - 4.5)
       g.globalAlpha = 1
       g.strokeStyle = '#33405a'
-      g.beginPath()
-      g.moveTo(4, base + 0.5)
-      g.lineTo(specX(HI) + 2, base + 0.5)
-      g.stroke()
+      segment(g, 4, base + 0.5, specX(HI) + 2, base + 0.5)
       g.font = font(9)
       g.fillStyle = '#7d89a1'
       g.textBaseline = 'top'
@@ -2117,10 +2099,7 @@
           if (prev) {
             const near = Math.max(0, Math.min(1, (ps - 0.8) / 0.45))
             g.strokeStyle = `rgba(96, 134, 196, ${(0.08 + 0.16 * near).toFixed(3)})`
-            g.beginPath()
-            g.moveTo(prev[0], prev[1])
-            g.lineTo(px, py)
-            g.stroke()
+            segment(g, prev[0], prev[1], px, py)
           }
           prev = [px, py]
         }
@@ -2178,10 +2157,7 @@
       const bot = F.project(0, 0, -1.15 * view)
       g.strokeStyle = '#5d6780'
       g.setLineDash([2, 4])
-      g.beginPath()
-      g.moveTo(tx, ty)
-      g.lineTo(bot.x, bot.y)
-      g.stroke()
+      segment(g, tx, ty, bot.x, bot.y)
       g.setLineDash([])
       // B, solid violet through the atom, its arrow at +B.
       let tip = null
@@ -2196,16 +2172,8 @@
         g.strokeStyle = '#b48cff'
         g.fillStyle = '#b48cff'
         g.lineWidth = 1.5
-        g.beginPath()
-        g.moveTo(x0, y0)
-        g.lineTo(tip.x, tip.y)
-        g.stroke()
-        const an = Math.atan2(tip.y - y0, tip.x - x0)
-        g.beginPath()
-        g.moveTo(tip.x, tip.y)
-        g.lineTo(tip.x - 8 * Math.cos(an - 0.4), tip.y - 8 * Math.sin(an - 0.4))
-        g.lineTo(tip.x - 8 * Math.cos(an + 0.4), tip.y - 8 * Math.sin(an + 0.4))
-        g.fill()
+        segment(g, x0, y0, tip.x, tip.y)
+        arrowHead(g, tip.x, tip.y, Math.atan2(tip.y - y0, tip.x - x0))
         g.lineWidth = 1
       }
       // The drawn atom's axis, cyan: the axis of its M_L and of its next
@@ -2219,10 +2187,7 @@
       axisLine = [nx, ny, q1.x, q1.y]
       g.strokeStyle = 'rgba(111, 227, 255, 0.8)'
       g.lineWidth = 1.5
-      g.beginPath()
-      g.moveTo(nx, ny)
-      g.lineTo(q1.x, q1.y)
-      g.stroke()
+      segment(g, nx, ny, q1.x, q1.y)
       g.lineWidth = 1
       // The detector, along y on the circle where fronts are detected.
       const dv = F.turn(DETECTOR[0], DETECTOR[1], DETECTOR[2])
@@ -2342,10 +2307,7 @@
       g.arc(d.x, d.y, r, 0, 2 * Math.PI)
       g.stroke()
       g.strokeStyle = '#2e3a50'
-      g.beginPath()
-      g.moveTo(d.x, d.y + r)
-      g.lineTo(d.x, d.y - r)
-      g.stroke()
+      segment(g, d.x, d.y + r, d.x, d.y - r)
       // B on the dial: its angle from z, up, its length the square root
       // of its share of B_MAX.
       const len = r * Math.sqrt(mag.T / B_MAX)
@@ -2353,10 +2315,7 @@
       g.strokeStyle = '#b48cff'
       g.fillStyle = '#b48cff'
       g.lineWidth = 2
-      g.beginPath()
-      g.moveTo(d.x, d.y)
-      g.lineTo(d.x + len * Math.sin(th), d.y - len * Math.cos(th))
-      g.stroke()
+      segment(g, d.x, d.y, d.x + len * Math.sin(th), d.y - len * Math.cos(th))
       g.fillRect(d.x + len * Math.sin(th) - 2, d.y - len * Math.cos(th) - 2, 4, 4)
       g.restore()
       if (R.small) return
@@ -2461,16 +2420,10 @@
         g.globalAlpha = Math.min(1, 0.25 + 3 * pop[k] / atoms.length)
         const y = Math.round(d.y + yOf(lv.E)) + 0.5
         const x = d.x + colX(colOf(lv))
-        g.beginPath()
-        g.moveTo(x + 3, y)
-        g.lineTo(x + 3 + (cw - 8) * Math.min(1, 0.2 + pop[k] / atoms.length * 2), y)
-        g.stroke()
+        segment(g, x + 3, y, x + 3 + (cw - 8) * Math.min(1, 0.2 + pop[k] / atoms.length * 2), y)
         if (R.inset && ground(lv)) {
           const yy = Math.round(d.y + R.inset.y0(lv.E)) + 0.5
-          g.beginPath()
-          g.moveTo(d.x + R.inset.x + 6, yy)
-          g.lineTo(d.x + R.inset.x + 6 + (R.inset.w * 0.45 - 6) * pop[k] / atoms.length, yy)
-          g.stroke()
+          segment(g, d.x + R.inset.x + 6, yy, d.x + R.inset.x + 6 + (R.inset.w * 0.45 - 6) * pop[k] / atoms.length, yy)
         }
       }
       g.restore()
@@ -2496,17 +2449,9 @@
         g.fillStyle = g.strokeStyle
         g.lineWidth = vis ? 2.2 : 1.5
         if (!vis) g.setLineDash([5, 4])
-        g.beginPath()
-        g.moveTo(x1, y1)
-        g.lineTo(x2, y2 - 1)
-        g.stroke()
+        segment(g, x1, y1, x2, y2 - 1)
         g.setLineDash([])
-        const ang = Math.atan2(y2 - y1, x2 - x1)
-        g.beginPath()
-        g.moveTo(x2, y2)
-        g.lineTo(x2 - 8 * Math.cos(ang - 0.4), y2 - 8 * Math.sin(ang - 0.4))
-        g.lineTo(x2 - 8 * Math.cos(ang + 0.4), y2 - 8 * Math.sin(ang + 0.4))
-        g.fill()
+        arrowHead(g, x2, y2, Math.atan2(y2 - y1, x2 - x1))
         arrow = { t: wlText(wl(ln)), fill: g.fillStyle, a, x1, y1, x2, y2 }
         g.restore()
       }
@@ -2516,25 +2461,16 @@
       g.save()
       g.strokeStyle = 'rgba(130, 196, 255, 0.34)'
       g.lineWidth = 7
-      g.beginPath()
-      g.moveTo(x + 1, y)
-      g.lineTo(x + cw - 3, y)
-      g.stroke()
+      segment(g, x + 1, y, x + cw - 3, y)
       g.strokeStyle = '#ffffff'
       g.lineWidth = 2.8
-      g.beginPath()
-      g.moveTo(x + 1, y)
-      g.lineTo(x + cw - 3, y)
-      g.stroke()
+      segment(g, x + 1, y, x + cw - 3, y)
       g.restore()
       if (R.inset && ground(lv)) {
         const ins = R.inset
         const yy = Math.round(d.y + ins.y0(lv.E)) + 0.5
         g.lineWidth = 2.5
-        g.beginPath()
-        g.moveTo(d.x + ins.x + 6, yy)
-        g.lineTo(d.x + ins.x + ins.w * 0.45, yy)
-        g.stroke()
+        segment(g, d.x + ins.x + 6, yy, d.x + ins.x + ins.w * 0.45, yy)
       }
       g.lineWidth = 1
       g.font = font(10)

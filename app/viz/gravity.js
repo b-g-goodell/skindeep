@@ -305,6 +305,31 @@
       field.shift(dx, dy, 0)
     }
 
+    // The moon a drag a throws, in the frame of the last view: its place
+    // under the press, and the velocity of the sun sn plus the drag's, or
+    // for a click a circular orbit about sn.
+    function fling (a, sn) {
+      const { s, cx, cy } = view
+      const px = (a.x0 - cx) / s
+      const py = (a.y0 - cy) / s
+      const dx = (a.x1 - a.x0) / s
+      const dy = (a.y1 - a.y0) / s
+      let vx = sn ? sn.vx : 0
+      let vy = sn ? sn.vy : 0
+      if (Math.hypot(dx, dy) * s < 5 && sn) {
+        const rx = px - sn.x
+        const ry = py - sn.y
+        const r = Math.max(sn.r + 4, Math.hypot(rx, ry))
+        const v = Math.sqrt(sn.m / r)
+        vx -= v * ry / r
+        vy += v * rx / r
+      } else {
+        vx += dx * 0.02
+        vy += dy * 0.02
+      }
+      return [px, py, vx, vy]
+    }
+
     function fall (h) {
       for (const d of dust) {
         let ax = 0
@@ -324,7 +349,7 @@
       }
     }
 
-    function drawWaves (w, h, s, cx, cy, dim) {
+    function drawWaves (w, h, s, cx, cy, dim, isSmoke) {
       const cell = Math.max(8, Math.round(Math.min(w, h) / 32))
       const gw = Math.ceil(w / cell) + 1
       const gh = Math.ceil(h / cell) + 1
@@ -359,7 +384,7 @@
         }
       }
       W.shown(hs, gw, gh, vs)
-      if (env && env.waves && env.waves() === 'smoke') {
+      if (isSmoke) {
         drawSmoke(gw, gh, cell, dim)
         return
       }
@@ -472,6 +497,166 @@
       return c
     }
 
+    // The simulation a frame on: the session's events, then the steps
+    // of dt s at the activity's pace, the mergers they bring, the losses
+    // past the view, and the seed again when too few bodies are left.
+    function advance (synth, dt) {
+      for (const e of synth.since(mark)) react(e)
+      const L = synth.level
+      const speed = (6 + 30 * Math.min(1, L.bass) + 14 * L.busy + 10 * L.treble) * (1 - 0.9 * L.idle)
+      let left = Math.min(speed * dt, 60 * H)
+      const bursts = []
+      while (left > 0) {
+        const hh = Math.min(H, left)
+        for (const m of step(bodies, hh)) bursts.push(m)
+        fall(hh)
+        left -= hh
+        clock += hh
+        watch.sample(clock, field.sample(clock, bodies))
+      }
+      if (bursts.length) recentre()
+      for (const m of bursts) flares.push({ x: m.x, y: m.y, t: clock, r: 6 + 2 * Math.cbrt(m.m) })
+      bodies = bodies.filter(b => b.star || Math.hypot(b.x, b.y) < VIEW * 4)
+      dust = dust.filter(d => Math.hypot(d.x, d.y) < VIEW * 2 && bodies.every(b => (b.x - d.x) ** 2 + (b.y - d.y) ** 2 > b.r * b.r))
+      if (bodies.length < 2) seed()
+    }
+
+    // The ion and dust tails of each comet, away from the sun sn, at
+    // scale s, dimmed by dim.
+    function drawTails (sn, w, s, dim) {
+      g.save()
+      g.globalCompositeOperation = 'lighter'
+      for (const b of bodies) {
+        if (!b.comet || !sn) continue
+        const dx = b.x - sn.x
+        const dy = b.y - sn.y
+        const dist = Math.max(18, Math.hypot(dx, dy))
+        const ux = dx / dist
+        const uy = dy / dist
+        const power = Math.min(1.4, Math.pow(95 / dist, 1.35))
+        const tailLen = Math.min(w * 0.26, (28 + 68 * power) * s)
+        // Straight electric-cyan ion tail
+        const ig = g.createLinearGradient(b.sx, b.sy, b.sx + ux * tailLen, b.sy + uy * tailLen)
+        ig.addColorStop(0, `rgba(145, 232, 255, ${(0.72 * dim).toFixed(3)})`)
+        ig.addColorStop(0.45, `rgba(76, 175, 255, ${(0.28 * dim).toFixed(3)})`)
+        ig.addColorStop(1, 'rgba(40, 120, 255, 0)')
+        g.strokeStyle = ig
+        g.lineWidth = Math.max(2, b.r * s * 2.2)
+        g.lineCap = 'round'
+        g.beginPath()
+        g.moveTo(b.sx, b.sy)
+        g.lineTo(b.sx + ux * tailLen, b.sy + uy * tailLen)
+        g.stroke()
+        // Curved warm dust tail lagging behind orbital velocity
+        const dlen = tailLen * 0.78
+        const mx = b.sx + ux * dlen * 0.55 - b.vx * s * 2.2
+        const my = b.sy + uy * dlen * 0.55 - b.vy * s * 2.2
+        const ex = b.sx + ux * dlen - b.vx * s * 5.2
+        const ey = b.sy + uy * dlen - b.vy * s * 5.2
+        const dg = g.createLinearGradient(b.sx, b.sy, ex, ey)
+        dg.addColorStop(0, `rgba(255, 224, 168, ${(0.52 * dim).toFixed(3)})`)
+        dg.addColorStop(1, 'rgba(255, 190, 120, 0)')
+        g.strokeStyle = dg
+        g.lineWidth = Math.max(2.6, b.r * s * 3.0)
+        g.beginPath()
+        g.moveTo(b.sx, b.sy)
+        g.quadraticCurveTo(mx, my, ex, ey)
+        g.stroke()
+      }
+      g.restore()
+    }
+
+    // The stars and the planets at scale s, dimmed by dim, each planet
+    // lit from the sun sn.
+    function drawBodies (sn, s, dim) {
+      for (const b of bodies) {
+        const r = Math.max(2, b.r * s * (b.star ? 1 : 1.45))
+        if (b.star) {
+          const breathe = 1 + 0.055 * Math.sin(clock * 0.35 + b.hue)
+          const sr = r * 4.0 * breathe
+          g.globalCompositeOperation = 'lighter'
+          g.globalAlpha = dim
+          g.drawImage(glowOf(b.hue), b.sx - sr, b.sy - sr, sr * 2, sr * 2)
+          g.globalAlpha = 1
+          g.globalCompositeOperation = 'source-over'
+          g.fillStyle = `hsl(${b.hue}, 100%, ${Math.round(92 * dim)}%)`
+          g.beginPath()
+          g.arc(b.sx, b.sy, r * 0.85, 0, Math.PI * 2)
+          g.fill()
+          continue
+        }
+        if (r >= 2.8 && b !== sn) {
+          g.save()
+          g.translate(b.sx, b.sy)
+          g.rotate(Math.atan2(sn.sy - b.sy, sn.sx - b.sx))
+          g.globalAlpha = dim
+          g.drawImage(planetOf(b.hue, b.comet), -r, -r, 2 * r, 2 * r)
+          g.restore()
+          continue
+        }
+        g.fillStyle = `hsl(${b.hue}, ${b.comet ? 42 : 80}%, ${(b.comet ? 86 : 64) * dim}%)`
+        g.beginPath()
+        g.arc(b.sx, b.sy, r, 0, Math.PI * 2)
+        g.fill()
+      }
+    }
+
+    // The rings of the mergers of the last 25 units of clock.
+    function drawFlares (s, cx, cy) {
+      flares = flares.filter(f => clock - f.t < 25)
+      g.globalCompositeOperation = 'lighter'
+      for (const f of flares) {
+        const u = (clock - f.t) / 25
+        const a = (1 - u) * (1 - u)
+        const rad = (f.r + 75 * (1 - (1 - u) ** 3)) * s
+        g.strokeStyle = `rgba(255, 224, 152, ${(a * 0.35).toFixed(3)})`
+        g.lineWidth = 3.5 + 4 * (1 - u)
+        g.beginPath()
+        g.arc(cx + f.x * s, cy + f.y * s, rad, 0, Math.PI * 2)
+        g.stroke()
+        g.strokeStyle = `rgba(255, 245, 214, ${a.toFixed(3)})`
+        g.lineWidth = 0.7 + 1.4 * (1 - u)
+        g.stroke()
+      }
+      g.globalCompositeOperation = 'source-over'
+    }
+
+    // The drag's line and the path the moon it throws would take.
+    function drawAim (sn, s, cx, cy) {
+      let [tx, ty, tvx, tvy] = fling(aim, sn)
+      g.strokeStyle = 'rgba(255, 238, 185, 0.55)'
+      g.lineWidth = 1.4
+      g.setLineDash([4, 4])
+      g.beginPath()
+      g.moveTo(aim.x0, aim.y0)
+      g.lineTo(aim.x1, aim.y1)
+      g.stroke()
+      g.setLineDash([])
+      // 24-step leapfrog ballistic preview curve in current gravity field
+      g.beginPath()
+      g.moveTo(cx + tx * s, cy + ty * s)
+      for (let k = 0; k < 28; k++) {
+        let ax = 0
+        let ay = 0
+        for (const b of bodies) {
+          const bx = b.x - tx
+          const by = b.y - ty
+          const d2 = bx * bx + by * by + SOFT
+          const ff = b.m / (d2 * Math.sqrt(d2))
+          ax += bx * ff
+          ay += by * ff
+        }
+        tvx += ax * 0.9
+        tvy += ay * 0.9
+        tx += tvx * 0.9
+        ty += tvy * 0.9
+        g.lineTo(cx + tx * s, cy + ty * s)
+      }
+      g.strokeStyle = 'rgba(170, 230, 255, 0.65)'
+      g.lineWidth = 1.5
+      g.stroke()
+    }
+
     seed()
     return {
       draw (synth, dt = 1 / 60) {
@@ -487,24 +672,8 @@
           tg.fillRect(0, 0, w, h)
           paintStars(stars, w, h)
         }
-        for (const e of synth.since(mark)) react(e)
+        advance(synth, dt)
         const L = synth.level
-        const speed = (6 + 30 * Math.min(1, L.bass) + 14 * L.busy + 10 * L.treble) * (1 - 0.9 * L.idle)
-        let left = Math.min(speed * dt, 60 * H)
-        const bursts = []
-        while (left > 0) {
-          const hh = Math.min(H, left)
-          for (const m of step(bodies, hh)) bursts.push(m)
-          fall(hh)
-          left -= hh
-          clock += hh
-          watch.sample(clock, field.sample(clock, bodies))
-        }
-        if (bursts.length) recentre()
-        for (const m of bursts) flares.push({ x: m.x, y: m.y, t: clock, r: 6 + 2 * Math.cbrt(m.m) })
-        bodies = bodies.filter(b => b.star || Math.hypot(b.x, b.y) < VIEW * 4)
-        dust = dust.filter(d => Math.hypot(d.x, d.y) < VIEW * 2 && bodies.every(b => (b.x - d.x) ** 2 + (b.y - d.y) ** 2 > b.r * b.r))
-        if (bodies.length < 2) seed()
 
         const s = Math.min(w, h) / (2 * VIEW)
         const cx = w / 2
@@ -546,7 +715,7 @@
         }
 
         const isSmoke = env && env.waves && env.waves() === 'smoke'
-        drawWaves(w, h, s, cx, cy, dim)
+        drawWaves(w, h, s, cx, cy, dim, isSmoke)
         // Blend deep-space starfield subtly over background (subdued in smoke mode to keep neutral ratio)
         g.globalCompositeOperation = 'lighter'
         g.globalAlpha = isSmoke ? 0.26 * dim : 0.85 * dim
@@ -557,152 +726,16 @@
 
         // Dual ion & dust comet tails streaming away from the primary star
         const sn = sun()
-        g.save()
-        g.globalCompositeOperation = 'lighter'
-        for (const b of bodies) {
-          if (!b.comet || !sn) continue
-          const dx = b.x - sn.x
-          const dy = b.y - sn.y
-          const dist = Math.max(18, Math.hypot(dx, dy))
-          const ux = dx / dist
-          const uy = dy / dist
-          const power = Math.min(1.4, Math.pow(95 / dist, 1.35))
-          const tailLen = Math.min(w * 0.26, (28 + 68 * power) * s)
-          // Straight electric-cyan ion tail
-          const ig = g.createLinearGradient(b.sx, b.sy, b.sx + ux * tailLen, b.sy + uy * tailLen)
-          ig.addColorStop(0, `rgba(145, 232, 255, ${(0.72 * dim).toFixed(3)})`)
-          ig.addColorStop(0.45, `rgba(76, 175, 255, ${(0.28 * dim).toFixed(3)})`)
-          ig.addColorStop(1, 'rgba(40, 120, 255, 0)')
-          g.strokeStyle = ig
-          g.lineWidth = Math.max(2, b.r * s * 2.2)
-          g.lineCap = 'round'
-          g.beginPath()
-          g.moveTo(b.sx, b.sy)
-          g.lineTo(b.sx + ux * tailLen, b.sy + uy * tailLen)
-          g.stroke()
-          // Curved warm dust tail lagging behind orbital velocity
-          const dlen = tailLen * 0.78
-          const mx = b.sx + ux * dlen * 0.55 - b.vx * s * 2.2
-          const my = b.sy + uy * dlen * 0.55 - b.vy * s * 2.2
-          const ex = b.sx + ux * dlen - b.vx * s * 5.2
-          const ey = b.sy + uy * dlen - b.vy * s * 5.2
-          const dg = g.createLinearGradient(b.sx, b.sy, ex, ey)
-          dg.addColorStop(0, `rgba(255, 224, 168, ${(0.52 * dim).toFixed(3)})`)
-          dg.addColorStop(1, 'rgba(255, 190, 120, 0)')
-          g.strokeStyle = dg
-          g.lineWidth = Math.max(2.6, b.r * s * 3.0)
-          g.beginPath()
-          g.moveTo(b.sx, b.sy)
-          g.quadraticCurveTo(mx, my, ex, ey)
-          g.stroke()
-        }
-        g.restore()
+        drawTails(sn, w, s, dim)
 
         // Render stars (breathing corona + diffraction spikes) and lit 3D planets
-        for (const b of bodies) {
-          const r = Math.max(2, b.r * s * (b.star ? 1 : 1.45))
-          if (b.star) {
-            const breathe = 1 + 0.055 * Math.sin(clock * 0.35 + b.hue)
-            const sr = r * 4.0 * breathe
-            g.globalCompositeOperation = 'lighter'
-            g.globalAlpha = dim
-            g.drawImage(glowOf(b.hue), b.sx - sr, b.sy - sr, sr * 2, sr * 2)
-            g.globalAlpha = 1
-            g.globalCompositeOperation = 'source-over'
-            g.fillStyle = `hsl(${b.hue}, 100%, ${Math.round(92 * dim)}%)`
-            g.beginPath()
-            g.arc(b.sx, b.sy, r * 0.85, 0, Math.PI * 2)
-            g.fill()
-            continue
-          }
-          if (r >= 2.8 && b !== sn) {
-            g.save()
-            g.translate(b.sx, b.sy)
-            g.rotate(Math.atan2(sn.sy - b.sy, sn.sx - b.sx))
-            g.globalAlpha = dim
-            g.drawImage(planetOf(b.hue, b.comet), -r, -r, 2 * r, 2 * r)
-            g.restore()
-            continue
-          }
-          g.fillStyle = `hsl(${b.hue}, ${b.comet ? 42 : 80}%, ${(b.comet ? 86 : 64) * dim}%)`
-          g.beginPath()
-          g.arc(b.sx, b.sy, r, 0, Math.PI * 2)
-          g.fill()
-        }
+        drawBodies(sn, s, dim)
 
         // Luminous merger/event shockwave flares
-        flares = flares.filter(f => clock - f.t < 25)
-        g.globalCompositeOperation = 'lighter'
-        for (const f of flares) {
-          const u = (clock - f.t) / 25
-          const a = (1 - u) * (1 - u)
-          const rad = (f.r + 75 * (1 - (1 - u) ** 3)) * s
-          g.strokeStyle = `rgba(255, 224, 152, ${(a * 0.35).toFixed(3)})`
-          g.lineWidth = 3.5 + 4 * (1 - u)
-          g.beginPath()
-          g.arc(cx + f.x * s, cy + f.y * s, rad, 0, Math.PI * 2)
-          g.stroke()
-          g.strokeStyle = `rgba(255, 245, 214, ${a.toFixed(3)})`
-          g.lineWidth = 0.7 + 1.4 * (1 - u)
-          g.stroke()
-        }
-        g.globalCompositeOperation = 'source-over'
+        drawFlares(s, cx, cy)
 
         // Interactive 24-step predicted orbital arc while dragging a flung moon
-        if (aim) {
-          const px0 = (aim.x0 - cx) / s
-          const py0 = (aim.y0 - cy) / s
-          const dx = (aim.x1 - aim.x0) / s
-          const dy = (aim.y1 - aim.y0) / s
-          let pvx = sn ? sn.vx : 0
-          let pvy = sn ? sn.vy : 0
-          if (Math.hypot(dx, dy) * s < 5 && sn) {
-            const rx = px0 - sn.x
-            const ry = py0 - sn.y
-            const dist = Math.max(sn.r + 4, Math.hypot(rx, ry))
-            const v = Math.sqrt(sn.m / dist)
-            pvx -= v * ry / dist
-            pvy += v * rx / dist
-          } else {
-            pvx += dx * 0.02
-            pvy += dy * 0.02
-          }
-          g.strokeStyle = 'rgba(255, 238, 185, 0.55)'
-          g.lineWidth = 1.4
-          g.setLineDash([4, 4])
-          g.beginPath()
-          g.moveTo(aim.x0, aim.y0)
-          g.lineTo(aim.x1, aim.y1)
-          g.stroke()
-          g.setLineDash([])
-          // 24-step leapfrog ballistic preview curve in current gravity field
-          let tx = px0
-          let ty = py0
-          let tvx = pvx
-          let tvy = pvy
-          g.beginPath()
-          g.moveTo(cx + tx * s, cy + ty * s)
-          for (let k = 0; k < 28; k++) {
-            let ax = 0
-            let ay = 0
-            for (const b of bodies) {
-              const bx = b.x - tx
-              const by = b.y - ty
-              const d2 = bx * bx + by * by + SOFT
-              const ff = b.m / (d2 * Math.sqrt(d2))
-              ax += bx * ff
-              ay += by * ff
-            }
-            tvx += ax * 0.9
-            tvy += ay * 0.9
-            tx += tvx * 0.9
-            ty += tvy * 0.9
-            g.lineTo(cx + tx * s, cy + ty * s)
-          }
-          g.strokeStyle = 'rgba(170, 230, 255, 0.65)'
-          g.lineWidth = 1.5
-          g.stroke()
-        }
+        if (aim) drawAim(sn, s, cx, cy)
 
         if (useCpu && !isSmoke) {
           bloom.apply(g, layer, w, h, { threshold: 1, strength: 0.44, tight: 0.45, wide: 0.65 })
@@ -715,26 +748,8 @@
         if (kind === 'down') aim = { x0: x, y0: y, x1: x, y1: y }
         else if (aim && down) Object.assign(aim, { x1: x, y1: y })
         if (kind !== 'up' || !aim || !view) return
-        const { s, cx, cy } = view
-        const px = (aim.x0 - cx) / s
-        const py = (aim.y0 - cy) / s
-        const dx = (aim.x1 - aim.x0) / s
-        const dy = (aim.y1 - aim.y0) / s
+        const [px, py, vx, vy] = fling(aim, sun())
         aim = null
-        const sn = sun()
-        let vx = sn.vx
-        let vy = sn.vy
-        if (Math.hypot(dx, dy) * s < 5) {
-          const rx = px - sn.x
-          const ry = py - sn.y
-          const r = Math.max(sn.r + 4, Math.hypot(rx, ry))
-          const v = Math.sqrt(sn.m / r)
-          vx -= v * ry / r
-          vy += v * rx / r
-        } else {
-          vx += dx * 0.02
-          vy += dy * 0.02
-        }
         body(px, py, vx, vy, 2 + Math.random() * 3, 55)
         thrown++
         trim()
