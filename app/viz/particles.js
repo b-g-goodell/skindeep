@@ -15,6 +15,9 @@
   const INV_RANGE = 1 / RANGE
   const wrap = (x, n) => ((x % n) + n) % n
   const delta = (x, n) => x - Math.round(x / n) * n
+  // A step across more than this share of the pane height has wrapped
+  // across an edge of the torus.
+  const WRAP = 0.25
 
   // Precomputed species attraction matrix: self attracts, next kind
   // chases, previous kind yields slightly, distant kinds repel.
@@ -230,9 +233,6 @@
     }
   }
 
-  // Fallback velocity trail duration for headless rendering.
-  const TRAIL = 0.08
-
   function create (canvas, env, filaments = false) {
     const hasDoc = typeof document !== 'undefined' && typeof document.createElement === 'function'
     const Finish = root.VizFinish || null
@@ -256,7 +256,6 @@
     let presses = 0
     let clock = 0
     const fadeAcc = { t: 0 }
-    let owed = 0
     let startX = null
     let startY = null
     let cellSp = null
@@ -265,7 +264,6 @@
     const ripples = []
     const kindFlash = new Float32Array(KINDS)
     const mark = {}
-    const palette = filaments ? SILK_COLORS : COLORS
     const rgbList = filaments ? SILK_RGB : RGB
 
     function buildBg (w, h) {
@@ -284,6 +282,25 @@
       }
       bgg.fillStyle = gr
       bgg.fillRect(0, 0, w, h)
+    }
+
+    // One kind's bonds to their nearest bonded neighbours, as one stroked
+    // path on the trail layer, less any bond that wraps across an edge.
+    function strokeBonds (kind, h) {
+      const pts = sim.p
+      const links = sim.linkTo
+      tg.beginPath()
+      for (let i = 0; i < pts.length; i++) {
+        const j = links[i]
+        if (j < 0) continue
+        const a = pts[i]
+        if (a.kind !== kind) continue
+        const b = pts[j]
+        if (Math.abs(b.x - a.x) > WRAP || Math.abs(b.y - a.y) > WRAP) continue
+        tg.moveTo(a.x * h, a.y * h)
+        tg.lineTo(b.x * h, b.y * h)
+      }
+      tg.stroke()
     }
 
     // Pre-render exact-size bioluminescent organelle cell sprites for chromatic
@@ -407,7 +424,7 @@
 
         const pts = sim.p
         const nPts = pts.length
-        if (filaments && hasDoc) {
+        if (filaments) {
           for (let i = 0; i < nPts; i++) {
             startX[i] = pts[i].x
             startY[i] = pts[i].y
@@ -422,54 +439,9 @@
 
         const r = Math.max(0.85, h / 480)
 
-        // Headless fallback (no document, e.g. node unit tests).
-        if (!hasDoc) {
-          owed += span
-          const rate = (filaments ? 2.5 : 7) * (1 - 0.4 * idle)
-          const owe = 1 - Math.exp(-rate * owed)
-          out.globalCompositeOperation = 'source-over'
-          out.globalAlpha = 1
-          if (!filaments || owe >= 0.1) {
-            out.fillStyle = `rgba(0, 0, 0, ${owe})`
-            out.fillRect(0, 0, w, h)
-            owed = 0
-          }
-          out.globalCompositeOperation = 'screen'
-          out.globalAlpha = Math.min(0.95, 0.8 + 0.12 * treble) * (1 - 0.3 * idle)
-          out.lineWidth = 2 * r
-          out.lineCap = 'round'
-          const reach = 12 * r
-          for (let kind = 0; kind < KINDS; kind++) {
-            out.fillStyle = palette[kind]
-            out.strokeStyle = palette[kind]
-            out.beginPath()
-            if (filaments) {
-              for (const p of pts) if (p.kind === kind) {
-                let dx = p.vx * h * TRAIL
-                let dy = p.vy * h * TRAIL
-                const len = Math.hypot(dx, dy)
-                if (len > reach) { dx *= reach / len; dy *= reach / len }
-                out.moveTo(p.x * h, p.y * h)
-                out.lineTo(p.x * h - dx, p.y * h - dy)
-              }
-              out.stroke()
-            } else {
-              for (const p of pts) if (p.kind === kind) {
-                out.moveTo(p.x * h + r, p.y * h)
-                out.arc(p.x * h, p.y * h, r, 0, Math.PI * 2)
-              }
-              out.fill()
-            }
-          }
-          out.globalAlpha = 1
-          out.globalCompositeOperation = 'source-over'
-          return
-        }
-
         // Ghost-free stepped persistence fade on additive/screen trail layer.
         const tau = (filaments ? 0.68 : 0.16) / (1 - 0.42 * idle)
-        const minStep = filaments ? 0.035 : 0.035
-        const fade = Finish ? Finish.fadeAlpha(fadeAcc, span, tau, minStep) : (1 - Math.exp(-span / tau))
+        const fade = Finish.fadeAlpha(fadeAcc, span, tau, 0.035)
         if (fade > 0) {
           tg.globalCompositeOperation = 'source-over'
           tg.globalAlpha = 1
@@ -477,7 +449,6 @@
           tg.fillRect(0, 0, w, h)
         }
 
-        const links = sim.linkTo
         const asp = w / h
 
         if (filaments) {
@@ -485,23 +456,10 @@
           tg.globalCompositeOperation = 'lighter'
           tg.lineCap = 'round'
           tg.lineWidth = Math.max(0.6, 0.72 * r)
-          const wrapLim = 0.25
           for (let kind = 0; kind < KINDS; kind++) {
-            const fl = kindFlash[kind]
             tg.strokeStyle = SILK_COLORS[kind]
-            tg.globalAlpha = (0.14 + 0.1 * fl) * (1 - 0.28 * idle)
-            tg.beginPath()
-            for (let i = 0; i < nPts; i++) {
-              const j = links[i]
-              if (j < 0) continue
-              const a = pts[i]
-              if (a.kind !== kind) continue
-              const b = pts[j]
-              if (Math.abs(b.x - a.x) > wrapLim || Math.abs(b.y - a.y) > wrapLim) continue
-              tg.moveTo(a.x * h, a.y * h)
-              tg.lineTo(b.x * h, b.y * h)
-            }
-            tg.stroke()
+            tg.globalAlpha = (0.14 + 0.1 * kindFlash[kind]) * (1 - 0.28 * idle)
+            strokeBonds(kind, h)
           }
 
           // 2. Continuous liquid silk ribbon strokes (outer sheen + spun-glass core).
@@ -520,7 +478,7 @@
               let dy = (a.y - startY[i])
               let x0
               let y0
-              if (Math.abs(dx) > wrapLim || Math.abs(dy) > wrapLim) {
+              if (Math.abs(dx) > WRAP || Math.abs(dy) > WRAP) {
                 // Just wrapped across torus edge: trace short velocity tail.
                 x0 = x1 - a.vx * h * 0.025
                 y0 = y1 - a.vy * h * 0.025
@@ -597,23 +555,10 @@
           tg.globalCompositeOperation = 'lighter'
           tg.lineCap = 'round'
           tg.lineWidth = Math.max(0.7, 0.85 * r)
-          const wrapLim = 0.25
           for (let kind = 0; kind < KINDS; kind++) {
-            const fl = kindFlash[kind]
             tg.strokeStyle = COLORS[kind]
-            tg.globalAlpha = (0.28 + 0.16 * fl) * (1 - 0.25 * idle)
-            tg.beginPath()
-            for (let i = 0; i < nPts; i++) {
-              const j = links[i]
-              if (j < 0) continue
-              const a = pts[i]
-              if (a.kind !== kind) continue
-              const b = pts[j]
-              if (Math.abs(b.x - a.x) > wrapLim || Math.abs(b.y - a.y) > wrapLim) continue
-              tg.moveTo(a.x * h, a.y * h)
-              tg.lineTo(b.x * h, b.y * h)
-            }
-            tg.stroke()
+            tg.globalAlpha = (0.28 + 0.16 * kindFlash[kind]) * (1 - 0.25 * idle)
+            strokeBonds(kind, h)
           }
 
           // 3. Unscaled 1:1 pre-rendered multi-ring organelle sprites (keeps jewel
@@ -674,15 +619,13 @@
           lg.globalCompositeOperation = 'source-over'
         }
 
-        if (bloom) {
-          bloom.apply(lg, trailBuf, w, h, {
-            threshold: 1,
-            strength: (filaments ? 0.52 : 0.36) + 0.12 * treble,
-            wide: filaments ? 0.72 : 0.62,
-            tight: filaments ? 0.52 : 0.42
-          })
-        }
-        if (vignette) vignette.draw(lg, w, h)
+        bloom.apply(lg, trailBuf, w, h, {
+          threshold: 1,
+          strength: (filaments ? 0.52 : 0.36) + 0.12 * treble,
+          wide: filaments ? 0.72 : 0.62,
+          tight: filaments ? 0.52 : 0.42
+        })
+        vignette.draw(lg, w, h)
 
         out.drawImage(layer, 0, 0)
       },
