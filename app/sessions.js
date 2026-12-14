@@ -13,15 +13,12 @@
 const fs = require('fs')
 const path = require('path')
 const { Discovery } = require('./metrics/codex/discovery')
+const { read } = require('./metrics/proc')
 
 const KINDS = ['claude', 'codex']
 const DAEMONS = ['app-server', 'mcp-server']
 const TICKS = 100
 const GRACE_MS = 2000
-
-function read (p) {
-  try { return fs.readFileSync(p, 'utf8') } catch (e) { return null }
-}
 
 let boot = null
 function bootMs () {

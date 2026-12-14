@@ -11,7 +11,7 @@
 // (decision 0033) are more series, keyed by their bus name.
 const METRICS = { tools: 'tools.total', tokens: 'tokens.out', cost: 'cost.usd', context: 'context.used_pct', compactions: 'session.compactions' }
 
-const num = v => typeof v === 'number' && isFinite(v) ? v : null
+const { num } = require('./metrics/names')
 
 // What a bus snapshot gives each metric, and each dial.
 function pick (snapshot, dials = []) {

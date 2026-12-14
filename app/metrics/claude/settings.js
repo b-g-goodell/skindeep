@@ -10,6 +10,7 @@ const path = require('path')
 const crypto = require('crypto')
 const { COMPACT_KEYS, inputs } = require('./compact')
 const { readJson, writeWhole } = require('../../state')
+const { CODE_MODE } = require('../../profiles')
 
 // Claude Code's managed settings, the highest source (decision 0010).
 const MANAGED_DIR = '/etc/claude-code'
@@ -134,8 +135,6 @@ function write (store, settings) {
   writeWhole(file, text, { mode: 0o600 })
   return file
 }
-
-const CODE_MODE = 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'
 
 // Code Mode on for the child: 1 in its environment or the env of its
 // user or managed settings, and 0 in none, since a 0 anywhere keeps it
