@@ -32,6 +32,9 @@ const TRACE_OWN = 30000
 const WAVES = ['smoke', 'lensing']
 const WAVES_OWN = 'colour'
 
+// A text size of decision 0036, the skin's or the app's own 100.
+const textSize = (id, label, none) => ({ id, label, values: TEXT_SCALES, own: () => 100, show: v => `${v}%`, none })
+
 // own: the value null stands for, own(skin). show: a value as the menu
 // writes it.
 const SETTINGS = [
@@ -43,30 +46,9 @@ const SETTINGS = [
     show: v => `${v} px`,
     none: 'Skin default'
   },
-  {
-    id: 'text.skin',
-    label: 'Skin text size',
-    values: TEXT_SCALES,
-    own: () => 100,
-    show: v => `${v}%`,
-    none: 'Skin default'
-  },
-  {
-    id: 'text.window',
-    label: 'Window text size',
-    values: TEXT_SCALES,
-    own: () => 100,
-    show: v => `${v}%`,
-    none: 'Default'
-  },
-  {
-    id: 'text.viz',
-    label: 'Visualization text size',
-    values: TEXT_SCALES,
-    own: () => 100,
-    show: v => `${v}%`,
-    none: 'Default'
-  },
+  textSize('text.skin', 'Skin text size', 'Skin default'),
+  textSize('text.window', 'Window text size', 'Default'),
+  textSize('text.viz', 'Visualization text size', 'Default'),
   {
     id: 'viz.fps',
     label: 'Visualization frame rate',
