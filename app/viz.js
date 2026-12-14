@@ -11,7 +11,8 @@
 // is read here. The same numbers go each frame to the tab strip, open
 // window or not, which draws each tab's own small visualization. The
 // Go game against the computer (app/go-engine.js) is kept here too: the
-// page's only requests are its viz-go channels, answered for the viz
+// page's only requests are its viz-go channels and the Home aquarium's
+// viz-tank channels (app/aquarium-store.js), answered for the viz
 // window alone, and each finished game goes to the record
 // (app/go-store.js), the adaptive difficulty then following the rating.
 
@@ -172,6 +173,11 @@ class Viz {
     })
     on('viz-go:stats', () => Object.assign(store.readStats(this.goDir), { engine: this.go.engineInfo() }))
     on('viz-go:history', n => store.readHistory(this.goDir, n))
+    // The Home aquarium's tank and its sound's choice, kept between
+    // launches (app/aquarium-store.js).
+    const tank = require('./aquarium-store')
+    on('viz-tank:load', () => tank.read(tank.dir()))
+    on('viz-tank:save', part => tank.write(tank.dir(), part))
   }
 
   // The computer's level: the setting, or under 'auto' the rating's.
