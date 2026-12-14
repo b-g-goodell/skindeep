@@ -74,10 +74,7 @@ window.VizCanvas = window.VizCanvas || {}
       g.fillStyle = bg
       g.fillRect(0, 0, w, h)
     } else {
-      const bg = g.createLinearGradient(0, 0, 0, h)
-      bg.addColorStop(0, '#0f1318')
-      bg.addColorStop(0.5, '#090c10')
-      bg.addColorStop(1, '#06080b')
+      const bg = F.colorStops(g.createLinearGradient(0, 0, 0, h), [[0, '#0f1318'], [0.5, '#090c10'], [1, '#06080b']])
       g.fillStyle = bg
       g.fillRect(0, 0, w, h)
       // Subtle horizontal brushed-metal micro-grain
@@ -321,9 +318,7 @@ window.VizCanvas = window.VizCanvas || {}
             g.globalAlpha = 0.24
             g.drawImage(litBuf.c, 0, 0)
             g.restore()
-            const fade = g.createLinearGradient(0, footY + 2, 0, footY + 2 + reflH)
-            fade.addColorStop(0, 'rgba(6, 8, 11, 0.15)')
-            fade.addColorStop(1, 'rgba(6, 8, 11, 0.98)')
+            const fade = F.colorStops(g.createLinearGradient(0, footY + 2, 0, footY + 2 + reflH), [[0, 'rgba(6, 8, 11, 0.15)'], [1, 'rgba(6, 8, 11, 0.98)']])
             g.fillStyle = fade
             g.fillRect(ox, footY + 2, COLS * px, reflH)
           }

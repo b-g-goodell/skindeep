@@ -22,7 +22,7 @@
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
   // Canvas shorthands (finish.js).
-  const { fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The school: its size at rest and its most, and the sardines drawn
@@ -1358,9 +1358,7 @@
       const b = pt(0.6, 0, N3, 0.08)
       let fill = rgb(mix(topC, belC, 0.5))
       if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 1.5) {
-        const gr = fg.createLinearGradient(a[0], a[1], b[0], b[1])
-        gr.addColorStop(0, rgb(topC))
-        gr.addColorStop(1, rgb(belC))
+        const gr = colorStops(fg.createLinearGradient(a[0], a[1], b[0], b[1]), [[0, rgb(topC)], [1, rgb(belC)]])
         fill = gr
       }
       fg.fillStyle = rgb(topC)

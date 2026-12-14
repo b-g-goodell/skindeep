@@ -794,9 +794,9 @@
     P.on = z0 >= NEAR
   }
 
-  // A seeded generator, so every pane shows the same sky, and a hash of
-  // an integer to [0, 1) (finish.js).
-  const { mulberry32: rng, jit } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  // A seeded generator, so every pane shows the same sky, a hash of an
+  // integer to [0, 1), and gradient stops (finish.js).
+  const { mulberry32: rng, jit, colorStops } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
   // Two unit vectors normal to unit n and to each other.
   function basis (n) {
@@ -983,9 +983,7 @@
         const x = (p[0] + 1) * F / 2
         const y = (p[1] + 1) * F / 2
         if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
-        const dg = g.createRadialGradient(x, y, 0, x, y, sz)
-        dg.addColorStop(0, 'rgba(2, 2, 6, 0.32)')
-        dg.addColorStop(1, 'rgba(2, 2, 6, 0)')
+        const dg = colorStops(g.createRadialGradient(x, y, 0, x, y, sz), [[0, 'rgba(2, 2, 6, 0.32)'], [1, 'rgba(2, 2, 6, 0)']])
         g.globalAlpha = 1
         g.fillStyle = dg
         g.fillRect(x - sz, y - sz, 2 * sz, 2 * sz)

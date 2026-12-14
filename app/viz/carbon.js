@@ -1805,9 +1805,7 @@
       diagC = cpu(diag.w, diag.h)
       const g = diagC.g
       // Unified subtle observatory panel gradient behind the Grotrian diagram
-      const dg = g.createLinearGradient(0, 0, 0, diag.h)
-      dg.addColorStop(0, '#070b15')
-      dg.addColorStop(1, '#04060d')
+      const dg = Fin.colorStops(g.createLinearGradient(0, 0, 0, diag.h), [[0, '#070b15'], [1, '#04060d']])
       g.fillStyle = dg
       g.fillRect(0, 0, diag.w, diag.h)
       g.fillStyle = 'rgba(130, 165, 220, 0.12)'
@@ -1905,9 +1903,7 @@
       const put = (t, x, y) => sayIf(g, t, x, y, s.x, s.y, still)
       const base = s.h - Math.round(14 * T)
       R.base = base
-      const sg = g.createLinearGradient(0, 0, 0, s.h)
-      sg.addColorStop(0, '#070c17')
-      sg.addColorStop(1, '#04070e')
+      const sg = Fin.colorStops(g.createLinearGradient(0, 0, 0, s.h), [[0, '#070c17'], [1, '#04070e']])
       g.fillStyle = sg
       g.fillRect(0, 0, s.w, s.h)
       g.fillStyle = 'rgba(130, 165, 220, 0.14)'

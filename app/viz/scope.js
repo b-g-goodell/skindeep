@@ -51,10 +51,7 @@ window.VizCanvas = window.VizCanvas || {}
     const cx = w * 0.5
     const cy = h * 0.42
     const rad = Math.hypot(w, h) * 0.65
-    const bg = g.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad)
-    bg.addColorStop(0, '#071712')
-    bg.addColorStop(0.55, '#040c0b')
-    bg.addColorStop(1, '#010405')
+    const bg = F.colorStops(g.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad), [[0, '#071712'], [0.55, '#040c0b'], [1, '#010405']])
     g.fillStyle = bg
     g.fillRect(0, 0, w, h)
 
@@ -220,10 +217,7 @@ window.VizCanvas = window.VizCanvas || {}
           const bh = bars[b] * maxBarH
           if (bh > 0.8) {
             const topY = floorY - bh
-            const grad = g.createLinearGradient(0, topY, 0, floorY)
-            grad.addColorStop(0, C.rgba(rgb, 0.92))
-            grad.addColorStop(0.55, C.rgba(rgb, 0.52))
-            grad.addColorStop(1, C.rgba(rgb, 0.16))
+            const grad = F.colorStops(g.createLinearGradient(0, topY, 0, floorY), [[0, C.rgba(rgb, 0.92)], [0.55, C.rgba(rgb, 0.52)], [1, C.rgba(rgb, 0.16)]])
             g.fillStyle = grad
             g.fillRect(x, topY, barW, bh)
             // Bright luminous top crest
@@ -232,9 +226,7 @@ window.VizCanvas = window.VizCanvas || {}
             // Mirrored floor reflection
             const rh = Math.min(reflH - 2, bh * 0.34)
             if (rh > 1) {
-              const rg = g.createLinearGradient(0, floorY + 1, 0, floorY + 1 + rh)
-              rg.addColorStop(0, C.rgba(rgb, 0.22))
-              rg.addColorStop(1, C.rgba(rgb, 0))
+              const rg = F.colorStops(g.createLinearGradient(0, floorY + 1, 0, floorY + 1 + rh), [[0, C.rgba(rgb, 0.22)], [1, C.rgba(rgb, 0)]])
               g.fillStyle = rg
               g.fillRect(x, floorY + 1, barW, rh)
             }

@@ -876,9 +876,7 @@
 
         // Refined dark-slate optical bench surround
         g.setTransform(1, 0, 0, 1, 0, 0)
-        const bench = g.createLinearGradient(0, 0, 0, h)
-        bench.addColorStop(0, '#070b14')
-        bench.addColorStop(1, '#04060c')
+        const bench = F.colorStops(g.createLinearGradient(0, 0, 0, h), [[0, '#070b14'], [1, '#04060c']])
         g.fillStyle = bench
         g.fillRect(0, 0, w, h)
 
@@ -936,9 +934,7 @@
         }
         g.lineTo(SCREEN, NY)
         g.closePath()
-        const hGrad = g.createLinearGradient(SCREEN, 0, NX, 0)
-        hGrad.addColorStop(0, 'rgba(72, 215, 175, 0.16)')
-        hGrad.addColorStop(1, 'rgba(165, 255, 224, 0.68)')
+        const hGrad = F.colorStops(g.createLinearGradient(SCREEN, 0, NX, 0), [[0, 'rgba(72, 215, 175, 0.16)'], [1, 'rgba(165, 255, 224, 0.68)']])
         g.fillStyle = hGrad
         g.fill()
         g.strokeStyle = 'rgba(195, 255, 232, 0.85)'

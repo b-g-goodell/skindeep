@@ -240,19 +240,13 @@
     g.clip()
 
     // Realistic ivory-porcelain sclera with subtle curved sphere shading
-    const sc = g.createRadialGradient(-0.08, -0.08, 0.18, 0, 0, 0.98)
-    sc.addColorStop(0, '#f7f3ea')
-    sc.addColorStop(0.55, '#e8dfd4')
-    sc.addColorStop(0.85, '#c7b4a6')
-    sc.addColorStop(1, '#8c6960')
+    const sc = F.colorStops(g.createRadialGradient(-0.08, -0.08, 0.18, 0, 0, 0.98), [[0, '#f7f3ea'], [0.55, '#e8dfd4'], [0.85, '#c7b4a6'], [1, '#8c6960']])
     g.fillStyle = sc
     g.fillRect(-1, -1, 2, 2)
 
     // Subtle warm pink inner caruncle shading at eye corners
     for (const cx of [-0.88, 0.88]) {
-      const cr = g.createRadialGradient(cx, 0, 0.02, cx, 0, 0.26)
-      cr.addColorStop(0, 'rgba(190, 96, 86, 0.65)')
-      cr.addColorStop(1, 'rgba(190, 96, 86, 0)')
+      const cr = F.colorStops(g.createRadialGradient(cx, 0, 0.02, cx, 0, 0.26), [[0, 'rgba(190, 96, 86, 0.65)'], [1, 'rgba(190, 96, 86, 0)']])
       g.fillStyle = cr
       g.fillRect(-1, -1, 2, 2)
     }
@@ -355,10 +349,7 @@
       }
     }
     // Gleaming central rachis / quill shaft
-    const qg = g.createLinearGradient(0, 0, 0, -0.92)
-    qg.addColorStop(0, '#c8c498')
-    qg.addColorStop(0.7, '#d8c272')
-    qg.addColorStop(1, '#7ab872')
+    const qg = F.colorStops(g.createLinearGradient(0, 0, 0, -0.92), [[0, '#c8c498'], [0.7, '#d8c272'], [1, '#7ab872']])
     g.strokeStyle = qg
     g.lineWidth = 0.009
     F.stroke(g, 0, 0, 0, -0.92)
@@ -372,9 +363,7 @@
       [0.056, 0.072, '#1d329c', '#070e36']
     ]
     for (const [rx, ry, c0, c1] of layers) {
-      const gr = g.createRadialGradient(-rx * 0.15, ey - ry * 0.18, rx * 0.08, 0, ey, ry)
-      gr.addColorStop(0, c0)
-      gr.addColorStop(1, c1)
+      const gr = F.colorStops(g.createRadialGradient(-rx * 0.15, ey - ry * 0.18, rx * 0.08, 0, ey, ry), [[0, c0], [1, c1]])
       g.fillStyle = gr
       g.beginPath()
       g.ellipse(0, ey, rx, ry, 0, 0, TAU)
@@ -485,19 +474,14 @@
 
     // Right forewing's painted eyespot twin (matching the peacock's ocellus)
     for (const [r, c0, c1] of [[0.24, '#362216', '#160d0a'], [0.20, '#d89b38', '#86581a'], [0.15, '#34a872', '#17543c'], [0.095, '#2c6ce0', '#132a78'], [0.052, '#101846', '#050816']]) {
-      const eg = g.createRadialGradient(0.42, -0.33, r * 0.1, 0.45, -0.3, r)
-      eg.addColorStop(0, c0)
-      eg.addColorStop(1, c1)
+      const eg = F.colorStops(g.createRadialGradient(0.42, -0.33, r * 0.1, 0.45, -0.3, r), [[0, c0], [1, c1]])
       F.disc(g, 0.45, -0.3, r, eg)
     }
     // Delicate specular crescent on right eyespot
     F.disc(g, 0.41, -0.34, 0.022, 'rgba(255, 250, 232, 0.65)')
 
     // Velvety segmented thorax & head
-    const tb = g.createLinearGradient(-0.05, 0, 0.05, 0)
-    tb.addColorStop(0, '#120a0c')
-    tb.addColorStop(0.42, '#4a3228')
-    tb.addColorStop(1, '#120a0c')
+    const tb = F.colorStops(g.createLinearGradient(-0.05, 0, 0.05, 0), [[0, '#120a0c'], [0.42, '#4a3228'], [1, '#120a0c']])
     g.fillStyle = tb
     g.beginPath()
     g.ellipse(0, 0.04, 0.048, 0.40, 0, 0, TAU)
@@ -514,10 +498,7 @@
     const g = unitCanvas()
 
     // Deep cosmic velvet backdrop
-    const bg = g.createRadialGradient(0, 0, 0.05, 0, 0, 1.0)
-    bg.addColorStop(0, 'rgba(10, 12, 30, 1)')
-    bg.addColorStop(0.65, 'rgba(3, 4, 14, 1)')
-    bg.addColorStop(1, 'rgba(2, 2, 8, 0)')
+    const bg = F.colorStops(g.createRadialGradient(0, 0, 0.05, 0, 0, 1.0), [[0, 'rgba(10, 12, 30, 1)'], [0.65, 'rgba(3, 4, 14, 1)'], [1, 'rgba(2, 2, 8, 0)']])
     F.disc(g, 0, 0, 1, bg)
 
     const rnd = F.lcg(42071)
@@ -549,9 +530,7 @@
         const x = r * Math.cos(th) + (rnd() - 0.5) * 0.04
         const y = r * Math.sin(th) * 0.88 + (rnd() - 0.5) * 0.04
         const rad = 0.055 + 0.05 * rnd()
-        const dg = g.createRadialGradient(x, y, 0, x, y, rad)
-        dg.addColorStop(0, 'rgba(6, 4, 14, 0.46)')
-        dg.addColorStop(1, 'rgba(6, 4, 14, 0)')
+        const dg = F.colorStops(g.createRadialGradient(x, y, 0, x, y, rad), [[0, 'rgba(6, 4, 14, 0.46)'], [1, 'rgba(6, 4, 14, 0)']])
         F.disc(g, x, y, rad, dg)
       }
     }
@@ -736,10 +715,7 @@
           g.clip('evenodd')
           g.beginPath()
           this.lids(g, 1)
-          const lidGrad = g.createLinearGradient(0, -0.65, 0, 0.65)
-          lidGrad.addColorStop(0, '#96634d')
-          lidGrad.addColorStop(0.5, '#724535')
-          lidGrad.addColorStop(1, '#4c2a21')
+          const lidGrad = F.colorStops(g.createLinearGradient(0, -0.65, 0, 0.65), [[0, '#96634d'], [0.5, '#724535'], [1, '#4c2a21']])
           g.fillStyle = lidGrad
           g.fill()
           g.restore()
