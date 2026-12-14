@@ -202,9 +202,7 @@
     wash(poly, col, a)
     if (o.col2) { wash(band(0.42), o.col2, a * 0.4, { edge: 0, dx: 0.4, dy: 0.3 }); wash(band(0.76), o.col2, a * 0.35, { edge: 0, dx: 0.4, dy: 0.3 }) }
     if (o.folds) for (let i = 1; i < n - 2; i += 3) wash([F.roots[i], F.tips[i], F.tips[i + 1], F.roots[i + 1]], o.col2 || col, a * 0.32, { straight: true, edge: 0, dx: 0, dy: 0 })
-    g.save(); g.strokeStyle = ic; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.5); g.lineCap = 'round'; g.beginPath()
-    for (let i = 0; i < n; i++) { const q = i % 3 ? 0.25 : 0.08; g.moveTo(lerp(F.roots[i][0], F.tips[i][0], q), lerp(F.roots[i][1], F.tips[i][1], q)); g.lineTo(F.tips[i][0], F.tips[i][1]) }
-    g.stroke(); g.restore()
+    strokes(ic, 0.3, 0.5, () => { for (let i = 0; i < n; i++) { const q = i % 3 ? 0.25 : 0.08; g.moveTo(lerp(F.roots[i][0], F.tips[i][0], q), lerp(F.roots[i][1], F.tips[i][1], q)); g.lineTo(F.tips[i][0], F.tips[i][1]) } }, true)
     ink(F.tips, o.w || 0.6, ic, { R: o.R, a: 0.85, j: 0.3 })
     ink([F.roots[0], F.tips[0]], (o.w || 0.6) * 0.8, ic, { straight: true, a: 0.7 }); ink([F.roots[n - 1], F.tips[n - 1]], (o.w || 0.6) * 0.8, ic, { straight: true, a: 0.7 })
   }
@@ -212,8 +210,15 @@
     dot(x, y, r, PAPER, 1); ring(x, y, r, '#1a1820', 0.9, r * 0.3)
     dot(x + r * 0.08, y, r * 0.7, '#141218', 1); dot(x - r * 0.18, y - r * 0.28, r * 0.2, '#ffffff', 0.95)
   }
-  function begin (f, ox, oy, er) { g.save(); g.translate(f.x, f.y); g.scale(f.dir, 1); g.rotate(f.rot + (er || 0)) }
+  function begin (f, er) { g.save(); g.translate(f.x, f.y); g.scale(f.dir, 1); g.rotate(f.rot + (er || 0)) }
   function bodyOf (prof, X, s, hy) { return prof.map(q => [X(q[0]), -q[1] * s * hy]).concat(prof.map(q => [X(q[0]), q[2] * s * hy]).reverse()) }
+  // A batch of strokes between save and restore: ink col, pen width w,
+  // alpha a, round caps if round, along the path that path() lays.
+  function strokes (col, w, a, path, round) {
+    g.save(); g.strokeStyle = col; g.lineWidth = pen(w); g.globalAlpha = AM * (a)
+    if (round) g.lineCap = 'round'
+    g.beginPath(); path(); g.stroke(); g.restore()
+  }
   function shadow (x, y, rx, ry) { g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = AM * (0.16); g.fillStyle = '#5a5278'; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fill(); g.restore() }
 
   // ---------- plants ----------
@@ -301,9 +306,7 @@
     ink([ax(0), ax(0.12), ax(0.25)], 1.5, '#5a6a38', { a: 0.75 })
     ink(B.out, 0.7, '#46502c', { closed: true, R, a: front ? 0.85 : 0.6, j: 0.6 })
     ink(B.mid, 0.6, '#46502c', { a: 0.7 })
-    g.save(); g.strokeStyle = '#46502c'; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.4); g.beginPath()
-    for (const side of [B.L, B.Rr]) for (const q of [0.45, 0.78]) { for (let i = 1; i < B.mid.length - 1; i++) { const x = lerp(B.mid[i][0], side[i][0], q), y = lerp(B.mid[i][1], side[i][1], q); if (i === 1) g.moveTo(x, y); else g.lineTo(x, y) } }
-    g.stroke(); g.restore()
+    strokes('#46502c', 0.3, 0.4, () => { for (const side of [B.L, B.Rr]) for (const q of [0.45, 0.78]) { for (let i = 1; i < B.mid.length - 1; i++) { const x = lerp(B.mid[i][0], side[i][0], q), y = lerp(B.mid[i][1], side[i][1], q); if (i === 1) g.moveTo(x, y); else g.lineTo(x, y) } } })
   }
   const SWORD = [[-1.25, -0.5, 0.62, 13], [1.2, 0.5, 0.6, 13], [-0.95, -0.45, 0.75, 15], [0.92, 0.45, 0.78, 15], [-0.68, -0.4, 0.85, 16], [0.66, 0.4, 0.88, 16], [-0.45, -0.38, 0.95, 17], [0.42, 0.35, 0.97, 17], [-0.28, -0.3, 0.9, 15], [0.22, 0.28, 0.9, 15], [-0.05, 0.1, 0.5, 9], [-0.13, -0.35, 1.0, 17], [0.03, 0.2, 1.0, 16], [-0.07, -0.25, 1.0, 16]]
   function crypt (p, seed) {
@@ -328,9 +331,7 @@
     const R = rng(seed), bx = p.x, by = p.y
     // rhizome and its brown root hairs
     ink([[bx - 26, by + 6], [bx - 8, by - 1], [bx + 14, by - 6], [bx + 30, by - 8]], 3, '#3f4a28', { a: 0.8 })
-    g.save(); g.strokeStyle = '#5a3e26'; g.lineWidth = pen(0.35); g.globalAlpha = AM * (0.6); g.beginPath()
-    for (let i = 0; i < 26; i++) { const x = bx - 26 + R() * 56, y = by + 4 - (x - bx) * 0.25; g.moveTo(x, y); g.quadraticCurveTo(x + (R() - 0.5) * 8, y + 6, x + (R() - 0.5) * 12, y + 8 + R() * 10) }
-    g.stroke(); g.restore()
+    strokes('#5a3e26', 0.35, 0.6, () => { for (let i = 0; i < 26; i++) { const x = bx - 26 + R() * 56, y = by + 4 - (x - bx) * 0.25; g.moveTo(x, y); g.quadraticCurveTo(x + (R() - 0.5) * 8, y + 6, x + (R() - 0.5) * 12, y + 8 + R() * 10) } })
     const order = []
     for (let k = 0; k < p.n; k++) order.push([((k + 0.5) / p.n * 2.1 - 1.05 + (R() - 0.5) * 0.12) * p.fan, 0.5 + 0.5 * R(), k, R()])
     order.sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))
@@ -369,18 +370,14 @@
       ink([ax(0), ax(0.2), ax(0.43)], 1.2, '#3a5230', { a: 0.85 })
       ink(B.out, 0.7, '#1c3322', { closed: true, R, a: 0.85, j: 0.4 })
       ink(B.mid, 0.55, '#1c3322', { a: 0.8 })
-      g.save(); g.strokeStyle = '#1c3322'; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.45); g.beginPath()
-      for (let i = 2; i < 10; i += 2) { g.moveTo(B.mid[i][0], B.mid[i][1]); g.lineTo(B.L[i + 2][0], B.L[i + 2][1]); g.moveTo(B.mid[i][0], B.mid[i][1]); g.lineTo(B.Rr[i + 2][0], B.Rr[i + 2][1]) }
-      g.stroke(); g.restore()
+      strokes('#1c3322', 0.3, 0.45, () => { for (let i = 2; i < 10; i += 2) { g.moveTo(B.mid[i][0], B.mid[i][1]); g.lineTo(B.L[i + 2][0], B.L[i + 2][1]); g.moveTo(B.mid[i][0], B.mid[i][1]); g.lineTo(B.Rr[i + 2][0], B.Rr[i + 2][1]) } })
     }
     // a small cream spathe
     const sx = bx + 6, f = blade(u => [sx + u * 5, by - 4 - u * 20], 0.5, 1, 2.6, 0.5, 6)
     ink([[sx, by - 2], [sx + 2, by - 12]], 0.7, '#3a5230'); reserve(f.out, 1, 0); wash(f.out, '#e9e2b8', 0.6); ink(f.out, 0.45, SEPIA, { closed: true, a: 0.7 })
   }
   function rootHairs (pts, col, len) {
-    g.save(); g.strokeStyle = col; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.6); g.beginPath()
-    for (let i = 1; i < pts.length; i++) { const l = len * (1 - 0.5 * i / pts.length), sgn = i % 2 ? 1 : -1; g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i][0] + sgn * l, pts[i][1] + l * 0.5) }
-    g.stroke(); g.restore()
+    strokes(col, 0.3, 0.6, () => { for (let i = 1; i < pts.length; i++) { const l = len * (1 - 0.5 * i / pts.length), sgn = i % 2 ? 1 : -1; g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i][0] + sgn * l, pts[i][1] + l * 0.5) } })
   }
   function frogbit (p, seed) {
     const R = rng(seed), wy = WL
@@ -415,9 +412,7 @@
         const B = blade(ax, 0, 1, 6.5, 0.72, 8)
         reserve(B.out, 0.95, 0); wash(B.out, i % 2 ? '#a9d08a' : '#bcd99a', 0.75)
         ink(B.out, 0.5, '#4f6e40', { closed: true, R, a: 0.8, j: 0.3 })
-        g.save(); g.strokeStyle = '#4f6e40'; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.5); g.beginPath()
-        for (const q of [-0.5, 0, 0.5]) { g.moveTo(B.mid[0][0], B.mid[0][1]); g.lineTo(B.mid[7][0] + (B.L[6][0] - B.mid[6][0]) * q, B.mid[7][1] + (B.L[6][1] - B.mid[6][1]) * q) }
-        g.stroke(); g.restore()
+        strokes('#4f6e40', 0.3, 0.5, () => { for (const q of [-0.5, 0, 0.5]) { g.moveTo(B.mid[0][0], B.mid[0][1]); g.lineTo(B.mid[7][0] + (B.L[6][0] - B.mid[6][0]) * q, B.mid[7][1] + (B.L[6][1] - B.mid[6][1]) * q) } })
       }
     }
   }
@@ -525,7 +520,7 @@
   }
   function betta (f, k) {
     const s = f.s, red = f.variant.indexOf('red') === 0, fl = f.flare || 0, flare = fl > 0.5, R = rng(100 + k), ph = k * 1.7 + 1
-    begin(f, flare ? Math.sin(t * 6) * 0.9 : Math.sin(t * 0.5) * 1.5, flare ? Math.sin(t * 4.3) * 0.8 : Math.sin(t * 0.9) * 2)
+    begin(f)
     const cb = red ? '#c62a22' : '#2a55ac', cf = red ? '#e24a32' : '#2a9cc6', cf2 = red ? '#a01428' : '#2436a6', inkc = red ? '#5a181a' : '#1a2452'
     const X = u => (0.45 - u) * s
     const prof = [[0, 0.012, 0.02], [0.045, 0.066, 0.06], [0.14, 0.12, 0.112], [0.3, 0.152, 0.15], [0.5, 0.126, 0.13], [0.66, 0.086, 0.09], [0.8, 0.06, 0.06]]
@@ -559,9 +554,7 @@
       reserve(beard, 0.9, 1.5); wash(beard, '#2e0a12', 0.9); ink(beard, 0.8, '#22080e', { closed: true, R })
       const op = [[X(0.135), -0.2 * s], [X(0.2), -0.15 * s], [X(0.245), -0.02 * s], [X(0.22), 0.13 * s], [X(0.15), 0.23 * s], [X(0.165), 0.1 * s], [X(0.185), 0.0], [X(0.15), -0.1 * s]]
       reserve(op, 0.95, 1.5); wash(op, '#8a1020', 0.85); wash([[X(0.165), -0.13 * s], [X(0.215), -0.03 * s], [X(0.19), 0.12 * s], [X(0.19), 0]], '#2a0810', 0.55, { edge: 0 })
-      g.save(); g.strokeStyle = '#2a0810'; g.lineWidth = pen(0.35); g.globalAlpha = AM * (0.7); g.beginPath()
-      for (let i = 0; i < 7; i++) { const v = i / 6, yy = lerp(-0.15, 0.17, v) * s; g.moveTo(X(0.165), yy * 0.75); g.lineTo(X(0.2 + 0.04 * Math.sin(v * Math.PI)), yy) }
-      g.stroke(); g.restore()
+      strokes('#2a0810', 0.35, 0.7, () => { for (let i = 0; i < 7; i++) { const v = i / 6, yy = lerp(-0.15, 0.17, v) * s; g.moveTo(X(0.165), yy * 0.75); g.lineTo(X(0.2 + 0.04 * Math.sin(v * Math.PI)), yy) } })
       ink(op, 1.0, '#3a0a12', { closed: true, R })
     } else {
       ink([[X(0.145), -0.09 * s], [X(0.18), 0], [X(0.15), 0.1 * s]], 0.7, inkc)
@@ -581,7 +574,7 @@
   function guppy (f, k) {
     const s = f.s, R = rng(200 + k), ph = k * 2.3
     if (f.variant === 'fry') {
-      begin(f, Math.sin(t * 1.3 + ph) * 2, Math.cos(t * 1.7 + ph) * 1.2)
+      begin(f)
       const b = [[0.5 * s, 0], [0.3 * s, -0.14 * s], [-0.1 * s, -0.1 * s], [-0.5 * s, -0.03 * s], [-0.5 * s, 0.03 * s], [-0.1 * s, 0.12 * s], [0.3 * s, 0.15 * s]]
       const tl = fan(-0.5 * s, -0.03 * s, -0.5 * s, 0.03 * s, -0.6, 0.6, u => s * 0.34, 4, ph)
       drawFan(tl, '#cfccb6', 0.4, { res: 0.6, w: 0.35 })
@@ -590,18 +583,18 @@
       g.restore(); return
     }
     const q = GUP[f.variant] || GUP['female-grey'], fem = !!q.fem, flee = f.pose === 'fleeing'
-    begin(f, flee ? Math.sin(t * 2.2 + ph) * 2.5 : Math.sin(t * 0.8) * 1.5, Math.cos(t * 1.9 + ph) * 1.6)
+    begin(f)
     const X = u => (0.5 - u) * s
     const prof = fem
       ? [[0, 0.01, 0.035], [0.06, 0.09, 0.09], [0.25, 0.16, 0.2], [0.5, 0.16, 0.25], [0.75, 0.1, 0.13], [1, 0.075, 0.075]]
       : [[0, 0.01, 0.035], [0.06, 0.09, 0.085], [0.25, 0.15, 0.17], [0.5, 0.145, 0.165], [0.75, 0.095, 0.1], [1, 0.075, 0.075]]
     const body = bodyOf(prof, X, s, 1)
     const wag = (flee ? 0.3 : 0.14) * Math.sin(f.wag)
-    if (flee) { g.save(); g.strokeStyle = '#6a6a78'; g.lineWidth = pen(0.4); g.globalAlpha = AM * (0.35); g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 3; i++) { const y = (i - 1) * 0.16 * s, x = X(1) - (fem ? 0.5 : 0.9) * s - R() * 3; g.moveTo(x, y); g.lineTo(x - (0.25 + R() * 0.3) * s, y + (i - 1)) } g.stroke(); g.restore() }
+    if (flee) strokes('#6a6a78', 0.4, 0.35, () => { for (let i = 0; i < 3; i++) { const y = (i - 1) * 0.16 * s, x = X(1) - (fem ? 0.5 : 0.9) * s - R() * 3; g.moveTo(x, y); g.lineTo(x - (0.25 + R() * 0.3) * s, y + (i - 1)) } }, true)
     const tail = fan(X(0.99), -0.07 * s, X(0.99), 0.07 * s, -0.72 + wag, 0.72 + wag, u => s * (fem ? 0.3 + 0.12 * Math.sin(u * Math.PI) : 0.66 + 0.1 * Math.sin(u * Math.PI)), 10, ph, 0.03)
     drawFan(tail, q.t, fem ? 0.35 : 0.7, { res: 0.75, col2: q.t2, R, inkc: fem ? '#5a5a66' : INDIGO })
     if (q.dots) for (let i = 0; i < 26; i++) { const a = Math.floor(R() * 10), u = 0.25 + R() * 0.7; dot(lerp(tail.roots[a][0], tail.tips[a][0], u), lerp(tail.roots[a][1], tail.tips[a][1], u), 0.45, '#1c2a5a', 0.75) }
-    if (q.cobra) { g.save(); g.strokeStyle = '#3a2a14'; g.lineWidth = pen(0.55); g.globalAlpha = AM * (0.75); g.beginPath(); for (let j = 0; j < 4; j++) { const u = 0.28 + j * 0.2; for (let a = 0; a < 10; a += 2) { g.moveTo(lerp(tail.roots[a][0], tail.tips[a][0], u), lerp(tail.roots[a][1], tail.tips[a][1], u)); g.lineTo(lerp(tail.roots[a + 1][0], tail.tips[a + 1][0], u + 0.06), lerp(tail.roots[a + 1][1], tail.tips[a + 1][1], u + 0.06)) } } g.stroke(); g.restore() }
+    if (q.cobra) strokes('#3a2a14', 0.55, 0.75, () => { for (let j = 0; j < 4; j++) { const u = 0.28 + j * 0.2; for (let a = 0; a < 10; a += 2) { g.moveTo(lerp(tail.roots[a][0], tail.tips[a][0], u), lerp(tail.roots[a][1], tail.tips[a][1], u)); g.lineTo(lerp(tail.roots[a + 1][0], tail.tips[a + 1][0], u + 0.06), lerp(tail.roots[a + 1][1], tail.tips[a + 1][1], u + 0.06)) } } })
     const dor = fan(X(0.48), -0.145 * s, X(0.68), -0.11 * s, -1.05 + wag * 0.5, -0.4 + wag * 0.5, u => s * (fem ? 0.15 : 0.24 + 0.2 * u), 5, ph + 1)
     drawFan(dor, q.t, fem ? 0.35 : 0.7, { res: 0.7, R })
     if (fem) drawFan(fan(X(0.6), 0.22 * s, X(0.7), 0.15 * s, 1.2, 0.6, u => s * 0.13, 3, ph), q.t, 0.35, { res: 0.6 })
@@ -622,15 +615,13 @@
   }
   function cory (f, k) {
     const s = f.s, v = f.variant, R = rng(400 + k), py = v === 'pygmy', dash = f.pose === 'dash-to-surface'
-    let ox = 0, oy = 0
-    if (f.pose === 'hovering') { ox = Math.sin(t * 1.1 + k) * 2; oy = Math.cos(t * 1.7 + k) * 1.5 } else if (dash) { const d = Math.sin(t * 1.4) * 5; ox = d * 0.6; oy = -d * 0.8 } else if (f.pose === 'sifting') oy = Math.abs(Math.sin(t * 3 + k)) * 0.8
-    begin(f, ox, oy)
+    begin(f)
     const X = u => (0.46 - u) * s, hy = py ? 0.72 : 1
     const prof = [[0, 0.0, 0.09], [0.05, 0.1, 0.13], [0.16, 0.2, 0.155], [0.32, 0.245, 0.165], [0.52, 0.2, 0.15], [0.68, 0.12, 0.11], [0.78, 0.075, 0.07]]
     const body = bodyOf(prof, X, s, hy)
     const col = v === 'panda' ? '#ecd2b2' : v === 'bronze' ? '#a08e52' : '#d2d2c2', fc = v === 'panda' ? '#e6d8c0' : v === 'bronze' ? '#b8a878' : '#d8d8cc'
     if (!dash && f.pose !== 'hovering') shadow(0, 0.2 * s, 0.5 * s, 0.05 * s)
-    if (dash) { g.save(); g.strokeStyle = '#6a6a78'; g.lineWidth = pen(0.4); g.globalAlpha = AM * (0.4); g.beginPath(); for (let i = 0; i < 3; i++) { g.moveTo(X(1.15), (i - 1) * 0.12 * s); g.lineTo(X(1.5 + R() * 0.2), (i - 1) * 0.14 * s) } g.stroke(); g.restore() }
+    if (dash) strokes('#6a6a78', 0.4, 0.4, () => { for (let i = 0; i < 3; i++) { g.moveTo(X(1.15), (i - 1) * 0.12 * s); g.lineTo(X(1.5 + R() * 0.2), (i - 1) * 0.14 * s) } })
     const wag = 0.16 * Math.sin(t * (dash ? 12 : 3) + k), fo = { res: 0.8, R, inkc: SEPIA }
     const lobe = u => s * (0.2 + 0.13 * Math.sin(u * Math.PI))
     drawFan(fan(X(0.77), -0.055 * s * hy, X(0.77), 0, -0.8 + wag, -0.15 + wag, lobe, 4, 0), fc, 0.5, fo)
@@ -672,7 +663,7 @@
   }
   function pleco (f, k) {
     const s = f.s, v = f.variant, clown = v === 'clown', juv = v.indexOf('juvenile') > 0, R = rng(500 + k)
-    begin(f, 0, Math.sin(t * 1.2 + k) * 0.3)
+    begin(f)
     const X = u => (0.46 - u) * s
     const prof = [[0, 0.0, 0.07], [0.05, 0.075, 0.085], [0.18, 0.145, 0.09], [0.33, 0.17, 0.09], [0.55, 0.115, 0.08], [0.72, 0.07, 0.06], [0.8, 0.055, 0.05]]
     const body = bodyOf(prof, X, s, 1), col = clown ? '#eaa244' : '#74603f', fc = clown ? '#e8aa58' : '#8a7550'
@@ -713,7 +704,7 @@
   const SHELL = { gold: ['#ecbc3c', '#b87a1e', '#f2deb0'], blue: ['#8196ba', '#44587e', '#444a60'], ivory: ['#f0e8d2', '#c8b690', '#f5e8cf'] }
   function mystery (f, k) {
     const s = f.s, c = SHELL[f.variant] || SHELL.gold, R = rng(600 + k), para = f.pose === 'parasnailing'
-    begin(f, para ? Math.sin(t * 0.45) * 4 : 0, para ? Math.sin(t * 0.6) * 5 : 0, para ? Math.sin(t * 0.7) * 0.18 : 0)
+    begin(f, para ? Math.sin(t * 0.7) * 0.18 : 0)
     const wv = para ? 1.3 : 1, fl = Math.sin(t * 1.4 + k) * 0.02 * s
     if (f.pose === 'crawling') shadow(0, 0.46 * s, 0.6 * s, 0.05 * s)
     const foot = [[-0.5 * s * wv, 0.4 * s], [-0.3 * s * wv, 0.28 * s], [0.2 * s, 0.25 * s], [0.5 * s * wv, 0.28 * s + fl], [0.7 * s * wv, 0.4 * s - fl], [0.3 * s * wv, 0.45 * s + (para ? 0.04 * s : 0)], [-0.3 * s * wv, 0.45 * s]]
@@ -732,9 +723,7 @@
     wash([[-0.4 * s, 0.1 * s], [-0.1 * s, 0.3 * s], [0.25 * s, 0.25 * s], [0.4 * s, 0], [0.2 * s, 0.14 * s], [-0.1 * s, 0.16 * s]], c[1], 0.5, { edge: 0 })
     reserve(blob(-0.14 * s, -0.27 * s, 0.13 * s, 0.07 * s, 7, null, 0, -0.5), 0.6, 0)
     ink(sh, 0.9, SEPIA, { closed: true, R, j: 0.35 })
-    g.save(); g.strokeStyle = SEPIA; g.lineWidth = pen(0.3); g.globalAlpha = AM * (0.45); g.beginPath()
-    for (let i = 0; i < 4; i++) g.ellipse(0.18 * s - i * 0.11 * s, -0.06 * s, 0.2 * s, 0.4 * s, 0.25, -1.2 - i * 0.05, 1.1)
-    g.stroke(); g.restore()
+    strokes(SEPIA, 0.3, 0.45, () => { for (let i = 0; i < 4; i++) g.ellipse(0.18 * s - i * 0.11 * s, -0.06 * s, 0.2 * s, 0.4 * s, 0.25, -1.2 - i * 0.05, 1.1) })
     ink([[0.36 * s, -0.24 * s], [0.44 * s, 0.02 * s], [0.3 * s, 0.24 * s]], 1.1, SEPIA)
     if (para) { g.save(); g.strokeStyle = INDIGO; g.lineCap = 'round'; g.lineWidth = pen(0.8); g.globalAlpha = AM * (0.75); g.beginPath(); for (let i = 0; i < 5; i++) { const x = (i - 2) * 0.22 * s, y = (-0.62 - 0.1 * Math.cos((i - 2) * 0.8)) * s; g.moveTo(x, y); g.lineTo(x + Math.sin(t * 3 + i) * 0.02 * s, y - (0.3 + 0.12 * (i % 2)) * s) } g.stroke(); g.restore() }
     g.restore()
@@ -782,16 +771,14 @@
     const s = f.s, v = f.variant, R = rng(700 + k), molt = v === 'molt', amano = v === 'amano', blue = v === 'blue-dream', swim = f.pose === 'swimming'
     const col = amano ? '#b4b29c' : blue ? '#2448ac' : '#dc3228', inkc = molt ? '#8c8c94' : amano ? '#5a5444' : blue ? '#141e4c' : '#7a1616'
     const a = molt ? 0 : amano ? 0.45 : 0.82, ia = molt ? 0.55 : 0.9, lw = Math.max(0.35, s * 0.028)
-    begin(f, swim ? Math.sin(t * 1.5) * 3 : 0, swim ? Math.cos(t * 2.1) * 2 : 0)
+    begin(f)
     if (f.pose === 'in-cholla') { g.beginPath(); g.rect(-0.12 * s, -s, 2 * s, 2 * s); g.clip() }
     const pw = Math.sin(t * 6 + k) * 0.03 * s
     // feelers
     const an = [[[0.4 * s, -0.03 * s], [0.8 * s, -0.3 * s + pw], [0.55 * s, -0.75 * s + pw * 2]], [[0.42 * s, 0], [0.95 * s, -0.1 * s - pw], [1.25 * s, 0.18 * s - pw * 2]], [[0.42 * s, -0.01 * s], [0.6 * s, -0.12 * s], [0.72 * s, -0.1 * s]], [[0.42 * s, 0.01 * s], [0.62 * s, 0.0], [0.74 * s, 0.05 * s]]]
     for (const q of an) ink(q, lw * 0.9, inkc, { a: ia * 0.85 })
     // walking legs and swimmerets
-    g.save(); g.strokeStyle = inkc; g.lineWidth = pen(lw); g.globalAlpha = AM * (ia * 0.85); g.lineCap = 'round'; g.beginPath()
-    for (let i = 0; i < 5; i++) { const x = 0.32 * s - i * 0.075 * s, w = Math.sin(t * (swim ? 9 : 4) + i * 1.3 + k) * 0.035 * s; g.moveTo(x, 0.07 * s); g.lineTo(x + 0.05 * s + w * 0.5, 0.17 * s); g.lineTo(x + 0.01 * s + w, (swim ? 0.22 : 0.29) * s) }
-    g.stroke(); g.restore()
+    strokes(inkc, lw, ia * 0.85, () => { for (let i = 0; i < 5; i++) { const x = 0.32 * s - i * 0.075 * s, w = Math.sin(t * (swim ? 9 : 4) + i * 1.3 + k) * 0.035 * s; g.moveTo(x, 0.07 * s); g.lineTo(x + 0.05 * s + w * 0.5, 0.17 * s); g.lineTo(x + 0.01 * s + w, (swim ? 0.22 : 0.29) * s) } }, true)
     // abdomen: six plates along a curl
     const curl = f.flick ? 0.36 : swim ? 0.1 : molt ? 0.26 : 0.2
     let px = -0.02 * s, py = -0.015 * s, th = 0.05
@@ -800,9 +787,7 @@
     const tf = fan(px - Math.cos(th) * 0.03 * s, py + Math.sin(th) * 0.03 * s - 0.02 * s, px - Math.cos(th) * 0.03 * s, py + Math.sin(th) * 0.03 * s + 0.02 * s, th - 0.5, th + 0.5, u => s * 0.13, 3, 0)
     if (molt) reserve(tf.roots.concat(tf.tips.slice().reverse()), 0.6, 0, true); else drawFan(tf, col, a, { res: 0.8, inkc, w: lw })
     if (molt) ink(tf.tips, lw, inkc, { a: ia })
-    g.save(); g.strokeStyle = inkc; g.lineWidth = pen(lw * 0.8); g.globalAlpha = AM * (ia * 0.7); g.beginPath()
-    for (let i = 0; i < 5; i++) { const q = segs[i], w = Math.sin(t * (swim ? 12 : 3) + i) * 0.02 * s; g.moveTo(q[0] + Math.sin(q[2]) * 0.07 * s, q[1] + Math.cos(q[2]) * 0.07 * s); g.lineTo(q[0] + Math.sin(q[2]) * 0.15 * s - 0.03 * s + w, q[1] + Math.cos(q[2]) * 0.15 * s) }
-    g.stroke(); g.restore()
+    strokes(inkc, lw * 0.8, ia * 0.7, () => { for (let i = 0; i < 5; i++) { const q = segs[i], w = Math.sin(t * (swim ? 12 : 3) + i) * 0.02 * s; g.moveTo(q[0] + Math.sin(q[2]) * 0.07 * s, q[1] + Math.cos(q[2]) * 0.07 * s); g.lineTo(q[0] + Math.sin(q[2]) * 0.15 * s - 0.03 * s + w, q[1] + Math.cos(q[2]) * 0.15 * s) } })
     for (let i = 5; i >= 0; i--) {
       const q = segs[i], e = blob(q[0], q[1], 0.07 * s, (0.105 - 0.011 * i) * s, 8, null, 0, -q[2])
       reserve(e, molt ? 0.6 : 0.9, molt ? 0 : 1.2); if (!molt) wash(e, col, a, { edge: 0.5, dx: 0.3, dy: 0.3 }); ink(e, lw, inkc, { closed: true, a: ia })
@@ -821,7 +806,7 @@
   }
   function scud (f, k) {
     const s = f.s, side = f.pose !== 'curled'
-    begin(f, side ? Math.sin(t * 1.2) * 3 : 0, side ? Math.cos(t * 1.6) * 1.5 : 0, Math.sin(t * 4 + k * 1.9) * (side ? 0.3 : 0.12))
+    begin(f, Math.sin(t * 4 + k * 1.9) * (side ? 0.3 : 0.12))
     const a1 = side ? -2.5 : -3.7, r = 0.42 * s, arc = [], out = []
     for (let i = 0; i <= 8; i++) { const a = lerp(0.5, a1, i / 8); arc.push([Math.cos(a) * r, Math.sin(a) * r]); out.push([Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3]) }
     g.save(); g.lineCap = 'round'; g.strokeStyle = PAPER; g.lineWidth = pen(0.46 * s); g.beginPath(); sm(arc); g.stroke()
@@ -970,9 +955,7 @@
     reserve(b, 0.98, 0); wash(b, '#5a9442', 0.85)
     wash(blob(p.x + 3, p.y + 4, p.r * 0.75, p.r * 0.6, 9, R, 0.2), '#2c5e2e', 0.4, { edge: 0 })
     reserve(blob(p.x - 5, p.y - 6, 4.5, 2.5, 7, null, 0, -0.6), 0.45, 0)
-    g.save(); g.strokeStyle = '#2c4e24'; g.lineWidth = pen(0.35); g.globalAlpha = AM * (0.65); g.beginPath()
-    for (let i = 0; i < 150; i++) { const a = R() * TAU, d = (i < 70 ? 1 : Math.sqrt(R())) * p.r, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.96, l = 1.2 + R() * 2; g.moveTo(x, y); g.lineTo(x + Math.cos(a + (R() - 0.5)) * l, y + Math.sin(a + (R() - 0.5)) * l) }
-    g.stroke(); g.restore()
+    strokes('#2c4e24', 0.35, 0.65, () => { for (let i = 0; i < 150; i++) { const a = R() * TAU, d = (i < 70 ? 1 : Math.sqrt(R())) * p.r, x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d * 0.96, l = 1.2 + R() * 2; g.moveTo(x, y); g.lineTo(x + Math.cos(a + (R() - 0.5)) * l, y + Math.sin(a + (R() - 0.5)) * l) } })
   }
   function sponge (h) {
     const R = rng(51), x0 = h.x - h.w / 2, x1 = h.x + h.w / 2, y0 = h.y - h.h / 2, y1 = h.y + h.h / 2, gy = GY(h.x) + 6
@@ -1005,9 +988,7 @@
     reserve(tube, 0.9, 0); wash(tube, '#cfe2de', 0.45)
     g.save(); g.strokeStyle = '#cc2a2a'; g.lineCap = 'round'; g.lineWidth = pen(1.3); g.globalAlpha = AM * (0.9); g.beginPath(); g.moveTo(x - 0.6, yb - 6); g.lineTo(x - 0.6, y + h.h * 0.42); g.stroke(); g.restore()
     dot(x - 0.3, yb - 5, 2, '#cc2a2a', 0.9)
-    g.save(); g.strokeStyle = INDIGO; g.lineWidth = pen(0.35); g.globalAlpha = AM * (0.8); g.beginPath()
-    for (let i = 0; i < 12; i++) { const ty = y + 9 + i * 4.2; g.moveTo(x + 0.6, ty); g.lineTo(x + (i % 4 === 0 ? 2.9 : 2), ty) }
-    g.stroke(); g.restore()
+    strokes(INDIGO, 0.35, 0.8, () => { for (let i = 0; i < 12; i++) { const ty = y + 9 + i * 4.2; g.moveTo(x + 0.6, ty); g.lineTo(x + (i % 4 === 0 ? 2.9 : 2), ty) } })
     ink(tube, 0.8, INDIGO, { closed: true, R, j: 0.3 })
   }
   function eggs (h) {
@@ -1461,13 +1442,9 @@
   // Facing, eased through a turn and held while the animal hangs still,
   // and the pitch of its swimming.
   function turn (st, vx, vz, dt, most, face) {
-    if (face) st.tgt = face
-    else if (vx > 0.6) st.tgt = 1
-    else if (vx < -0.6) st.tgt = -1
-    st.dir = clamp(st.dir + clamp(st.tgt - st.dir, -8 * dt, 8 * dt), -1, 1)
     const sp = Math.hypot(vx, vz)
-    const want = sp > 0.4 ? clamp(-Math.atan2(vz, Math.abs(vx) + 0.25 * sp), -most, most) : 0
-    st.rot += (want - st.rot) * Math.min(1, 7 * dt)
+    const dir = face || (vx > 0.6 ? 1 : vx < -0.6 ? -1 : st.tgt)
+    ease(st, dir, sp > 0.4 ? clamp(-Math.atan2(vz, Math.abs(vx) + 0.25 * sp), -most, most) : 0, dt, 7)
   }
   const ease = (st, dir, rot, dt, rate) => {
     st.tgt = dir
@@ -1762,21 +1739,14 @@
       const pose = (f.pose || '') + (f.flick ? 'f' : '') + (f.carry ? 'c' : '') + (f.flare > 0.5 ? 'F' : '')
       if (e.pose === null || pose !== e.pose || (frame + it.k) % sp.every === 0) {
         const keep = g
-        const x = f.x
-        const y = f.y
-        const d = f.dir
-        const r = f.rot
+        const was = { x: f.x, y: f.y, dir: f.dir, rot: f.rot }
         g = e.g
         g.setTransform(1, 0, 0, 1, 0, 0)
         g.clearRect(0, 0, e.pw, e.ph)
         g.setTransform(sc, 0, 0, sc, e.ox, e.oy)
-        f.x = f.y = f.rot = 0
-        f.dir = 1
+        Object.assign(f, { x: 0, y: 0, dir: 1, rot: 0 })
         it.fn(f, it.k)
-        f.x = x
-        f.y = y
-        f.dir = d
-        f.rot = r
+        Object.assign(f, was)
         g = keep
         e.at = frame
         e.pose = pose

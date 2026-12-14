@@ -691,7 +691,6 @@
     const rnd = F.rng(seed)
     const W = world(rnd)
     const flock = W.flock
-    const back = W.back
     let cw = 0
     let ch = 0
     let fo = 1
@@ -716,13 +715,11 @@
     let PY = 0
     let PD = 0
     function project (x, y, z) {
-      const dx = x
-      const dy = y
       const dz = z - ez
-      PD = dx * fw[0] + dy * fw[1] + dz * fw[2]
+      PD = x * fw[0] + y * fw[1] + dz * fw[2]
       if (PD < 0.05) return false
-      PX = cw / 2 + fo * (dx * rt[0] + dy * rt[1]) / PD
-      PY = ch / 2 - fo * (dx * up[0] + dy * up[1] + dz * up[2]) / PD
+      PX = cw / 2 + fo * (x * rt[0] + y * rt[1]) / PD
+      PY = ch / 2 - fo * (x * up[0] + y * up[1] + dz * up[2]) / PD
       return true
     }
     function frame () {
@@ -871,14 +868,12 @@
         const u = age / 1.4
         const a = (1 - u) * (1 - u)
         // Soft luminous glint flash + dispersing silver micro-bubble flecks
-        if (glintSp) {
-          const gr = 12 + 20 * u
-          g.save()
-          g.globalCompositeOperation = 'lighter'
-          g.globalAlpha = 0.55 * a
-          g.drawImage(glintSp, PX - gr, PY - gr, gr * 2, gr * 2)
-          g.restore()
-        }
+        const gr = 12 + 20 * u
+        g.save()
+        g.globalCompositeOperation = 'lighter'
+        g.globalAlpha = 0.55 * a
+        g.drawImage(glintSp, PX - gr, PY - gr, gr * 2, gr * 2)
+        g.restore()
         g.fillStyle = `hsla(${m.hue}, 76%, 78%, ${(0.72 * a).toFixed(3)})`
         for (let q = 0; q < 8; q++) {
           const ang = q * TAU / 8 + m.t * 3
@@ -995,7 +990,6 @@
 
     // Pre-rendered volumetric soft Gaussian sunbeam shaft & silver diamond glint sprites
     const beamSp = (() => {
-      if (typeof document === 'undefined') return null
       const c = document.createElement('canvas')
       c.width = 64
       c.height = 192
@@ -1020,7 +1014,6 @@
       return c
     })()
     const glintSp = (() => {
-      if (typeof document === 'undefined') return null
       const c = document.createElement('canvas')
       c.width = c.height = 24
       const gg = c.getContext('2d', { willReadFrequently: true })
@@ -1095,7 +1088,7 @@
         const cMod = 0.55 + 0.85 * causticAt(tx, ty)
         const flick = 0.62 + 0.38 * Math.sin(chop * 1.5 * s.f + s.ph)
         const al = clamp(0.24 * light * flick * cMod * Math.exp(-d0 / (2.1 * VIS)), 0, 0.46)
-        if (al < 0.006 || !beamSp) continue
+        if (al < 0.006) continue
         g.save()
         g.translate(x0, y0)
         g.rotate(Math.atan2(ly, lx) - Math.PI / 2)
@@ -1155,10 +1148,9 @@
       }
       const P = flock.pos
       const V = flock.vel
-      const B = back
+      const B = W.back
       const ex = 0
       const ey = 0
-      const ezz = ez
       const nb = BANDS.length - 1
       const band = d => { let k = 0; while (k < nb - 1 && d < BANDS[k + 1]) k++; return k }
       // The band as a fraction, k + how far through it d has come, so a
@@ -1180,7 +1172,7 @@
         const sz = ux * B[j + 1] - uy * B[j]
         let vx = ex - P[j]
         let vy = ey - P[j + 1]
-        let vz = ezz - P[j + 2]
+        let vz = ez - P[j + 2]
         const vl = Math.hypot(vx, vy, vz) || 1
         vx /= vl
         vy /= vl
@@ -1239,8 +1231,7 @@
       }
       // The predators into their bands.
       const qs = flock.predators.map(q => ({ q, d: Math.hypot(q.x, q.y, q.z - ez) })).sort((a, b) => b.d - a.d)
-      const c = W.centre()
-      const cs = Math.max(0.05, (c.z - ez) / (Math.hypot(c.x, c.y, c.z - ez) || 1))
+      const cs = Math.max(0.05, (sc0.z - ez) / (Math.hypot(sc0.x, sc0.y, sc0.z - ez) || 1))
       // The far layer is cleared and drawn only within the box its fish
       // and predators fill.
       for (const { q, d } of qs) if (band(d) < FAR && project(q.x, q.y, q.z)) grow(PX, PY, KIND[q.kind].len * 1.4 * fo / PD)
@@ -1304,7 +1295,7 @@
         for (const { q, d } of qs) if (band(d) === k) predator(fg, q, light)
       }
       // Sparkling additive diamond specular glints across flashing sardine flanks
-      if (glintSp && glints.length) {
+      if (glints.length) {
         g.save()
         g.globalCompositeOperation = 'lighter'
         for (let m = 0; m < glints.length; m += 3) {

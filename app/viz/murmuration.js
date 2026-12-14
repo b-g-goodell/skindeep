@@ -115,6 +115,35 @@
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
   const rgb = c => `rgb(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])})`
   const rgba = (c, a) => `rgba(${Math.round(c[0])}, ${Math.round(c[1])}, ${Math.round(c[2])}, ${a})`
+  // A gradient given its stops, [offset, colour] each.
+  function colorStops (gr, stops) {
+    for (const [t, col] of stops) gr.addColorStop(t, col)
+    return gr
+  }
+  // A closed polygon through [x, y] points, filled.
+  function fillPoly (c, pts) {
+    c.beginPath()
+    c.moveTo(pts[0][0], pts[0][1])
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1])
+    c.closePath()
+    c.fill()
+  }
+  // A disc of colour col.
+  function disc (c, x, y, r, col) {
+    c.fillStyle = col
+    c.beginPath()
+    c.arc(x, y, r, 0, TAU)
+    c.fill()
+  }
+  // A line stroked from (x0, y0) to (x1, y1), through (cx, cy) as a
+  // quadratic curve's control point when one is given.
+  function stroke (c, x0, y0, x1, y1, cx, cy) {
+    c.beginPath()
+    c.moveTo(x0, y0)
+    if (cx === undefined) c.lineTo(x1, y1)
+    else c.quadraticCurveTo(cx, cy, x1, y1)
+    c.stroke()
+  }
   // The glow's colour, the darkening of the sky's corners by the
   // vignette, and the even steps of the sky's ramp.
   const GLOW = [255, 198, 136]
@@ -154,7 +183,7 @@
   }
 
   // The sky drawn straight into g by gradients, with no dither or
-  // vignette: where no canvas or no ImageData is to be had.
+  // vignette: where no ImageData is to be had.
   function skyDirect (g, s, w, h) {
     const gr = g.createLinearGradient(0, 0, 0, h)
     for (const [t, c] of stops(s)) gr.addColorStop(t, rgb(c))
@@ -162,10 +191,7 @@
     g.fillRect(0, 0, w, h)
     if (s.glow > 0.02) {
       const gx = s.morning ? w * 1.05 : -w * 0.05
-      const gl = g.createRadialGradient(gx, h, 0, gx, h, 0.9 * Math.max(w, h))
-      gl.addColorStop(0, rgba(GLOW, 0.55 * s.glow))
-      gl.addColorStop(1, rgba(GLOW, 0))
-      g.fillStyle = gl
+      g.fillStyle = colorStops(g.createRadialGradient(gx, h, 0, gx, h, 0.9 * Math.max(w, h)), [[0, rgba(GLOW, 0.55 * s.glow)], [1, rgba(GLOW, 0)]])
       g.fillRect(0, 0, w, h)
     }
   }
@@ -290,7 +316,6 @@
     const attacks = []
     const waves = []
     const marks = []
-    const carried = []
     const feathers = []
     let lure = null
     let held = null
@@ -381,13 +406,18 @@
       return best
     }
 
+    // A wave of turning from bird i that reaches the whole flock.
+    function sweep (i, axis, sign, band, w, hue = null, cls = null) {
+      const o = at(i)
+      turned++
+      wave(o, axis, sign, band, w, extent(o), i, hue, cls)
+    }
+
     // The whole flock turns, from bird i, by about a quarter turn, or a
     // half turn when wide.
     function turn (i, hue, wide, cls = null) {
       if (i < 0) return
-      const o = at(i)
-      turned++
-      wave(o, tilt(0.8), rnd() < 0.5 ? -1 : 1, wide ? 1.7 : 0.8, 1.6, extent(o), i, hue, cls)
+      sweep(i, tilt(0.8), rnd() < 0.5 ? -1 : 1, wide ? 1.7 : 0.8, 1.6, hue, cls)
     }
 
     // A falcon of kind k at (x, y, z) in attack a.
@@ -402,7 +432,6 @@
       const K = KIND[q.kind]
       q.phase = p
       q.t0 = clock
-      if (p !== 'dive' && q.trail) q.trail.length = 0
       if (p === 'dive') {
         q.speed = K.speed
         q.accel = K.accelDive
@@ -410,25 +439,22 @@
         q.goal = null
         q.best = Infinity
         q.waved = false
-      } else if (p === 'climb') {
-        q.target = -1
+        return
+      }
+      if (q.trail) q.trail.length = 0
+      q.target = -1
+      q.accel = K.accel
+      q.seen = 1
+      if (p === 'climb') {
         q.speed = 20
-        q.accel = K.accel
-        q.seen = 1
         q.passes++
         const s = Math.hypot(q.vx, q.vy) || 1
         q.goal = { x: q.x + q.vx / s * 40, y: q.y + q.vy / s * 40, z: centre().z + 50 }
       } else if (p === 'wait') {
-        q.target = -1
         q.speed = K.cruise
-        q.accel = K.accel
-        q.seen = 1
         q.wait = 1.5 + 2 * rnd()
       } else if (p === 'leave') {
-        q.target = -1
         q.speed = 22
-        q.accel = K.accel
-        q.seen = 1
         const a = Math.atan2(q.y - HOME.y, q.x - HOME.x)
         q.goal = { x: HOME.x + Math.cos(a) * 600, y: HOME.y + Math.sin(a) * 600, z: q.z + 60 }
       }
@@ -521,21 +547,18 @@
       const hd = heading()
       const i = edgeBird(hd[0], hd[1])
       if (i < 0) return
-      const o = at(i)
       const kind = figureKind++ % 3
       figureSign = -figureSign
-      turned++
       if (kind === 0) {
         // Rolling ribbon fold: tilted axis banks the whole sheet.
-        wave(o, tilt(0.65), figureSign, 0.72, 1.35, extent(o), i, null)
+        sweep(i, tilt(0.65), figureSign, 0.72, 1.35)
       } else if (kind === 1) {
         // Alternating figure-eight S-turn across the clearing.
-        wave(o, tilt(0.35), figureSign, 0.85, 1.4, extent(o), i, null)
+        sweep(i, tilt(0.35), figureSign, 0.85, 1.4)
       } else {
         // Gentle oblique wave lifting and twisting the ribbon.
         const hl = Math.hypot(hd[0], hd[1]) || 1
-        const ax = [-hd[1] / hl * 0.28, hd[0] / hl * 0.28, 1]
-        wave(o, ax, figureSign, 0.65, 1.25, extent(o), i, null)
+        sweep(i, [-hd[1] / hl * 0.28, hd[0] / hl * 0.28, 1], figureSign, 0.65, 1.25)
       }
       nextFigure = clock + 8.5 + 4.5 * rnd()
     }
@@ -566,9 +589,7 @@
             q.waved = true
             const hd = heading()
             const side = hd[0] * (q.y - c.y) - hd[1] * (q.x - c.x)
-            const o = at(i)
-            turned++
-            wave(o, tilt(0.6), side > 0 ? -1 : 1, 0.9, 1.8, extent(o), i, null)
+            sweep(i, tilt(0.6), side > 0 ? -1 : 1, 0.9, 1.8)
           }
           // At the flock it slows to chase through it, the hole open
           // about it.
@@ -600,8 +621,6 @@
       flock.predators.splice(flock.predators.indexOf(q), 1)
       const m = q.attack.members
       m.splice(m.indexOf(q), 1)
-      const k = carried.indexOf(q)
-      if (k >= 0) carried.splice(k, 1)
     }
 
     // The waves' turns, and the hold on the flock's height, as each
@@ -657,9 +676,7 @@
       if ((hd[0] * ox + hd[1] * oy) / od < 0.2) return
       const best = edgeBird(hd[0], hd[1])
       if (best < 0) return
-      const o = at(best)
-      turned++
-      wave(o, tilt(0.3), hd[0] * oy - hd[1] * ox > 0 ? -1 : 1, 1.3, 1.8, extent(o), best, null)
+      sweep(best, tilt(0.3), hd[0] * oy - hd[1] * ox > 0 ? -1 : 1, 1.3, 1.8)
       home = clock + 4
     }
 
@@ -683,7 +700,6 @@
         if (q.trail) q.trail.length = 0
         const a = Math.atan2(q.y - HOME.y, q.x - HOME.x)
         q.goal = { x: HOME.x + Math.cos(a) * 600, y: HOME.y + Math.sin(a) * 600, z: q.z - 30 }
-        carried.push(q)
         for (let f = 0; f < 4; f++) {
           feathers.push({
             x: k.x + (rnd() - 0.5) * 1.2,
@@ -861,11 +877,7 @@
       const sc = document.createElement('canvas')
       sc.width = sc.height = 48
       const sg = sc.getContext('2d', { willReadFrequently: true })
-      const gr = sg.createRadialGradient(24, 24, 0, 24, 24, 24)
-      gr.addColorStop(0, rgba(c, 0.75))
-      gr.addColorStop(0.4, rgba(c, 0.22))
-      gr.addColorStop(1, rgba(c, 0))
-      sg.fillStyle = gr
+      sg.fillStyle = colorStops(sg.createRadialGradient(24, 24, 0, 24, 24, 24), [[0, rgba(c, 0.75)], [0.4, rgba(c, 0.22)], [1, rgba(c, 0)]])
       sg.fillRect(0, 0, 48, 48)
       glowSprites.set(key, sc)
       return sc
@@ -879,11 +891,7 @@
       const pg = pc.getContext('2d', { willReadFrequently: true })
       pg.save()
       pg.scale(1, 0.5)
-      const gr = pg.createRadialGradient(32, 32, 0, 32, 32, 32)
-      gr.addColorStop(0, rgba(c, 1))
-      gr.addColorStop(0.55, rgba(c, 0.45))
-      gr.addColorStop(1, rgba(c, 0))
-      pg.fillStyle = gr
+      pg.fillStyle = colorStops(pg.createRadialGradient(32, 32, 0, 32, 32, 32), [[0, rgba(c, 1)], [0.55, rgba(c, 0.45)], [1, rgba(c, 0)]])
       pg.fillRect(0, 0, 64, 64)
       pg.restore()
       return pc
@@ -891,30 +899,17 @@
 
     // The forest: each pane size and lighting band's layers, painted once.
     let forest = null
-    let forestKey = { w: 0, h: 0, glow: -1, night: -1, morning: null }
+    let forestKey = null
     let cw = 0
     let ch = 0
     let dw = 0
     let dh = 0
     let fo = 1
-    let calm = 0
     let wind = 0
     const mark = {}
     let press = null
     // The sky and drifting high cloud caches.
-    const cache = {
-      c: typeof document !== 'undefined' ? document.createElement('canvas') : null,
-      cloud: typeof document !== 'undefined' ? document.createElement('canvas') : null,
-      w: 0,
-      h: 0,
-      cwCloud: 0,
-      chCloud: 0,
-      zen: null,
-      hor: null,
-      glow: -1,
-      night: -1,
-      morning: null
-    }
+    const cache = { c: document.createElement('canvas'), cloud: document.createElement('canvas') }
     const moved = (p, q) => !q || p.some((v, k) => Math.abs(v - q[k]) >= 1)
 
     // Paint crepuscular rays, low sun halo, crescent moon and static stars
@@ -938,16 +933,8 @@
           const a1 = a0 + spread
           const mid = 0.5 * (a0 + a1)
           const gr = cg.createLinearGradient(gx, h, gx + Math.cos(mid) * R, h + Math.sin(mid) * R)
-          gr.addColorStop(0, rgba(GLOW, baseA * s.glow))
-          gr.addColorStop(0.55, rgba(GLOW, baseA * 0.35 * s.glow))
-          gr.addColorStop(1, rgba(GLOW, 0))
-          cg.fillStyle = gr
-          cg.beginPath()
-          cg.moveTo(gx, h)
-          cg.lineTo(gx + Math.cos(a0) * R, h + Math.sin(a0) * R)
-          cg.lineTo(gx + Math.cos(a1) * R, h + Math.sin(a1) * R)
-          cg.closePath()
-          cg.fill()
+          cg.fillStyle = colorStops(gr, [[0, rgba(GLOW, baseA * s.glow)], [0.55, rgba(GLOW, baseA * 0.35 * s.glow)], [1, rgba(GLOW, 0)]])
+          fillPoly(cg, [[gx, h], [gx + Math.cos(a0) * R, h + Math.sin(a0) * R], [gx + Math.cos(a1) * R, h + Math.sin(a1) * R]])
         }
       }
       // Warm low solar halo peeking above the distant treeline.
@@ -955,11 +942,7 @@
         const sx = s.morning ? w * 0.90 : w * 0.10
         const sy = h * 0.89
         const sr = 0.38 * m
-        const gr = cg.createRadialGradient(sx, sy, 0, sx, sy, sr)
-        gr.addColorStop(0, rgba([255, 232, 186], 0.42 * s.glow))
-        gr.addColorStop(0.35, rgba(GLOW, 0.20 * s.glow))
-        gr.addColorStop(1, rgba(GLOW, 0))
-        cg.fillStyle = gr
+        cg.fillStyle = colorStops(cg.createRadialGradient(sx, sy, 0, sx, sy, sr), [[0, rgba([255, 232, 186], 0.42 * s.glow)], [0.35, rgba(GLOW, 0.20 * s.glow)], [1, rgba(GLOW, 0)]])
         cg.fillRect(0, 0, w, h)
       }
       // First stars in the upper clearing sky at dusk and night.
@@ -968,10 +951,7 @@
           const fade = clamp(1 - st.v / 0.66, 0, 1)
           const a = s.night * fade * (0.28 + 0.52 * Math.min(1, st.r / 1.4))
           if (a < 0.03) continue
-          cg.fillStyle = rgba(st.tint, a)
-          cg.beginPath()
-          cg.arc(st.u * w, st.v * h, st.r * Math.max(0.85, m / 540), 0, TAU)
-          cg.fill()
+          disc(cg, st.u * w, st.v * h, st.r * Math.max(0.85, m / 540), rgba(st.tint, a))
         }
       }
       // Delicate crescent moon high in the open clearing sky, carved on
@@ -982,26 +962,17 @@
         const my = h * 0.16
         const mr = Math.max(5.5, m * 0.021)
         const halo = cg.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 4.4)
-        halo.addColorStop(0, rgba([214, 228, 250], 0.18 * vis))
-        halo.addColorStop(0.5, rgba([188, 206, 240], 0.05 * vis))
-        halo.addColorStop(1, rgba([188, 206, 240], 0))
-        cg.fillStyle = halo
+        cg.fillStyle = colorStops(halo, [[0, rgba([214, 228, 250], 0.18 * vis)], [0.5, rgba([188, 206, 240], 0.05 * vis)], [1, rgba([188, 206, 240], 0)]])
         cg.fillRect(mx - mr * 4.5, my - mr * 4.5, mr * 9, mr * 9)
         const sz = Math.max(16, Math.ceil(mr * 3))
         const mc = document.createElement('canvas')
         mc.width = mc.height = sz
         const mg = mc.getContext('2d', { willReadFrequently: true })
         const cx = sz * 0.5
-        mg.fillStyle = rgba([240, 246, 255], 0.90 * vis)
-        mg.beginPath()
-        mg.arc(cx, cx, mr, 0, TAU)
-        mg.fill()
+        disc(mg, cx, cx, mr, rgba([240, 246, 255], 0.90 * vis))
         mg.globalCompositeOperation = 'destination-out'
         const off = s.morning ? -0.44 : 0.44
-        mg.fillStyle = 'rgba(0, 0, 0, 1)'
-        mg.beginPath()
-        mg.arc(cx + off * mr, cx - 0.18 * mr, mr * 0.92, 0, TAU)
-        mg.fill()
+        disc(mg, cx + off * mr, cx - 0.18 * mr, mr * 0.92, 'rgba(0, 0, 0, 1)')
         cg.drawImage(mc, mx - cx, my - cx)
       }
     }
@@ -1010,13 +981,11 @@
     // cache.cloud with wide sky gaps and gentle natural slant.
     function paintClouds (s, w, h) {
       const C = cache.cloud
-      if (!C) return
       const cwCloud = Math.max(16, Math.ceil(w * 1.5))
       const chCloud = Math.max(16, Math.ceil(h * 0.65))
       C.width = cwCloud
       C.height = chCloud
       cache.cwCloud = cwCloud
-      cache.chCloud = chCloud
       const cg = C.getContext('2d', { willReadFrequently: true })
       cg.clearRect(0, 0, cwCloud, chCloud)
       const cr = F.rng(seed ^ 0x7f4a7c15)
@@ -1064,7 +1033,6 @@
     // a stop or the glow or night depth has moved or the pane has resized.
     function drawSky (s, w, h) {
       const C = cache.c
-      if (!C) return skyDirect(g, s, w, h)
       const glow = s.glow > 0.02 ? 0.55 * 255 * s.glow : 0
       if (cache.w !== w || cache.h !== h || moved(s.zen, cache.zen) || moved(s.hor, cache.hor) || Math.abs(glow - cache.glow) >= 1 || Math.abs(s.night - cache.night) >= 0.03 || s.morning !== cache.morning) {
         C.width = w
@@ -1085,22 +1053,14 @@
           const pulse = 0.5 + 0.5 * Math.sin(wind * 1.15 + st.ph)
           const a = s.night * fade * 0.55 * pulse
           if (a < 0.04) continue
-          const sx = st.u * w
-          const sy = st.v * h
-          const r = st.r * scale * (1.1 + 0.45 * pulse)
-          g.fillStyle = rgba(st.tint, a)
-          g.beginPath()
-          g.arc(sx, sy, r, 0, TAU)
-          g.fill()
+          disc(g, st.u * w, st.v * h, st.r * scale * (1.1 + 0.45 * pulse), rgba(st.tint, a))
         }
       }
       // Seamless drifting high cloud layer.
-      if (cache.cloud && cache.cwCloud > 0) {
-        const cwCloud = cache.cwCloud
-        const ox = ((wind * 2.4) % cwCloud + cwCloud) % cwCloud
-        g.drawImage(cache.cloud, -ox, 0)
-        if (cwCloud - ox < w) g.drawImage(cache.cloud, cwCloud - ox, 0)
-      }
+      const cwCloud = cache.cwCloud
+      const ox = ((wind * 2.4) % cwCloud + cwCloud) % cwCloud
+      g.drawImage(cache.cloud, -ox, 0)
+      if (cwCloud - ox < w) g.drawImage(cache.cloud, cwCloud - ox, 0)
     }
 
     // Zero-allocation scalar camera projection for the hot speck loop,
@@ -1191,31 +1151,16 @@
           const [, pyTop] = project(x, y, top + 1.5)
           if (fr() < 0.42) {
             // Tapered conifer spire down into the treeline ridge.
-            sg.beginPath()
-            sg.moveTo(bx, pyTop)
-            sg.lineTo(bx + r * 0.95, Math.max(ty + r * 0.6, yb + 4))
-            sg.lineTo(bx - r * 0.95, Math.max(ty + r * 0.6, yb + 4))
-            sg.closePath()
-            sg.fill()
+            const foot = Math.max(ty + r * 0.6, yb + 4)
+            fillPoly(sg, [[bx, pyTop], [bx + r * 0.95, foot], [bx - r * 0.95, foot]])
             for (let t = 0; t < 3; t++) {
               const fy = pyTop + (ty - pyTop) * (0.35 + 0.25 * t)
               const fw = r * (0.55 + 0.35 * t)
-              sg.beginPath()
-              sg.moveTo(bx, fy - r * 0.35)
-              sg.lineTo(bx + fw, fy + r * 0.35)
-              sg.lineTo(bx - fw, fy + r * 0.35)
-              sg.closePath()
-              sg.fill()
+              fillPoly(sg, [[bx, fy - r * 0.35], [bx + fw, fy + r * 0.35], [bx - fw, fy + r * 0.35]])
             }
           } else {
             // Deciduous crown cluster with a tapered lower bough silhouette.
-            sg.beginPath()
-            sg.moveTo(bx - r * 0.28, ch + 2)
-            sg.lineTo(bx - r * 0.55, ty)
-            sg.lineTo(bx + r * 0.55, ty)
-            sg.lineTo(bx + r * 0.28, ch + 2)
-            sg.closePath()
-            sg.fill()
+            fillPoly(sg, [[bx - r * 0.28, ch + 2], [bx - r * 0.55, ty], [bx + r * 0.55, ty], [bx + r * 0.28, ch + 2]])
             sg.beginPath()
             for (let k = 0; k < 12; k++) {
               const [cx, cy] = project(x + (fr() - 0.5) * 5, y + (fr() - 0.5) * 5, top - 1 - 5 * fr())
@@ -1232,10 +1177,7 @@
       const [, yMistTop] = project(0, 120, 14)
       const [, yMistBot] = project(0, 75, 4)
       const mist = sg.createLinearGradient(0, yMistTop, 0, Math.max(yMistTop + 8, yMistBot))
-      mist.addColorStop(0, rgba(sky.hor, 0))
-      mist.addColorStop(0.6, rgba(sky.hor, 0.14 + 0.10 * sky.glow))
-      mist.addColorStop(1, rgba(sky.hor, 0))
-      sg.fillStyle = mist
+      sg.fillStyle = colorStops(mist, [[0, rgba(sky.hor, 0)], [0.6, rgba(sky.hor, 0.14 + 0.10 * sky.glow)], [1, rgba(sky.hor, 0)]])
       sg.fillRect(0, yMistTop, cw, Math.max(8, yMistBot - yMistTop))
 
       const sides = []
@@ -1275,20 +1217,13 @@
           const p = [project(x - r, y, 0), project(x + r, y, 0), project(x + r * 0.45, y, top - 2), project(x - r * 0.45, y, top - 2)]
           if (p.some(v => v[2] <= 0.3)) continue
           sg.fillStyle = treeDark
-          sg.beginPath()
-          sg.moveTo(p[0][0], p[0][1])
-          for (const v of p.slice(1)) sg.lineTo(v[0], v[1])
-          sg.closePath()
-          sg.fill()
+          fillPoly(sg, p)
           // Rim highlight on the sunward edge of the trunk.
           if (sky.glow > 0.08 || sky.night < 0.7) {
             const rimIdx = sunSide > 0 ? [1, 2] : [0, 3]
             sg.strokeStyle = rimTone
             sg.lineWidth = Math.max(1.2, 0.045 * fo / Math.max(4, p[rimIdx[0]][2]))
-            sg.beginPath()
-            sg.moveTo(p[rimIdx[0]][0], p[rimIdx[0]][1])
-            sg.lineTo(p[rimIdx[1]][0], p[rimIdx[1]][1])
-            sg.stroke()
+            stroke(sg, p[rimIdx[0]][0], p[rimIdx[0]][1], p[rimIdx[1]][0], p[rimIdx[1]][1])
           }
           // Curved, gently bowed primary boughs with forks and mid-bough foliage.
           for (let b = 0; b < 10; b++) {
@@ -1308,17 +1243,11 @@
             lg.strokeStyle = treeDark
             lg.lineCap = 'round'
             lg.lineWidth = bw
-            lg.beginPath()
-            lg.moveTo(ax, ay)
-            lg.quadraticCurveTo(bendX, bendY, ex, ey)
-            lg.stroke()
+            stroke(lg, ax, ay, ex, ey, bendX, bendY)
             if (sky.glow > 0.12) {
               lg.strokeStyle = rimTone
               lg.lineWidth = Math.max(0.7, bw * 0.38)
-              lg.beginPath()
-              lg.moveTo(ax + sunSide * 0.7, ay - 0.5)
-              lg.quadraticCurveTo(bendX + sunSide * 0.7, bendY - 0.5, ex + sunSide * 0.7, ey - 0.5)
-              lg.stroke()
+              stroke(lg, ax + sunSide * 0.7, ay - 0.5, ex + sunSide * 0.7, ey - 0.5, bendX + sunSide * 0.7, bendY - 0.5)
             }
             grow(box, ax, ay, 3)
             grow(box, bendX, bendY, 3)
@@ -1336,10 +1265,7 @@
               const fbY = 0.5 * (smy + sfy) - 0.05 * Math.hypot(sfx - smx, sfy - smy)
               lg.strokeStyle = treeDark
               lg.lineWidth = Math.max(0.8, bw * 0.52)
-              lg.beginPath()
-              lg.moveTo(smx, smy)
-              lg.quadraticCurveTo(fbX, fbY, sfx, sfy)
-              lg.stroke()
+              stroke(lg, smx, smy, sfx, sfy, fbX, fbY)
               grow(box, sfx, sfy, 2)
             }
             // Foliage at both mid-bough fork and crown tip so leaves anchor naturally.
@@ -1435,17 +1361,16 @@
         W.advance(hh, L)
         left -= hh
       }
-      calm = L.idle
       wind += dt * (0.6 + 1.6 * Math.min(1, L.treble))
 
       // The sky by the local hour, darker as the session idles.
       const hour = env && typeof env.hour === 'function'
         ? env.hour()
         : (() => { const now = new Date(); return now.getHours() + now.getMinutes() / 60 })()
-      const sky = skyAt(hour, calm)
-      if (!forest || forestKey.w !== w || forestKey.h !== h || Math.abs(sky.glow - forestKey.glow) >= 0.12 || Math.abs(sky.night - forestKey.night) >= 0.15 || sky.morning !== forestKey.morning) {
+      const sky = skyAt(hour, L.idle)
+      if (!forest || Math.abs(sky.glow - forestKey.glow) >= 0.12 || Math.abs(sky.night - forestKey.night) >= 0.15 || sky.morning !== forestKey.morning) {
         forest = paintForest(sky)
-        forestKey = { w, h, glow: sky.glow, night: sky.night, morning: sky.morning }
+        forestKey = { glow: sky.glow, night: sky.night, morning: sky.morning }
       }
       g.setTransform(1, 0, 0, 1, 0, 0)
       drawSky(sky, w, h)
@@ -1468,6 +1393,7 @@
       const sunDirX = sunSx * 0.84
       const sunDirY = 0.42
       const sunDirZ = 0.34
+      const glintDx = sunSx * 0.6
       // Keep subtle moonlight/twilight silver sheen active even at night
       const wantGlint = sky.glow > 0.14 || sky.night > 0.2
 
@@ -1570,13 +1496,9 @@
             mid[fb].push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
           }
           if (wantGlint && sunDot > 0.50 && vis > 0.54 && zNorm < 0.68 && (k & 1) === 0) {
-            const gxOff = sunSx * 0.6
-            const gyOff = 0.4
-            glints.push(x - wx * half + gxOff, y - wy * half + gyOff, x + wx * half + gxOff, y + wy * half + gyOff)
+            glints.push(x - wx * half + glintDx, y - wy * half + 0.4, x + wx * half + glintDx, y + wy * half + 0.4)
           }
-          if (hitWave) {
-            hitWave.pts.push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
-          }
+          if (hitWave) hitWave.pts.push(x - wx * half, y - wy * half, x + wx * half, y + wy * half)
         }
       }
 
@@ -1715,10 +1637,7 @@
           const len = Math.max(2, 0.25 * fo / fd)
           const ang = Math.sin(W.clock * 4 + ft.ph) * 0.9
           g.globalAlpha = a
-          g.beginPath()
-          g.moveTo(fx - Math.cos(ang) * len, fy - Math.sin(ang) * len)
-          g.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len)
-          g.stroke()
+          stroke(g, fx - Math.cos(ang) * len, fy - Math.sin(ang) * len, fx + Math.cos(ang) * len, fy + Math.sin(ang) * len)
         }
         g.globalAlpha = 1
       }
@@ -1787,10 +1706,7 @@
           const f = k / q.trail.length
           g.globalAlpha = alpha * 0.16 * f * f
           g.lineWidth = Math.max(1, span * 0.08 * f)
-          g.beginPath()
-          g.moveTo(tx0, ty0)
-          g.lineTo(tx1, ty1)
-          g.stroke()
+          stroke(g, tx0, ty0, tx1, ty1)
         }
       }
 
@@ -1798,40 +1714,14 @@
       const wx = (dive ? 0.21 : isHawk ? 0.48 : 0.54) * (1 - Math.abs(beat))
       const wb = dive ? 0.34 : isHawk ? 0.08 : 0.14
       const pt = (f, l) => [x + ax * f * span + px * l * span, y + ay * f * span + py * l * span]
-      let shape
-      if (isHawk) {
-        // Sparrowhawk: broader rounded wings and longer squared tail.
-        shape = [
-          pt(0.30, 0),
-          pt(0.14, 0.18),
-          pt(-0.02, wx),
-          pt(-0.14, wx * 0.92),
-          pt(-0.18, 0.14),
-          pt(-0.14, 0.07),
-          pt(-0.48, 0.07),
-          pt(-0.48, -0.07),
-          pt(-0.14, -0.07),
-          pt(-0.18, -0.14),
-          pt(-0.14, -wx * 0.92),
-          pt(-0.02, -wx),
-          pt(0.14, -0.18)
-        ]
-      } else {
-        // Peregrine: pointed scythe-like swept wings and tapered tail.
-        shape = [
-          pt(0.34, 0),
-          pt(0.15, wx * 0.44),
-          pt(-wb, wx),
-          pt(-0.08, wx * 0.36),
-          pt(-0.12, 0.065),
-          pt(-0.42, 0.05),
-          pt(-0.42, -0.05),
-          pt(-0.12, -0.065),
-          pt(-0.08, -wx * 0.36),
-          pt(-wb, -wx),
-          pt(0.15, -wx * 0.44)
-        ]
-      }
+      // The outline: the beak, one side's half back to the tail, and that
+      // half mirrored. Sparrowhawk: broader rounded wings and a longer
+      // squared tail. Peregrine: pointed scythe-like swept wings and a
+      // tapered tail.
+      const half = isHawk
+        ? [[0.14, 0.18], [-0.02, wx], [-0.14, wx * 0.92], [-0.18, 0.14], [-0.14, 0.07], [-0.48, 0.07]]
+        : [[0.15, wx * 0.44], [-wb, wx], [-0.08, wx * 0.36], [-0.12, 0.065], [-0.42, 0.05]]
+      const shape = [pt(isHawk ? 0.30 : 0.34, 0), ...half.map(([f, l]) => pt(f, l)), ...half.slice().reverse().map(([f, l]) => pt(f, -l))]
       // Countershading: paler cream underside when gliding/circling overhead,
       // darker slate back in a steep stoop, subtly hazed by distance.
       const bellyMix = dive ? 0.18 : 0.46
@@ -1841,11 +1731,7 @@
 
       g.globalAlpha = alpha
       g.fillStyle = rgb(bodyCol)
-      g.beginPath()
-      g.moveTo(shape[0][0], shape[0][1])
-      for (let i = 1; i < shape.length; i++) g.lineTo(shape[i][0], shape[i][1])
-      g.closePath()
-      g.fill()
+      fillPoly(g, shape)
 
       // Subtle warm rim light along the leading wing edges.
       if (sky.glow > 0.14) {
