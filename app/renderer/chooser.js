@@ -7,7 +7,9 @@
 // installed a Config row offers its snapshots (decision 0037): in a
 // snapshot the line runs in the snapshot's shell, whose launchers set
 // the profile, so the Profile row is disabled. A Code Mode box sets
-// Claude Code's Code Mode variable for the tab (#242).
+// Claude Code's Code Mode variable for the tab (#242), and shows for
+// Claude Code alone. A Model row of Antigravity's models, `agy models`,
+// sets the --model option of its line.
 
 window.Chooser = (function () {
   const api = window.skinned
@@ -34,6 +36,21 @@ window.Chooser = (function () {
   const current = () => state.agents.find(a => a.kind === agent)
   const chosen = () => current().profiles.find(p => p.dir === f.profile.value)
 
+  // The model a line names: --model ID or --model=ID, the last one.
+  function modelOf (line) {
+    let id = ''
+    const re = /(?:^|\s)--model(?:=|\s+)(\S+)/g
+    let m
+    while ((m = re.exec(line))) id = m[1]
+    return id
+  }
+
+  // The line with its --model set to id, or added at its end.
+  function withModel (line, id) {
+    const re = /(^|\s)--model(?:=|\s+)\S+/g
+    return re.test(line) ? line.replace(re, (_m, pre) => `${pre}--model ${id}`) : `${line.trimEnd()} --model ${id}`
+  }
+
   function say (text) {
     f.error.textContent = text || ''
     f.error.hidden = !text
@@ -55,10 +72,13 @@ window.Chooser = (function () {
     f.forget.disabled = !!s || !a.variable || !(p && p.remembered)
     // Code Mode (#242): Claude Code alone, and not in a snapshot, whose
     // tool scrubs every CLAUDE variable.
-    f.codeMode.disabled = !!s || agent !== 'claude'
+    const claude = agent === 'claude'
+    f.codeModeRow.hidden = !claude
+    f.codeModeHint.hidden = !claude
+    f.codeMode.disabled = !!s || !claude
     f.codeMode.checked = !f.codeMode.disabled && f.wantCodeMode
     f.codeModeHint.textContent = f.codeMode.disabled
-      ? (s ? 'Not in a snapshot: its tool scrubs every CLAUDE variable' : `${a.name} has no Code Mode`)
+      ? 'Not in a snapshot: its tool scrubs every CLAUDE variable'
       : f.codeMode.checked ? `${state.codeModeVariable}=1` : `${state.codeModeVariable} unset, the profile's settings decide`
     f.shell.textContent = s
       ? 'The line runs in the snapshot\'s interactive shell, each word quoted: its launchers and aliases apply, ~ and $VAR do not expand.'
@@ -76,12 +96,37 @@ window.Chooser = (function () {
     showProfile()
   }
 
+  // The Model row, Antigravity alone: its models, the one the line names
+  // chosen, a model the list lacks kept as it is.
+  function showModel () {
+    const a = current()
+    f.modelRow.hidden = !a.models
+    if (!a.models) return
+    const id = modelOf(f.line.value)
+    f.model.textContent = ''
+    const none = el('option', null, 'Default')
+    none.value = ''
+    if (!id) f.model.appendChild(none)
+    for (const m of a.models) {
+      const o = el('option', null, `${m.label}  (${m.id})`)
+      o.value = m.id
+      f.model.appendChild(o)
+    }
+    if (id && !a.models.some(m => m.id === id)) {
+      const o = el('option', null, id)
+      o.value = id
+      f.model.appendChild(o)
+    }
+    f.model.value = id || ''
+  }
+
   function pickAgent (kind) {
     agent = kind
     for (const r of f.agents) r.checked = r.value === kind
     const a = current()
     fillProfiles(a.profile)
     f.line.value = a.line
+    showModel()
     f.dropped.textContent = a.dropped ? `Not carried from this window: ${a.dropped}` : ''
     f.dropped.hidden = !a.dropped
     say(null)
@@ -120,6 +165,7 @@ window.Chooser = (function () {
     const r = el('div', 'row')
     r.append(el('span', 'name', label), ...parts)
     form.appendChild(r)
+    return r
   }
 
   function build () {
@@ -168,14 +214,18 @@ window.Chooser = (function () {
     f.codeMode.addEventListener('change', () => { f.wantCodeMode = f.codeMode.checked; showProfile() })
     const cm = el('label', 'codemode-label')
     cm.append(f.codeMode, ' Code Mode, experimental')
-    row(form, 'Code', cm)
+    f.codeModeRow = row(form, 'Code', cm)
     f.codeModeHint = el('div', 'hint env codemode-hint')
     form.appendChild(f.codeModeHint)
     f.folder = el('input', 'folder')
     f.folder.spellcheck = false
+    f.model = el('select', 'model')
+    f.model.addEventListener('change', () => { if (f.model.value) f.line.value = withModel(f.line.value, f.model.value) })
+    f.modelRow = row(form, 'Model', f.model)
     row(form, 'Folder', f.folder, button('Choose...', chooseFolder))
     f.line = el('input', 'line')
     f.line.spellcheck = false
+    f.line.addEventListener('input', () => { if (current().models) showModel() })
     row(form, 'Command', f.line)
     f.dropped = el('div', 'hint dropped')
     form.appendChild(f.dropped)

@@ -4,7 +4,7 @@
 // A font size picked from the menu reaches every tab at once, survives
 // a skin switch and a relaunch, and Skin default returns to the
 // manifest's size.
-const { launch, childPid, openMenu, probe, shot, sleep } = require('../drive.js')
+const { launch, childPid, openMenu, probe, chordTab, shot, sleep } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -40,7 +40,7 @@ async function end (app) {
 ;(async () => {
   let { app, win } = await launch([claudeFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
   await sleep(2500)
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win)
   await sleep(1500)
   const before = await terms(win)
   await openMenu(win, 'Settings')

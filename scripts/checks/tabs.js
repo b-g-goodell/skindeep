@@ -43,20 +43,31 @@ async function start (cmd, appArgs = []) {
   return r
 }
 
+// Ctrl+Shift+T opens the New tab... dialog, and Enter opens its tab. A
+// window of a plain command starts the dialog on Claude Code and its bare
+// line, so the line is set to the fake, never a real CLI.
+async function newTab (win, line) {
+  await win.keyboard.press('Control+Shift+T')
+  await sleep(800)
+  check(await win.evaluate(() => !document.getElementById('chooser').hidden), 'want Ctrl+Shift+T to open the New tab... dialog')
+  if (line) await win.fill('#chooser .line', line)
+  await win.keyboard.press('Enter')
+}
+
 async function end (app) {
   for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
   await sleep(1500)
   await app.close().catch(() => {})
 }
 
-// New tab, typing reaches only the active tab, the chords take no byte
+// New tab..., typing reaches only the active tab, the chords take no byte
 // from the CLI, every other key still reaches it, each tab's scrollback
 // is whole.
 async function keys () {
   const { app, win } = await start([keysFake])
   const one = await probe(app)
   check(one.tabs.length === 1 && !(await stripShown(win)), 'want one tab and no strip at launch')
-  await win.keyboard.press('Control+Shift+T')
+  await newTab(win, keysFake)
   await sleep(1500)
   const two = await probe(app)
   const [a, b] = two.tabs
@@ -106,22 +117,25 @@ async function strip () {
   await openMenu(win)
   const items = await win.evaluate(() => [...document.querySelectorAll('#menu .item')].map(e => e.textContent))
   console.log('menu', JSON.stringify(items))
-  for (const t of ['New tabCtrl+Shift+T', 'Close tabCtrl+Shift+W', 'Next tabCtrl+Tab', 'Previous tabCtrl+Shift+Tab']) check(items.includes(t), `menu lacks ${t}`)
-  await win.locator('#menu .item').filter({ hasText: /^New tabCtrl\+Shift\+T$/ }).click()
+  for (const t of ['New tab...Ctrl+Shift+T', 'Close tabCtrl+Shift+W', 'Next tabCtrl+Tab', 'Previous tabCtrl+Shift+Tab']) check(items.includes(t), `menu lacks ${t}`)
+  await win.locator('#menu .item').filter({ hasText: /^New tab\.\.\.Ctrl\+Shift\+T$/ }).click()
+  await sleep(600)
+  await win.fill('#chooser .line', keysFake)
+  await win.keyboard.press('Enter')
   await sleep(1500)
   const s2 = await size(app)
   console.log('size one tab', JSON.stringify(s1), 'two tabs', JSON.stringify(s2))
   check(await stripShown(win), 'want the strip with two tabs')
   check(s1.content[1] === s1.min[1], 'want the window at its minimum before the second tab')
   check(s2.min[1] === s1.min[1] + 24 && s2.content[1] === s2.min[1], 'want the minimum height and the window 24 px more')
-  // + opens the chooser and no tab, Ctrl+Shift+T a tab at once.
+  // + opens the chooser and no tab, Enter in it a tab.
   await win.locator('#tabs .new').click()
   await sleep(600)
   const chooserShown = await win.evaluate(() => !document.getElementById('chooser').hidden)
   check(chooserShown && (await probe(app)).tabs.length === 2, 'want + to open the chooser and no tab')
   await win.keyboard.press('Escape')
   await sleep(300)
-  await win.keyboard.press('Control+Shift+T')
+  await newTab(win, keysFake)
   await sleep(1500)
   let t = (await probe(app)).tabs
   check(t.length === 3, 'want three tabs after Ctrl+Shift+T')
@@ -152,7 +166,7 @@ async function strip () {
   check(left.tabs.length === 1 && !(await stripShown(win)) && s3.min[1] === s1.min[1], 'want one tab, no strip, the first minimum')
   const first = left.tabs[0].childPid
   const closing = async how => {
-    await win.keyboard.press('Control+Shift+T')
+    await newTab(win, keysFake)
     await sleep(1500)
     const pid = (await probe(app)).childPid
     await how()
@@ -173,7 +187,7 @@ async function strip () {
 // Housekeeping with the dot, and the app exits with the last tab's status.
 async function exit () {
   const { app, win, exit: status } = await start([keysFake])
-  await win.keyboard.press('Control+Shift+T')
+  await newTab(win, keysFake)
   await sleep(1500)
   const [a, b] = (await probe(app)).tabs
   await win.keyboard.type('#3')
@@ -202,7 +216,7 @@ async function execfail () {
   const { app, win } = await start([cmd])
   const [a] = (await probe(app)).tabs
   fs.writeFileSync(cmd, '#!/nonexistent/interp\n')
-  await win.keyboard.press('Control+Shift+T')
+  await newTab(win, cmd)
   await sleep(2000)
   const after = await probe(app)
   await openMenu(win, 'Help')
@@ -224,7 +238,7 @@ async function execfail () {
 // The skin's meters show the active tab's values, and change with it.
 async function meters () {
   const { app, win } = await start([claudeFake])
-  await win.keyboard.press('Control+Shift+T')
+  await newTab(win)
   await sleep(9000)
   const seen = []
   for (const key of ['Control+Tab', 'Control+Tab']) {
@@ -259,7 +273,7 @@ async function closewin () {
   const seen = {}
 
   let r = await start([keysFake])
-  await r.win.keyboard.press('Control+Shift+T')
+  await newTab(r.win, keysFake)
   await sleep(1500)
   await stub(r.app, 1)
   await close(r.app)
@@ -276,7 +290,7 @@ async function closewin () {
   seen.one = { exit: await Promise.race([r.exit, sleep(8000).then(() => 'still running')]) }
 
   r = await start([keysFake])
-  await r.win.keyboard.press('Control+Shift+T')
+  await newTab(r.win, keysFake)
   await sleep(1500)
   await stub(r.app, 1)
   const pids = (await probe(r.app)).tabs.map(t => t.childPid)
@@ -290,23 +304,25 @@ async function closewin () {
   check(seen.signal.exit === 0 && seen.signal.alive === 0, 'a signal must end every tab with no dialog')
 }
 
-// A new tab carries the options that set up a session and drops those
-// of one session, and its strip names what it dropped.
+// New tab... starts on the window's options that set up a session, with
+// those of one session dropped, and the dialog names what it dropped.
 async function carry () {
   const { app, win } = await start([claudeFake, '--model', 'opus', '--permission-mode', 'plan', '--resume', 'abc', 'hello'])
   await win.keyboard.press('Control+Shift+T')
+  await sleep(800)
+  const dialog = await win.evaluate(() => ({ line: document.querySelector('#chooser .line').value, dropped: document.querySelector('#chooser .dropped').textContent }))
+  await shot(win, path.join(out, 'carry.png'))
+  await win.keyboard.press('Enter')
   await sleep(3000)
   const pr = await probe(app)
   const t = pr.tabs[1]
   const cmdline = fs.readFileSync(`/proc/${t.childPid}/cmdline`, 'utf8').split('\0').filter(Boolean)
-  const notice = await win.evaluate(() => document.getElementById('strip-notice').textContent)
-  const strip = await win.evaluate(() => document.getElementById('strip-cmd').textContent)
-  console.log(JSON.stringify({ argv: t.argv.slice(1), cmdline: cmdline.slice(1), strip, notice }))
-  await shot(win, path.join(out, 'carry.png'))
+  console.log(JSON.stringify({ dialog, argv: t.argv.slice(1), cmdline: cmdline.slice(1) }))
   await end(app)
+  check(dialog.line === `${claudeFake} --model opus --permission-mode plan`, `want the dialog's line to carry --model and --permission-mode, alone, saw ${dialog.line}`)
   check(t.argv.slice(1).join(' ') === '--model opus --permission-mode plan', 'want --model and --permission-mode carried, alone')
   check(cmdline.includes('--model') && cmdline.includes('plan') && !cmdline.includes('--resume') && !cmdline.includes('hello'), 'the running CLI must have the carried options and not the dropped ones')
-  check(notice.includes('not carried: --resume abc hello'), `want the strip to name what was dropped, saw ${notice}`)
+  check(dialog.dropped.includes('--resume abc hello'), `want the dialog to name what was dropped, saw ${dialog.dropped}`)
 }
 
 ;({ keys, strip, exit, execfail, meters, closewin, carry })[what]().then(() => console.log('done')).catch(e => { console.error(e); process.exit(1) })

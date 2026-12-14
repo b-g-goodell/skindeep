@@ -82,6 +82,12 @@ async function flyout (win, title, re, name = 'Settings') {
   await win.locator('#menu .submenu .sub .item').filter({ hasText: re }).first().click({ timeout: 5000 })
 }
 
+// New tab... opens the dialog, and Enter in it the tab.
+async function openFromDialog (win) {
+  await sleep(500)
+  if (await win.evaluate(() => !document.getElementById('chooser').hidden)) await win.keyboard.press('Enter')
+}
+
 const exact = text => new RegExp(`^[* ]\\s*${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 
 // A menu an action left open is a finding of that step, closed before
@@ -93,8 +99,8 @@ async function act (app, win, s) {
   const viz = app.windows().find(isViz)
   const a = s.arg
   switch (s.action) {
-    case 'chordNew': return win.keyboard.press('Control+Shift+T')
-    case 'menuNew': return menuItem(win, /^New tabCtrl/)
+    case 'chordNew': await win.keyboard.press('Control+Shift+T'); return openFromDialog(win)
+    case 'menuNew': await menuItem(win, /^New tab\.\.\.Ctrl/); return openFromDialog(win)
     case 'chordClose': return win.keyboard.press('Control+Shift+W')
     case 'menuClose': return menuItem(win, /^Close tabCtrl/)
     case 'chordNext': return win.keyboard.press('Control+Tab')

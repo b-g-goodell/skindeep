@@ -10,7 +10,7 @@
 // build: a copy of the app tree, whose viz page is made to throw on disk
 // after launch. The reopened window must still draw, from the launch's
 // build. The copy is removed on exit.
-const { launch, openMenu, sleep } = require('../drive.js')
+const { launch, openMenu, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -55,7 +55,7 @@ async function rounds () {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env })
   let viz = await vizWindow(app, errors)
   check(viz, 'no viz window at launch')
-  await win.evaluate(() => window.skinned.newTab())
+  await openDefaultTab(win)
   await sleep(2500)
   let before = await modes(viz)
   check(before.length === 2 && before.every(Boolean), `want two drawn panes, saw ${JSON.stringify(before)}`)

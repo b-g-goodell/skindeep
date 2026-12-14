@@ -10,7 +10,7 @@
 // the fronds unroll, and no step between two neighbouring frames changes
 // the picture much more than the steps around it, so a sprout, a stop or
 // a withering shows no jump. No page or console error. Fakes only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -72,7 +72,7 @@ const median = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]
     await until(async () => (await state()).panes.find(p => p.tab === tab).mode === id, `tab ${tab} not in ${id}`)
   }
   while ((await state()).panes.length < 3) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     await sleep(900)
   }
   await sleep(1000)

@@ -26,10 +26,10 @@ function tell (msg) {
 }
 
 // A bare agent's default line: Codex without its approvals and sandbox,
-// Antigravity without its permission prompts and on Gemini 4 Carbon.
+// Antigravity without its permission prompts and on Orchestrator (Neon).
 const DEFAULTS = {
   codex: ['codex', '--sandbox', 'danger-full-access', '--ask-for-approval', 'never'],
-  agy: ['agy', '--dangerously-skip-permissions', '--model', 'gemini-4-carbon-medium']
+  agy: ['agy', '--dangerously-skip-permissions', '--model', 'gemini-pro-orchestrator-neon']
 }
 
 function defaultCommand (cmd) {

@@ -47,24 +47,25 @@
   // The trees' cell, metres.
   const CELL = 70
 
-  // The tiles, made once for every pane: dry grass at 24 m a tile, and
-  // patches of paler and darker ground at 600 m.
+  // The tiles, made once for every pane: rich dry grass with golden seed
+  // tufts at 24 m a tile, and multi-biome patches (ochre dust flats,
+  // sage scrub, pale dry grass, dark clay) at 600 m.
   let tiles = null
   function makeTiles (rnd) {
     const grass = document.createElement('canvas')
     grass.width = grass.height = 256
     const g = grass.getContext('2d', { willReadFrequently: true })
-    g.fillStyle = '#bda36b'
+    g.fillStyle = '#be9e62'
     g.fillRect(0, 0, 256, 256)
-    const blades = ['#c9b27c', '#b39a60', '#d6c38f', '#a68d56', '#8e7d4c', '#9c9a5e', '#cdb985']
+    const blades = ['#d4b876', '#b89858', '#e2cc92', '#a8894e', '#8f7b46', '#9d9856', '#d8c284', '#c6a464']
     g.lineCap = 'round'
-    for (let k = 0; k < 2600; k++) {
+    for (let k = 0; k < 3200; k++) {
       const x = rnd() * 256
       const y = rnd() * 256
-      const a = -Math.PI / 2 + (rnd() - 0.5) * 1.6
-      const l = 2 + rnd() * 5
+      const a = -Math.PI / 2 + (rnd() - 0.5) * 1.7
+      const l = 2 + rnd() * 5.5
       g.strokeStyle = blades[Math.floor(rnd() * blades.length)]
-      g.lineWidth = 0.8 + rnd() * 0.8
+      g.lineWidth = 0.75 + rnd() * 0.85
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
           if (x + ox < -8 || x + ox > 264 || y + oy < -8 || y + oy > 264) continue
@@ -75,15 +76,26 @@
         }
       }
     }
+    // Fine sunlit grass seed-head flecks
+    g.fillStyle = 'rgba(248, 232, 184, 0.36)'
+    for (let k = 0; k < 360; k++) {
+      g.fillRect(rnd() * 256, rnd() * 256, 1.3, 1.3)
+    }
     const patch = document.createElement('canvas')
     patch.width = patch.height = 256
     const p = patch.getContext('2d', { willReadFrequently: true })
     p.clearRect(0, 0, 256, 256)
-    const tints = ['rgba(236, 220, 176, 0.55)', 'rgba(128, 104, 60, 0.45)', 'rgba(140, 140, 80, 0.45)', 'rgba(210, 172, 118, 0.5)']
-    for (let k = 0; k < 40; k++) {
+    const tints = [
+      'rgba(238, 218, 166, 0.58)', // sunlit golden grass
+      'rgba(198, 146, 88, 0.52)',  // warm ochre dust flat
+      'rgba(116, 128, 72, 0.48)',  // sage-olive scrub island
+      'rgba(128, 96, 54, 0.46)',   // rich dark earth
+      'rgba(222, 188, 128, 0.52)'  // dry pale savannah
+    ]
+    for (let k = 0; k < 56; k++) {
       const x = rnd() * 256
       const y = rnd() * 256
-      const r = 12 + rnd() * 40
+      const r = 14 + rnd() * 44
       const c = tints[Math.floor(rnd() * tints.length)]
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
@@ -99,26 +111,36 @@
     dust.width = dust.height = 64
     const d = dust.getContext('2d', { willReadFrequently: true })
     const gr = d.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gr.addColorStop(0, 'rgba(232, 204, 156, 0.9)')
-    gr.addColorStop(0.5, 'rgba(222, 190, 140, 0.45)')
-    gr.addColorStop(1, 'rgba(210, 180, 130, 0)')
+    gr.addColorStop(0, 'rgba(245, 214, 158, 0.92)')
+    gr.addColorStop(0.45, 'rgba(228, 188, 132, 0.48)')
+    gr.addColorStop(1, 'rgba(210, 172, 118, 0)')
     d.fillStyle = gr
     d.fillRect(0, 0, 64, 64)
     return { grass, patch, dust }
   }
 
-  // A cell's trees and bushes, the same for the cell every time:
-  // { x, y, h, r, acacia }.
+  // A cell's trees, bushes, termite mounds and granite kopje rocks:
+  // { x, y, h, r, kind: 'acacia'|'bush'|'mound'|'rock', acacia, tone }.
   function cellTrees (ix, iy, seed) {
     const rnd = F.rng((Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ seed) >>> 0)
     const u = rnd()
-    const n = u < 0.4 ? 0 : u < 0.78 ? 1 : u < 0.93 ? 2 : 3
+    const n = u < 0.30 ? 0 : u < 0.72 ? 1 : u < 0.90 ? 2 : 3
     const out = []
     for (let k = 0; k < n; k++) {
-      const acacia = rnd() < 0.4
-      out.push({ x: (ix + rnd()) * CELL, y: (iy + rnd()) * CELL, acacia, h: acacia ? 5 + rnd() * 4 : 1.2 + rnd() * 1.4, r: acacia ? 3.5 + rnd() * 2.5 : 1.2 + rnd() * 1.8, tone: rnd() })
+      const q = rnd()
+      const kind = q < 0.36 ? 'acacia' : q < 0.72 ? 'bush' : q < 0.88 ? 'mound' : 'rock'
+      const acacia = kind === 'acacia'
+      const h = acacia ? 5.2 + rnd() * 4.2 : kind === 'bush' ? 1.2 + rnd() * 1.4 : kind === 'mound' ? 2.2 + rnd() * 1.8 : 1.8 + rnd() * 2.4
+      const r = acacia ? 3.8 + rnd() * 2.8 : kind === 'bush' ? 1.3 + rnd() * 1.9 : kind === 'mound' ? 1.4 + rnd() * 0.9 : 2.2 + rnd() * 2.4
+      out.push({ x: (ix + rnd()) * CELL, y: (iy + rnd()) * CELL, kind, acacia, h, r, tone: rnd() })
     }
     return out
+  }
+
+  // 0 below lo, 1 above hi, a smoothstep between.
+  const fade = (x, lo, hi) => {
+    const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
+    return t * t * (3 - 2 * t)
   }
 
   // A small hash of an id to [0, 1).
@@ -519,40 +541,71 @@
       return [a.x, a.y, b.x, b.y]
     }
 
-    // The game trails: three families of winding paths, each repeated
-    // across the plain.
+    // Braided game trails & winding dry sandy seasonal creek bed (donga).
     function trails (g, bx) {
-      const fam = [[0.3, 230], [1.9, 310], [2.7, 410]]
       g.lineCap = 'round'
       g.lineJoin = 'round'
-      g.strokeStyle = 'rgba(226, 206, 160, 0.55)'
-      g.lineWidth = 0.9
-      g.beginPath()
-      fam.forEach(([a0, D], j) => {
-        const a = a0 + (trailSeed % 97) / 97
-        const ux = Math.cos(a)
-        const uy = Math.sin(a)
-        let s0 = Infinity
-        let s1 = -Infinity
-        let l0 = Infinity
-        let l1 = -Infinity
-        for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
-          s0 = Math.min(s0, x * ux + y * uy)
-          s1 = Math.max(s1, x * ux + y * uy)
-          l0 = Math.min(l0, -x * uy + y * ux)
-          l1 = Math.max(l1, -x * uy + y * ux)
-        }
-        for (let k = Math.floor((l0 - 40) / D); k <= Math.ceil((l1 + 40) / D); k++) {
-          for (let s = Math.floor(s0 / 8) * 8, first = true; s <= s1 + 8; s += 8, first = false) {
-            const l = k * D + 30 * Math.sin(s / 130 + k * 1.7 + j) + 12 * Math.sin(s / 45 + k) + 4 * Math.sin(s / 17 + 2 * k)
-            const x = s * ux - l * uy
-            const y = s * uy + l * ux
+      // One broad dry sandy riverbed (donga) every 480 m
+      const ca = 0.85 + (trailSeed % 71) / 71
+      const cux = Math.cos(ca)
+      const cuy = Math.sin(ca)
+      let cs0 = Infinity
+      let cs1 = -Infinity
+      let cl0 = Infinity
+      let cl1 = -Infinity
+      for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
+        cs0 = Math.min(cs0, x * cux + y * cuy)
+        cs1 = Math.max(cs1, x * cux + y * cuy)
+        cl0 = Math.min(cl0, -x * cuy + y * cux)
+        cl1 = Math.max(cl1, -x * cuy + y * cux)
+      }
+      for (const [col, lw] of [['rgba(94, 72, 42, 0.34)', 7.2], ['rgba(224, 198, 146, 0.56)', 4.6], ['rgba(242, 224, 182, 0.36)', 1.8]]) {
+        g.strokeStyle = col
+        g.lineWidth = lw
+        g.beginPath()
+        for (let k = Math.floor((cl0 - 60) / 480); k <= Math.ceil((cl1 + 60) / 480); k++) {
+          for (let s = Math.floor(cs0 / 10) * 10, first = true; s <= cs1 + 10; s += 10, first = false) {
+            const l = k * 480 + 48 * Math.sin(s / 170 + k * 2.3) + 18 * Math.sin(s / 62 - k)
+            const x = s * cux - l * cuy
+            const y = s * cuy + l * cux
             if (first) g.moveTo(x, y)
             else g.lineTo(x, y)
           }
         }
-      })
-      g.stroke()
+        g.stroke()
+      }
+      // Three families of worn braided animal tracks
+      const fam = [[0.3, 230], [1.9, 310], [2.7, 410]]
+      for (const [col, lw, off] of [['rgba(130, 102, 58, 0.24)', 1.8, 0], ['rgba(232, 212, 168, 0.48)', 0.78, -0.55], ['rgba(228, 206, 162, 0.36)', 0.55, 0.65]]) {
+        g.strokeStyle = col
+        g.lineWidth = lw
+        g.beginPath()
+        fam.forEach(([a0, D], j) => {
+          const a = a0 + (trailSeed % 97) / 97
+          const ux = Math.cos(a)
+          const uy = Math.sin(a)
+          let s0 = Infinity
+          let s1 = -Infinity
+          let l0 = Infinity
+          let l1 = -Infinity
+          for (const [x, y] of [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]]) {
+            s0 = Math.min(s0, x * ux + y * uy)
+            s1 = Math.max(s1, x * ux + y * uy)
+            l0 = Math.min(l0, -x * uy + y * ux)
+            l1 = Math.max(l1, -x * uy + y * ux)
+          }
+          for (let k = Math.floor((l0 - 40) / D); k <= Math.ceil((l1 + 40) / D); k++) {
+            for (let s = Math.floor(s0 / 8) * 8, first = true; s <= s1 + 8; s += 8, first = false) {
+              const l = k * D + off + 30 * Math.sin(s / 130 + k * 1.7 + j) + 12 * Math.sin(s / 45 + k) + 4 * Math.sin(s / 17 + 2 * k)
+              const x = s * ux - l * uy
+              const y = s * uy + l * ux
+              if (first) g.moveTo(x, y)
+              else g.lineTo(x, y)
+            }
+          }
+        })
+        g.stroke()
+      }
     }
 
     // An ellipse in the current path of g, its start joined to nothing.
@@ -584,20 +637,24 @@
         c.restore()
       }
       trails(c, bx)
-      c.fillStyle = 'rgba(52, 36, 18, 0.36)'
-      c.beginPath()
-      for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
-        for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) {
-          for (const t of cellTrees(ix, iy, seed)) {
-            const l = t.h * lenK
-            if (t.acacia) {
-              oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15, t.r * 0.85, shA, c)
-              oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25, 0.4, shA, c)
-            } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, l * 0.5 + t.r * 0.6, t.r * 0.8, shA, c)
+      // Two nested shadows, the outer larger at half the alpha, to soften
+      // the edge.
+      for (const [grow, alpha] of [[1.18, 0.18], [1, 0.36]]) {
+        c.fillStyle = `rgba(52, 36, 18, ${alpha})`
+        c.beginPath()
+        for (let ix = Math.floor(bx[0] / CELL) - 1; ix <= Math.floor(bx[2] / CELL); ix++) {
+          for (let iy = Math.floor(bx[1] / CELL) - 1; iy <= Math.floor(bx[3] / CELL); iy++) {
+            for (const t of cellTrees(ix, iy, seed)) {
+              const l = t.h * lenK
+              if (t.acacia) {
+                oval(t.x + shx * l * 0.55, t.y + shy * l * 0.55, t.r * 1.15 * grow, t.r * 0.85 * grow, shA, c)
+                oval(t.x + shx * l * 0.25, t.y + shy * l * 0.25, l * 0.25 * grow, 0.4 * grow, shA, c)
+              } else oval(t.x + shx * l * 0.5, t.y + shy * l * 0.5, (l * 0.5 + t.r * 0.6) * grow, t.r * 0.8 * grow, shA, c)
+            }
           }
         }
+        c.fill()
       }
-      c.fill()
     }
 
     function draw (synth, dt) {
@@ -653,17 +710,20 @@
       ground(g)
       const P = flock.pos
       const V = flock.vel
-      g.fillStyle = `rgba(52, 36, 18, ${0.34 + 0.1 * calm})`
-      g.beginPath()
-      for (let i = 0; i < flock.n; i++) {
-        const l = 1.3 * lenK
-        oval(P[3 * i] + shx * l * 0.5, P[3 * i + 1] + shy * l * 0.5, l * 0.5 + 0.6, 0.45, shA)
+      // Two nested ellipses a shadow, the outer larger at half the alpha.
+      for (const [grow, alpha] of [[1.25, 0.17 + 0.05 * calm], [1, 0.34 + 0.1 * calm]]) {
+        g.fillStyle = `rgba(52, 36, 18, ${alpha})`
+        g.beginPath()
+        for (let i = 0; i < flock.n; i++) {
+          const l = 1.3 * lenK
+          oval(P[3 * i] + shx * l * 0.5, P[3 * i + 1] + shy * l * 0.5, (l * 0.5 + 0.6) * grow, 0.45 * grow, shA)
+        }
+        for (const q of flock.predators) {
+          const l = 0.9 * KIND[q.kind].size * lenK
+          oval(q.x + shx * l * 0.5, q.y + shy * l * 0.5, (l * 0.5 + 0.5) * grow, 0.35 * grow, shA)
+        }
+        g.fill()
       }
-      for (const q of flock.predators) {
-        const l = 0.9 * KIND[q.kind].size * lenK
-        oval(q.x + shx * l * 0.5, q.y + shy * l * 0.5, l * 0.5 + 0.5, 0.35, shA)
-      }
-      g.fill()
       g.fillStyle = 'rgba(70, 30, 20, 0.85)'
       g.beginPath()
       for (const k of carcasses) oval(k.x, k.y, 1.1, 0.5, 0.7)
@@ -681,7 +741,9 @@
       // A heading in the world to its angle on screen and its
       // foreshortening.
       const screenOf = (vx, vy) => [Math.atan2(FY * vy, vx), Math.hypot(vx, FY * vy) / (Math.hypot(vx, vy) || 1)]
-      const legs = s > 3.2
+      // Legs and stripes fade in over a range of scale, not at one.
+      const legs = fade(s, 2.6, 3.8)
+      const sun = [Math.cos(sunAz), FY * Math.sin(sunAz)]
       const groups = [[], [], []]
       for (const [y, i, x] of items) {
         const id = flock.id[i]
@@ -700,9 +762,11 @@
         groups[zebra ? 2 : u < 0.6 ? 0 : 1].push([x, y, a, k, 0.85 + 0.3 * hash(id + 7), hop + bob, gait, sp, zebra])
       }
       const bodies = ['#2f2924', '#3d342c', '#ddd8cc']
+      // The sun's side of a body, one lighter ellipse a group.
+      const lights = ['rgba(255, 224, 170, 0.2)', 'rgba(255, 224, 170, 0.2)', 'rgba(255, 252, 238, 0.5)']
       // Legs first, under the bodies.
-      if (legs) {
-        g.strokeStyle = 'rgba(40, 32, 26, 0.9)'
+      if (legs > 0) {
+        g.strokeStyle = `rgba(40, 32, 26, ${0.9 * legs})`
         g.lineWidth = Math.max(0.6, 0.18 * s)
         g.beginPath()
         for (const set of groups) {
@@ -735,80 +799,181 @@
           oval(hx, hy, Math.max(0.6, 0.36 * z * s), Math.max(0.5, 0.26 * z * s), a)
         }
         g.fill()
+        g.fillStyle = lights[gi]
+        g.beginPath()
+        for (const [x, y, a, k, z, up] of set) {
+          const rx = Math.max(1, 1.15 * z * s * k)
+          if (rx < 2) continue
+          const ry = Math.max(0.7, 0.42 * z * s)
+          oval(x + sun[0] * 0.25 * rx, y - (0.85 + up) * s * CZ + sun[1] * 0.5 * ry, 0.7 * rx, 0.55 * ry, a)
+        }
+        g.fill()
       })
-      // Zebra's stripes, near enough to see.
-      if (s > 5 && groups[2].length) {
-        g.strokeStyle = 'rgba(30, 28, 26, 0.75)'
-        g.lineWidth = Math.max(0.5, 0.12 * s)
+      // Zebra's crisp stripes, visible across wider zoom range.
+      const stripes = fade(s, 2.2, 4.2)
+      if (stripes > 0 && groups[2].length) {
+        g.strokeStyle = `rgba(22, 20, 18, ${(0.82 * stripes).toFixed(3)})`
+        g.lineWidth = Math.max(0.55, 0.14 * s)
         g.beginPath()
         for (const [x, y, a, k, z, up] of groups[2]) {
           const by = y - (0.85 + up) * s * CZ
           const ca = Math.cos(a)
           const sa = Math.sin(a)
-          for (const o of [-0.7, -0.25, 0.2, 0.65]) {
+          for (const o of [-0.72, -0.32, 0.08, 0.48, 0.82]) {
             const px = x + ca * o * z * s * k
             const py = by + sa * o * z * s * k
-            g.moveTo(px - sa * 0.35 * s, py + ca * 0.35 * s)
-            g.lineTo(px + sa * 0.35 * s, py - ca * 0.35 * s)
+            g.moveTo(px - sa * 0.38 * s, py + ca * 0.38 * s)
+            g.lineTo(px + sa * 0.38 * s, py - ca * 0.38 * s)
+          }
+        }
+        g.stroke()
+      }
+      // Subtle pale wildebeest crescent horns at medium/close zoom
+      if (stripes > 0.15) {
+        g.strokeStyle = `rgba(195, 186, 165, ${(0.55 * stripes).toFixed(3)})`
+        g.lineWidth = Math.max(0.5, 0.09 * s)
+        g.beginPath()
+        for (const gi of [0, 1]) {
+          for (const [x, y, a, k, z, up, , sp] of groups[gi]) {
+            const by = y - (0.85 + up) * s * CZ
+            const rx = Math.max(1, 1.15 * z * s * k)
+            const hx = x + Math.cos(a) * rx * 1.25
+            const hy = by + Math.sin(a) * rx * 1.25 + (sp < 0.6 ? 0.45 * s * CZ : -0.15 * s * CZ)
+            const ca = Math.cos(a)
+            const sa = Math.sin(a)
+            const hw = 0.28 * z * s
+            g.moveTo(hx - sa * hw, hy + ca * hw)
+            g.lineTo(hx + sa * hw, hy - ca * hw)
           }
         }
         g.stroke()
       }
 
-      // The predators, outlined so they read on the grass.
+      // Predators with species-distinct silhouettes (cheetah spots/tail, lion mane, wild dog mottling)
       for (const q of flock.predators) {
         const K = KIND[q.kind]
         const [x, y] = project(q.x, q.y, 0)
         const sp = Math.hypot(q.vx, q.vy)
         const [a, k] = screenOf(q.vx || 1e-6, q.vy)
+        const ca = Math.cos(a)
+        const sa = Math.sin(a)
         const rest = q.phase === 'tired' || q.phase === 'feed'
-        const by = y - (rest && sp < 0.5 ? 0.25 : 0.7) * K.size * s * CZ
-        const rx = Math.max(1.6, K.len / 2 * s * k * (sp > 12 ? 1.2 : 1))
-        const ry = Math.max(0.9, 0.3 * K.size * s)
+        const by = y - (rest && sp < 0.5 ? 0.25 : 0.72) * K.size * s * CZ
+        const rx = Math.max(1.8, K.len / 2 * s * k * (sp > 12 ? 1.22 : 1))
+        const ry = Math.max(0.95, 0.31 * K.size * s)
+        // Sweeping counter-balance tail
+        g.strokeStyle = q.kind === 'dog' ? '#3a2c1e' : K.body
+        g.lineWidth = Math.max(0.65, 0.14 * s)
+        g.beginPath()
+        g.moveTo(x - ca * rx * 0.85, by - sa * rx * 0.85)
+        g.lineTo(x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s)
+        g.stroke()
+        // Torso & head
         g.fillStyle = K.body
-        g.strokeStyle = 'rgba(30, 20, 10, 0.85)'
+        g.strokeStyle = 'rgba(28, 18, 8, 0.85)'
         g.lineWidth = Math.max(0.7, 0.12 * s)
         g.beginPath()
         oval(x, by, rx, ry, a)
-        oval(x + Math.cos(a) * rx * 1.1, by + Math.sin(a) * rx * 1.1, Math.max(0.8, 0.3 * K.size * s), Math.max(0.7, 0.25 * K.size * s), a)
+        oval(x + ca * rx * 1.12, by + sa * rx * 1.12, Math.max(0.85, 0.31 * K.size * s), Math.max(0.72, 0.25 * K.size * s), a)
         g.fill()
         g.stroke()
-        if (q.kind === 'dog') {
-          // The white tip of a wild dog's tail.
-          g.fillStyle = '#f2eee4'
+        // Species markings
+        if (q.kind === 'lion') {
+          // Dark shaggy mane collar behind head
+          g.fillStyle = '#5c3b1e'
           g.beginPath()
-          oval(x - Math.cos(a) * rx * 1.35, by - Math.sin(a) * rx * 1.35, Math.max(0.6, 0.18 * s), Math.max(0.6, 0.18 * s), 0)
+          oval(x + ca * rx * 0.65, by + sa * rx * 0.65, Math.max(1.2, 0.48 * K.size * s), Math.max(1.0, 0.42 * K.size * s), a)
+          g.fill()
+        } else if (q.kind === 'cheetah' && rx > 3.2) {
+          // Crisp dark spots along cheetah back
+          g.fillStyle = 'rgba(30, 18, 10, 0.82)'
+          for (const o of [-0.45, -0.1, 0.25, 0.55]) {
+            g.beginPath()
+            g.arc(x + ca * rx * o, by + sa * rx * o, Math.max(0.5, 0.10 * s), 0, TAU)
+            g.fill()
+          }
+        } else if (q.kind === 'dog') {
+          g.fillStyle = '#d4a85c'
+          g.beginPath()
+          oval(x + ca * rx * 0.15, by + sa * rx * 0.15, rx * 0.35, ry * 0.7, a)
+          g.fill()
+          g.fillStyle = '#f6f2e8'
+          g.beginPath()
+          oval(x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s, Math.max(0.7, 0.22 * s), Math.max(0.7, 0.22 * s), 0)
           g.fill()
         }
       }
 
-      // The trees over what stands behind them.
+      // Trees (3-tone forked acacias), bushes, terracotta termite mounds, and granite kopje rocks
       for (const t of trees) {
         const [x, y] = project(t.x, t.y, 0)
         const rr = t.r * s
-        if (x < -rr * 2 || x > w + rr * 2 || y < -rr * 2 || y > h + t.h * s + rr * 2) continue
+        if (x < -rr * 2.5 || x > w + rr * 2.5 || y < -rr * 2.5 || y > h + t.h * s + rr * 2.5) continue
         const top = y - t.h * s * CZ
+        const [lx, ly] = sun
+        if (t.kind === 'mound') {
+          // Terracotta cathedral termite mound
+          g.fillStyle = '#8f5232'
+          g.beginPath()
+          g.moveTo(x - rr, y)
+          g.quadraticCurveTo(x - rr * 0.45, top + rr * 0.2, x, top)
+          g.quadraticCurveTo(x + rr * 0.45, top + rr * 0.2, x + rr, y)
+          g.closePath()
+          g.fill()
+          g.fillStyle = 'rgba(235, 168, 112, 0.42)'
+          g.beginPath()
+          g.moveTo(x + lx * rr * 0.12, top)
+          g.quadraticCurveTo(x + lx * rr * 0.55, (top + y) * 0.5, x + lx * rr * 0.7, y)
+          g.lineTo(x, y)
+          g.closePath()
+          g.fill()
+          continue
+        }
+        if (t.kind === 'rock') {
+          // Weathered granite kopje boulder cluster
+          g.fillStyle = '#7b7468'
+          g.beginPath()
+          oval(x, y - rr * 0.28, rr * 1.05, rr * 0.62, t.tone * 3)
+          oval(x + rr * 0.48, y - rr * 0.14, rr * 0.62, rr * 0.42, t.tone * 5)
+          g.fill()
+          g.fillStyle = 'rgba(235, 222, 194, 0.34)'
+          g.beginPath()
+          oval(x + lx * rr * 0.28, y - rr * 0.42 + ly * rr * 0.15, rr * 0.68, rr * 0.34, t.tone * 3)
+          g.fill()
+          continue
+        }
         if (t.acacia) {
-          g.strokeStyle = '#4a3a28'
-          g.lineWidth = Math.max(1, 0.35 * s)
+          // Forked dark trunk & umbrella limbs under the crown
+          g.strokeStyle = '#3f2e1e'
+          g.lineCap = 'round'
+          g.lineWidth = Math.max(1.1, 0.38 * s)
           g.beginPath()
           g.moveTo(x, y)
-          g.lineTo(x, top + rr * 0.2)
+          g.lineTo(x, top + rr * 0.32)
+          g.stroke()
+          g.lineWidth = Math.max(0.8, 0.22 * s)
+          g.beginPath()
+          g.moveTo(x, top + rr * 0.42)
+          g.lineTo(x - rr * 0.48, top + rr * 0.08)
+          g.moveTo(x, top + rr * 0.42)
+          g.lineTo(x + rr * 0.48, top + rr * 0.08)
           g.stroke()
         }
-        // The canopy: a flat crown of a few clumps, or a round bush,
-        // lit on the sun's side.
-        const tone = Math.round(62 + 30 * t.tone)
-        const [lx, ly] = [Math.cos(sunAz), FY * Math.sin(sunAz)]
-        const clumps = t.acacia ? 5 : 3
-        const sq = t.acacia ? 0.5 : 0.75
-        for (const [k, dx, dy, rs] of [[0, 0, 0, 1], [1, lx * 0.28, ly * 0.28 - 0.12, 0.62]]) {
-          g.fillStyle = k ? `rgba(${tone + 62}, ${tone + 66}, ${tone + 8}, 0.6)` : `rgb(${tone - 18}, ${tone}, ${tone - 34})`
+        // 3-tone shaded canopy (deep shade underside -> olive body -> sunlit golden crown)
+        const tone = Math.round(58 + 30 * t.tone)
+        const clumps = t.acacia ? 6 : 4
+        const sq = t.acacia ? 0.46 : 0.72
+        for (const [dx, dy, rs, col] of [
+          [-lx * 0.16, -ly * 0.12 + 0.12, 1.04, `rgb(${tone - 26}, ${tone - 12}, ${tone - 36})`],
+          [0, 0, 0.96, `rgb(${tone - 12}, ${tone + 6}, ${tone - 28})`],
+          [lx * 0.28, ly * 0.24 - 0.14, 0.62, `rgba(${tone + 78}, ${tone + 82}, ${tone + 14}, 0.68)`]
+        ]) {
+          g.fillStyle = col
           g.beginPath()
           for (let j = 0; j < clumps; j++) {
             const a = j / clumps * TAU + t.tone * 9
-            const o = j ? 0.5 : 0
-            oval(x + (Math.cos(a) * o + dx) * rr, top + (Math.sin(a) * o * sq + dy) * rr, rr * rs * (j ? 0.55 : 0.7), rr * rs * (j ? 0.55 : 0.7) * sq, 0)
+            const o = j ? 0.52 : 0
+            oval(x + (Math.cos(a) * o + dx) * rr, top + (Math.sin(a) * o * sq + dy) * rr, rr * rs * (j ? 0.54 : 0.72), rr * rs * (j ? 0.54 : 0.72) * sq, 0)
           }
           g.fill()
         }
@@ -825,31 +990,33 @@
       }
       g.globalAlpha = 1
 
-      // The light: haze toward the far edge, dusk as the session
-      // idles, the lens's vignette.
+      // Directional golden-hour lens wash aligned with sunAz + dusk + vignette
       if (!lit || lit.w !== w || lit.h !== h || Math.abs(lit.calm - calm) > 0.02) {
         lit = { w, h, calm }
         light.width = w
         light.height = h
-        const haze = lg.createLinearGradient(0, 0, 0, h)
-        haze.addColorStop(0, `rgba(255, 214, 150, ${0.22 + 0.1 * calm})`)
-        haze.addColorStop(0.5, 'rgba(255, 214, 150, 0.04)')
-        haze.addColorStop(1, 'rgba(80, 50, 20, 0.1)')
-        lg.fillStyle = haze
+        lg.clearRect(0, 0, w, h)
+        const sx0 = w * (0.5 + 0.65 * Math.cos(sunAz))
+        const sy0 = h * (0.5 + 0.65 * Math.sin(sunAz))
+        const sunWash = lg.createRadialGradient(sx0, sy0, 0, sx0, sy0, Math.hypot(w, h) * 0.92)
+        sunWash.addColorStop(0, `rgba(255, 212, 134, ${(0.28 + 0.14 * calm).toFixed(3)})`)
+        sunWash.addColorStop(0.45, `rgba(255, 198, 120, ${(0.08 + 0.05 * calm).toFixed(3)})`)
+        sunWash.addColorStop(1, 'rgba(54, 34, 24, 0.14)')
+        lg.fillStyle = sunWash
         lg.fillRect(0, 0, w, h)
         if (calm > 0.01) {
-          lg.fillStyle = `rgba(60, 20, 30, ${0.45 * calm})`
+          lg.fillStyle = `rgba(68, 22, 32, ${(0.42 * calm).toFixed(3)})`
           lg.fillRect(0, 0, w, h)
         }
-        const v = lg.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) * 0.6)
+        const v = lg.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.hypot(w, h) * 0.62)
         v.addColorStop(0, 'rgba(0, 0, 0, 0)')
-        v.addColorStop(1, 'rgba(20, 10, 0, 0.45)')
+        v.addColorStop(1, 'rgba(22, 12, 4, 0.44)')
         lg.fillStyle = v
         lg.fillRect(0, 0, w, h)
       }
       g.drawImage(light, 0, 0)
 
-      // The tool calls' startles, a bracket in the class's colour.
+      // Organic sunlit dust-and-grass startle ripple replacing the old UI bracket
       for (let k = marks.length - 1; k >= 0; k--) {
         const m = marks[k]
         const age = clock - m.t
@@ -858,17 +1025,18 @@
           marks.splice(k, 1)
           continue
         }
-        const [x, y] = project(P[3 * i], P[3 * i + 1], 0.8)
-        const r = 7 + 5 * age
-        const e = r * 0.4
-        g.strokeStyle = `hsla(${m.hue}, 90%, 62%, ${1 - age / 1.5})`
-        g.lineWidth = 1.5
+        const [x, y] = project(P[3 * i], P[3 * i + 1], 0.35)
+        const u = age / 1.5
+        const fadeOut = (1 - u) * (1 - u)
+        const rad = (6 + 16 * Math.pow(u, 0.7)) * Math.max(0.7, s * 0.4)
+        // Soft dust puff + expanding foreshortened grass ripple ellipse
+        g.globalAlpha = 0.45 * fadeOut
+        g.drawImage(tiles.dust, x - rad * 1.1, y - rad * 0.7, rad * 2.2, rad * 1.4)
+        g.globalAlpha = 1
+        g.strokeStyle = `hsla(${m.hue}, 78%, 70%, ${(0.72 * fadeOut).toFixed(3)})`
+        g.lineWidth = Math.max(1.1, 2.2 * (1 - u))
         g.beginPath()
-        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-          g.moveTo(x + sx * r, y + sy * (r - e))
-          g.lineTo(x + sx * r, y + sy * r)
-          g.lineTo(x + sx * (r - e), y + sy * r)
-        }
+        g.ellipse(x, y, rad, rad * FY, 0, 0, TAU)
         g.stroke()
       }
       out.drawImage(layer, 0, 0)

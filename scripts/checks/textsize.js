@@ -23,7 +23,7 @@
 // and its texts grow and shrink. The settings are read back after a
 // relaunch. A part named runs alone. Frames go to OUT/<skin>-<size>-<pct>[-<part>].png and
 // OUT/viz-<panes>-<pct>.png.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, chordTab, shot, sleep } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -315,7 +315,7 @@ async function viz (state) {
     await carbon()
     for (const panes of [1, 2]) {
       if (panes === 2) {
-        await win.keyboard.press('Control+Shift+T')
+        await chordTab(win)
         await sleep(2000)
         await carbon()
       }

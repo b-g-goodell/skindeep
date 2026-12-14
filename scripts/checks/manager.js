@@ -93,7 +93,7 @@ async function main () {
   await sleep(2500)
 
   await openMenu(win)
-  await win.locator('#menu .item').filter({ hasText: /^New tab\.\.\.$/ }).click()
+  await win.locator('#menu .item').filter({ hasText: /^New tab\.\.\.Ctrl\+Shift\+T$/ }).click()
   await sleep(600)
   await win.fill('#chooser .line', claudeFake)
   await win.keyboard.press('Enter')

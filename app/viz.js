@@ -9,9 +9,14 @@
 // while the window is open on an input that takes it. The pointer belongs
 // to the page, whose modes answer it, save a press on a drop-down, which
 // is read here. The same numbers go each frame to the tab strip, open
-// window or not, which draws each tab's own small visualization.
+// window or not, which draws each tab's own small visualization. The
+// Go game against the computer (app/go-engine.js) is kept here too: the
+// page's only requests are its viz-go channels, answered for the viz
+// window alone, and each finished game goes to the record
+// (app/go-store.js), the adaptive difficulty then following the rating.
 
-const { BrowserWindow, screen } = require('electron')
+const electron = require('electron')
+const { BrowserWindow, screen } = electron
 const path = require('path')
 const last = require('./skins/last')
 const { MODES } = require('./viz/modes')
@@ -26,6 +31,25 @@ const INPUTS = [
   { id: 'both', label: 'Session and sound output' }
 ]
 const SOUND_STATUS = { off: 0, starting: 0, live: 1, failed: 2 }
+
+// Release time constant in seconds for patient Gemini/Antigravity agents
+// whose sessions wait silently on long tasks without a busy channel.
+const GEMINI_MEMORY_S = 90
+
+// Seconds of long-memory averaging for a tab's visualizer, 0 for default.
+function memoryFor (kind, cmd) {
+  if (kind === 'antigravity') return GEMINI_MEMORY_S
+  if (kind === 'claude' || kind === 'codex') return 0
+  if (!Array.isArray(cmd) || !cmd.length) return 0
+  const base = path.basename(String(cmd[0]))
+  if (/^gemini(?:[_-]|$)/i.test(base)) return GEMINI_MEMORY_S
+  for (let i = 1; i < cmd.length; i++) {
+    const a = String(cmd[i])
+    if (a === '--model' && i + 1 < cmd.length && /^gemini/i.test(String(cmd[i + 1]))) return GEMINI_MEMORY_S
+    if (/^--model=gemini/i.test(a)) return GEMINI_MEMORY_S
+  }
+  return 0
+}
 
 // Beside last-skins under the app's state dir.
 function modeDir (env = process.env) {
@@ -91,6 +115,89 @@ class Viz {
     process.on('exit', () => this.sound.stop())
     this.timer = setInterval(() => this.feed(), 33)
     this.timer.unref()
+    // Under node alone, as in the tests, electron is a path and has no
+    // ipcMain, and there is no game.
+    this.go = null
+    if (electron && electron.ipcMain && typeof electron.ipcMain.handle === 'function') this.wireGo(electron.ipcMain)
+  }
+
+  // The Go game, its record, and its channels, each answered only for
+  // the viz window's page.
+  wireGo (ipc) {
+    const { GoGame } = require('./go-engine')
+    const store = require('./go-store')
+    this.goStore = store
+    this.goDir = store.dir()
+    const stats = store.readStats(this.goDir)
+    const d = stats.prefs.difficulty
+    this.goSetting = d === 'auto' ? 'auto' : Math.max(1, Math.min(10, Math.round(Number(d)) || 5))
+    this.goRating = stats.rating
+    this.go = new GoGame({
+      size: stats.prefs.size,
+      difficulty: this.goLevel(),
+      log: this.log,
+      onUpdate: s => this.goSend(s),
+      onEnd: r => this.goEnd(r)
+    })
+    process.on('exit', () => this.go.dispose())
+    const own = e => this.isOpen() && e.sender === this.win.webContents
+    const on = (channel, fn) => ipc.handle(channel, (e, ...args) => {
+      if (!own(e)) return null
+      try {
+        return fn(...args)
+      } catch (err) {
+        this.log(`go: ${err.message}`)
+        return null
+      }
+    })
+    const answer = s => Object.assign(this.goView(), s && s.error ? { error: s.error } : {})
+    const prefs = p => {
+      try { store.writePrefs(this.goDir, p) } catch (err) { this.log(`go prefs: ${err.message}`) }
+    }
+    on('viz-go:state', () => this.goView())
+    on('viz-go:new', (o = {}) => {
+      this.go.newGame({ size: o.size, humanColor: o.humanColor, difficulty: this.goLevel() })
+      prefs({ size: this.go.size })
+      return this.goView()
+    })
+    on('viz-go:play', (x, y) => answer(this.go.playHuman(x, y)))
+    on('viz-go:pass', () => answer(this.go.pass()))
+    on('viz-go:resign', () => answer(this.go.resign()))
+    on('viz-go:undo', () => answer(this.go.undo()))
+    on('viz-go:difficulty', v => {
+      this.goSetting = v === 'auto' ? 'auto' : Math.max(1, Math.min(10, Math.round(Number(v)) || 5))
+      prefs({ difficulty: this.goSetting })
+      this.go.setDifficulty(this.goLevel())
+      return this.goView()
+    })
+    on('viz-go:stats', () => Object.assign(store.readStats(this.goDir), { engine: this.go.engineInfo() }))
+    on('viz-go:history', n => store.readHistory(this.goDir, n))
+  }
+
+  // The computer's level: the setting, or under 'auto' the rating's.
+  goLevel () {
+    return this.goSetting === 'auto' ? this.goStore.difficultyForRating(this.goRating) : this.goSetting
+  }
+
+  goView (game) {
+    return { game: game || this.go.state(), setting: this.goSetting, rating: this.goRating, rank: this.goStore.ratingToRank(this.goRating) }
+  }
+
+  goSend (game) {
+    if (this.isOpen() && this.go) this.win.webContents.send('viz-go:update', this.goView(game))
+  }
+
+  // A finished game: recorded, and under 'auto' the next level set by
+  // the new rating.
+  goEnd (record) {
+    try {
+      const { stats } = this.goStore.recordGame(this.goDir, record)
+      this.goRating = stats.rating
+    } catch (err) {
+      this.log(`go record: ${err.message}`)
+    }
+    if (this.goSetting === 'auto') this.go.setDifficulty(this.goLevel())
+    else this.goSend()
   }
 
   setTitle (title) {
@@ -233,7 +340,7 @@ class Viz {
     this.win.on('page-title-updated', e => e.preventDefault())
     this.win.webContents.on('will-navigate', e => e.preventDefault())
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    // The page sends nothing, so the space bar and the drop-downs'
+    // The page sends no key or press, so the space bar and the drop-downs'
     // presses are read here: space steps the active tab's pane. A real
     // key comes as rawKeyDown, one from the DevTools protocol as keyDown.
     // A press's x and y are in CSS pixels, as the page lays out.
@@ -295,7 +402,7 @@ class Viz {
     if (!this.isOpen()) return
     const p = this.panes().map(t => {
       const { n, e } = nums.get(t.id)
-      return { k: t.id, i: all.findIndex(x => x.id === t.id) + 1, a: t.active ? 1 : 0, m: t.mode, o: t.id === this.menu ? 1 : 0, n, e }
+      return { k: t.id, i: all.findIndex(x => x.id === t.id) + 1, a: t.active ? 1 : 0, m: t.mode, o: t.id === this.menu ? 1 : 0, mem: t.mem > 0 ? t.mem : 0, n, e }
     })
     // src: the input's index. st: the sound output's state, 0 none yet,
     // 1 live, 2 failed. s: its newest samples, while it takes them. t:
@@ -306,4 +413,4 @@ class Viz {
   }
 }
 
-module.exports = { Viz, modeDir, startMode, startInput, INPUTS }
+module.exports = { Viz, modeDir, startMode, startInput, INPUTS, GEMINI_MEMORY_S, memoryFor }

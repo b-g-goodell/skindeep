@@ -23,10 +23,11 @@ const pages = require('./pages')
 const profiles = require('./profiles')
 const snapshots = require('./snapshots')
 const proc = require('./metrics/proc')
+const antigravity = require('./metrics/antigravity')
 const { split } = require('./argv')
 // SKINNED_SKINS_DIR points the skin list elsewhere, for checks over fixtures.
 const skins = createRegistry({ shippedDir: process.env.SKINNED_SKINS_DIR || path.join(__dirname, '..', 'skins') })
-const { Viz } = require('./viz')
+const { Viz, memoryFor } = require('./viz')
 const { View } = require('./view')
 const { Session } = require('./session')
 const { Tabs } = require('./tabs')
@@ -177,7 +178,7 @@ function tabView (tab) {
 // 0037), { id, name, lineage, accounts, binds }, or null: the command
 // then runs through the tool, file is the tool's, and the adapters read
 // the snapshot's paths through its binds.
-function makeTab (id, { cmd, cwd, env = process.env, file = resolved, note = null, monitor = null, dashboard = false, snapshot = null }) {
+function makeTab (id, { cmd, cwd, env = process.env, file = resolved, monitor = null, dashboard = false, snapshot = null }) {
   if (monitor) return makeMonitor(id, monitor)
   if (dashboard) return makeDashboard(id)
   const dir = path.join(runDir, `tab-${id}`)
@@ -187,7 +188,7 @@ function makeTab (id, { cmd, cwd, env = process.env, file = resolved, note = nul
   const wrap = snapshot ? argv => snapshots.wrap(snapshot.id, argv) : null
   const agent = open({ cmd, cwd, env, runDir: dir, root: runtime.base(), store: runtime.settingsDir(), options: opts, bus, log, outside })
   const tab = { id, cmd, cwd, env, file, snapshot, dir, bus, agent, label: identity.label(cmd, env, kindOf(cmd), snapshot && snapshot.name) }
-  tab.session = new Session({ file, argv: cmd, cwd, env, label: tab.label, note, adapters: [agent], view: tabView(tab), tell: cli.tell, log, execError: path.join(dir, 'exec-error'), screen: () => screenOf(tab), wrap })
+  tab.session = new Session({ file, argv: cmd, cwd, env, label: tab.label, adapters: [agent], view: tabView(tab), tell: cli.tell, log, execError: path.join(dir, 'exec-error'), screen: () => screenOf(tab), wrap })
   return tab
 }
 
@@ -246,27 +247,6 @@ function liveCwd (tab) {
     if (fs.statSync(d).isDirectory()) return d
   } catch (e) {}
   return tab.cwd
-}
-
-// What a new tab did not carry, for its strip, cut to fit.
-function droppedNote (dropped) {
-  if (!dropped.length) return null
-  const s = dropped.map(identity.quote).join(' ')
-  return 'not carried: ' + (s.length > 60 ? s.slice(0, 57) + '...' : s)
-}
-
-// New tab (decision 0023): the window's command with the options its
-// provider carries, never those of one session, in the active tab's
-// folder.
-function newTab () {
-  const from = tabs.active
-  const { args, dropped } = carry(opts.cmd)
-  try {
-    tabs.add({ cmd: [opts.cmd[0], ...args], cwd: from ? liveCwd(from) : process.cwd(), note: droppedNote(dropped) })
-  } catch (e) {
-    log(`new tab: ${e.stack || e}`)
-    problem('New tab failed', e.message)
-  }
 }
 
 // The home scan's config dirs (decision 0025), for the chooser and the
@@ -518,7 +498,9 @@ function chooserState (fresh = true) {
       line: (own ? [opts.cmd[0], ...c.args] : cli.defaultCommand([a.cmd])).map(identity.quote).join(' '),
       dropped: c.dropped.map(identity.quote).join(' '),
       profiles: profiles.list(kind, records, open, found).map(p => Object.assign(p, { shown: identity.tildify(p.dir) })),
-      profile: from && kindOf(from.cmd) === kind ? profiles.of(from.env, kind) : profiles.defaultDir(kind)
+      profile: from && kindOf(from.cmd) === kind ? profiles.of(from.env, kind) : profiles.defaultDir(kind),
+      // The models of `agy models`, for the Model row (Antigravity alone).
+      models: kind === 'antigravity' ? antigravity.listModels(process.env) : null
     }
   })
   const fromKind = from && kindOf(from.cmd)
@@ -774,7 +756,6 @@ on('pty:ready', (_e, id, cols, rows) => {
 on('tab:pop', (e, id, x, y) => popTab(senderWin(e), id, x, y))
 on('pty:input', (_e, id, d) => { const t = tabOf(id); if (t) t.session.input(d) })
 on('pty:resize', (_e, id, cols, rows) => { const t = tabOf(id); if (t) t.session.resize(cols, rows) })
-on('tab:new', () => newTab())
 on('tab:close', (_e, id) => tabs.close(id === null ? tabs.active && tabs.active.id : id))
 on('tab:activate', (_e, id) => tabs.activate(id))
 on('tab:step', (_e, d) => tabs.step(d === -1 ? -1 : 1))
@@ -923,6 +904,8 @@ handle('house:clear', () => {
 Menu.setApplicationMenu(null)
 
 app.whenReady().then(async () => {
+  // The models of New tab... for Antigravity, read in the background.
+  antigravity.listModels(process.env)
   if (raced) {
     const { response } = await dialog.showMessageBox({
       type: 'question',
@@ -948,7 +931,13 @@ app.whenReady().then(async () => {
   }, 100).unref()
   // A pane for each tab with a session, the dashboard's none. The viz
   // sits beside the current window.
-  const vizTabs = () => tabs.list.map(t => ({ id: t.id, bus: t.bus, active: t === tabs.active, pane: !t.dashboard }))
+  const vizTabs = () => tabs.list.map(t => ({
+    id: t.id,
+    bus: t.bus,
+    active: t === tabs.active,
+    pane: !t.dashboard,
+    mem: t.dashboard ? 0 : memoryFor(t.agent && t.agent.kind, t.cmd)
+  }))
   const beside = {
     bounds: () => { const w = wins.get(tabs.current) || first; return w.view.bounds() },
     focus: () => { const w = wins.get(tabs.current) || first; w.view.focus() }

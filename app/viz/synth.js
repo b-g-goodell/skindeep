@@ -5,7 +5,7 @@
 // magnitudes. No audio device is touched: the main process records the
 // sound output and sends its samples as numbers.
 
-window.Synth = (function () {
+;(function (root) {
   const N = 1024
   const RATE = 44100
   const TOOL_HZ = [520, 330, 660, 880, 1320, 990]
@@ -13,6 +13,21 @@ window.Synth = (function () {
 
   const bandHz = Array.from({ length: BANDS }, (_, k) => 40 * Math.pow(12000 / 40, k / (BANDS - 1)))
   const hann = Float32Array.from({ length: N }, (_, n) => 0.5 - 0.5 * Math.cos(2 * Math.PI * n / (N - 1)))
+  // Precomputed Hann-windowed DFT basis for every even sample (N/2 per band):
+  // replaces 49,152 Math.cos/sin calls per frame with a tight typed dot product.
+  const HALF = N >> 1
+  const COS_W = new Float32Array(BANDS * HALF)
+  const SIN_W = new Float32Array(BANDS * HALF)
+  for (let b = 0; b < BANDS; b++) {
+    const w = 2 * Math.PI * bandHz[b] / RATE
+    const off = b * HALF
+    for (let k = 0; k < HALF; k++) {
+      const n = k << 1
+      const h = hann[n]
+      COS_W[off + k] = h * Math.cos(w * n)
+      SIN_W[off + k] = h * Math.sin(w * n)
+    }
+  }
 
   class Synth {
     constructor () {
@@ -20,11 +35,19 @@ window.Synth = (function () {
       this.voices = []
       this.level = { bass: 0, treble: 0, busy: 0, idle: 0 }
       this.target = { bass: 0, treble: 0, busy: 0, idle: 0 }
+      // A sharper copy of bass and treble for drawing: a fast attack and a
+      // slow release. level stays the clock of the simulations.
+      this.vis = { bass: 0, treble: 0 }
       // The seconds since the session's last activity, as the last frame
       // gave them, 0 while the sound output drives the signal: the clock
       // of what changes while idle rather than with the simulation's
       // time, which an idle spell all but stops (gravity3d.js, evaporate).
       this.quiet = 0
+      // Long-memory averaging for patient agents such as Gemini: memTau
+      // is the release time constant in seconds, 0 for default behaviour.
+      this.memTau = 0
+      this.raw = { bass: 0, treble: 0, busy: 0, cpu: 0, idle: 0 }
+      this.mem = { bass: 0, treble: 0, act: 0 }
       this.samples = new Float32Array(N)
       this.bands = new Float32Array(BANDS)
       this.flashes = []
@@ -40,15 +63,53 @@ window.Synth = (function () {
       this.armed = true
     }
 
-    // frame: { n: [out_bps, in_kps, idle_s, out_rate, busy, cpu, ctx], e: [kind, cls, ...] }
+    // frame: { n: [out_bps, in_kps, idle_s, out_rate, busy, cpu, ctx], e: [kind, cls, ...], mem?: s }
     input (frame) {
-      const [outBps, inKps, idle, outRate, busy] = frame.n
-      this.target.bass = Math.min(1, outBps / 2500) + Math.min(0.3, inKps / 30)
-      this.target.treble = Math.min(1, outRate / 120)
-      this.target.busy = busy ? 1 : 0
-      this.target.idle = idle > 3 ? Math.min(1, (idle - 3) / 10) : 0
-      this.quiet = Math.max(0, idle)
+      const [outBps, inKps, idle, outRate, busy, cpu = 0] = frame.n
+      const bass = Math.min(1, outBps / 2500) + Math.min(0.3, inKps / 30)
+      const treble = Math.min(1, outRate / 120)
+      const b = busy ? 1 : 0
+      const idl = Math.max(0, idle)
+      const mem = frame.mem > 0 ? frame.mem : 0
+      this.memTau = mem
+      this.raw.bass = bass
+      this.raw.treble = treble
+      this.raw.busy = b
+      this.raw.cpu = cpu > 8 ? Math.min(0.6, (cpu - 8) / 80) : 0
+      this.raw.idle = idl
+      if (!mem) {
+        this.target.bass = bass
+        this.target.treble = treble
+        this.target.busy = b
+        this.target.idle = idl > 3 ? Math.min(1, (idl - 3) / 10) : 0
+        this.quiet = idl
+      } else {
+        for (let i = 0; i + 1 < frame.e.length; i += 2) {
+          const kind = frame.e[i]
+          const kick = kind === 1 ? 0.35 : 0.55
+          this.mem.act = Math.min(1, Math.max(this.mem.act + 0.18, kick))
+          this.mem.bass = Math.min(1, Math.max(this.mem.bass, 0.25))
+          this.mem.treble = Math.min(1, Math.max(this.mem.treble, 0.2))
+        }
+        this.applyMemory()
+      }
       for (let i = 0; i + 1 < frame.e.length; i += 2) this.trigger(frame.e[i], frame.e[i + 1])
+    }
+
+    // Map the long-memory envelope and live readings into synth targets.
+    applyMemory () {
+      const tau = this.memTau
+      const r = this.raw
+      const m = this.mem
+      this.target.bass = Math.max(r.bass, 0.78 * m.bass + 0.16 * m.act)
+      this.target.treble = Math.max(r.treble, 0.5 * m.treble + 0.22 * m.act)
+      this.target.busy = Math.max(r.busy, Math.min(1, 0.9 * m.act))
+      const activeCpu = r.cpu > 0.05
+      const idleStart = 0.5 * tau
+      const idleSpan = 1.5 * tau
+      const ramp = !activeCpu && r.idle > idleStart ? Math.min(1, (r.idle - idleStart) / idleSpan) : 0
+      this.target.idle = Math.max(0, Math.min(1, ramp * (1 - 0.65 * m.act)))
+      this.quiet = activeCpu ? 0 : Math.max(0, r.idle - tau)
     }
 
     trigger (kind, cls) {
@@ -96,9 +157,27 @@ window.Synth = (function () {
       const a = sound && sound.src > 0 && sound.s.length === N ? sound.s : null
       const only = a && sound.src === 1
       if (only) this.hear(a)
+      else if (this.memTau > 0) {
+        // Asymmetric EMA: fast 1.5 s attack so short bursts register,
+        // long-memory release over memTau s so silent waits stay alive.
+        const up = 1 - Math.exp(-dt / 1.5)
+        const down = 1 - Math.exp(-dt / this.memTau)
+        const r = this.raw
+        const rawAct = Math.min(1, r.bass + r.treble + r.busy + r.cpu)
+        const rawTreb = Math.max(r.treble, 0.45 * r.bass + 0.5 * r.cpu)
+        const ease = (cur, dst) => cur + (dst - cur) * (dst > cur ? up : down)
+        this.mem.bass = ease(this.mem.bass, Math.min(1, r.bass + 0.4 * r.cpu))
+        this.mem.treble = ease(this.mem.treble, Math.min(1, rawTreb))
+        this.mem.act = ease(this.mem.act, rawAct)
+        this.applyMemory()
+      }
       this.t += dt
       const k = 1 - Math.exp(-dt * 6)
       for (const key of Object.keys(this.level)) this.level[key] += (this.target[key] - this.level[key]) * k
+      for (const key of Object.keys(this.vis)) {
+        const up = this.target[key] > this.vis[key]
+        this.vis[key] += (this.target[key] - this.vis[key]) * (1 - Math.exp(-dt * (up ? 20 : 3)))
+      }
       const L = this.level
       const t0 = this.t
       if (only) {
@@ -142,16 +221,17 @@ window.Synth = (function () {
         }
         s[n] = Math.tanh(x)
       }
+      const inv = 4 / N
       for (let b = 0; b < BANDS; b++) {
-        const w = 2 * Math.PI * bandHz[b] / RATE
+        const off = b * HALF
         let re = 0
         let im = 0
-        for (let n = 0; n < N; n += 2) {
-          const v = s[n] * hann[n]
-          re += v * Math.cos(w * n)
-          im -= v * Math.sin(w * n)
+        for (let k = 0; k < HALF; k++) {
+          const v = s[k << 1]
+          re += v * COS_W[off + k]
+          im -= v * SIN_W[off + k]
         }
-        this.bands[b] = Math.sqrt(re * re + im * im) / (N / 4)
+        this.bands[b] = Math.sqrt(re * re + im * im) * inv
       }
     }
 
@@ -176,5 +256,7 @@ window.Synth = (function () {
     }
   }
 
-  return { Synth, N, BANDS }
-})()
+  const api = { Synth, N, BANDS }
+  if (typeof module === 'object' && module.exports) module.exports = api
+  else root.Synth = api
+})(typeof window !== 'undefined' ? window : this)

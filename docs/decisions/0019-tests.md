@@ -2,7 +2,8 @@
 
 Status: accepted 2026-10-11. Revised 2026-10-15: the live check suite
 and its pass record. Revised 2026-11-17: the suite runs in chunks and logs
-every outcome.
+every outcome. Revised 2026-12-14: the gate of a publish is the smoke
+set, not every job.
 
 ## Context
 
@@ -45,7 +46,9 @@ Tests only where they pay.
   exposes one probe to it, `global.skinnedProbe()`, returning `{
   childPid, following, snapshot }`: the child's pid, the agent's report
   (decision 0021) and the bus. `probe(app)` reads it.
-- `npm run checks -- OUT` (`scripts/checks/suite.js`) runs every live
+- `npm run checks -- OUT` (`scripts/checks/suite.js`) runs the smoke
+  set, a few minutes of live checks with one or two of each part of the
+  app, and `--full` runs every live
   check that runs on the fakes, each mode of it, under
   `scripts/clean-env xvfb-run` with `scripts/fake` first on PATH, a
   few at once, and names each failure with its error line. The checks
@@ -53,11 +56,15 @@ Tests only where they pay.
   with the reason. A job that fails runs once more, alone, after the
   others: a loaded host fails the checks that time real frames, and a
   defect fails both times. A job that passes alone counts as passed,
-  and the summary and the record name it (issue #217). A full pass on
-  a clean tree records the tree's hash
+  and the summary and the record name it (issue #217). A pass of the
+  smoke set on a clean tree records the tree's hash, and whether every
+  job passed or the smoke set alone,
   under the checkout's git directory (`scripts/checks/passrecord.js`),
   and publishing refuses a branch whose tree has none, since `npm
-  test` alone never runs a live check.
+  test` alone never runs a live check. Every job, one at a time, took 75
+  minutes on 2026-12-14, too long a gate for a desktop shell: the smoke
+  set tells whether the app still starts, draws and takes a tab, and
+  the full run is for a change that wants it.
 - The suite runs in chunks on a loaded host: `--chunk K/N` runs the
   Kth of N equal runs of the job list. On a clean tree each job's pass
   is recorded against the tree, and a later run carries a job that

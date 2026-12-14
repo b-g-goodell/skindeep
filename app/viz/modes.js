@@ -5,7 +5,8 @@
 // preset of presets.js. canvas: a Canvas2D renderer that scope.js,
 // classic.js, avs.js or the procedural mode's own file (fern.js, go.js,
 // zoom.js, gravity.js, gravity3d.js, quantum.js, carbon.js,
-// savannah.js, murmuration.js, sunset.js) registers under the id.
+// savannah.js, murmuration.js, sunset.js, trails.js) registers under the
+// id.
 // Loaded by the main process and by the viz page.
 
 ;(function (root) {
@@ -32,7 +33,8 @@
     { id: 'baitball', label: 'Bait ball', kind: 'canvas' },
     { id: 'sunset', label: 'Sunset clouds', kind: 'canvas' },
     { id: 'chromatic', label: 'Chromatic cells', kind: 'canvas' },
-    { id: 'filaments', label: 'Living filaments', kind: 'canvas' }
+    { id: 'filaments', label: 'Living filaments', kind: 'canvas' },
+    { id: 'trails', label: 'Trails', kind: 'canvas' }
   ]
   if (typeof module === 'object' && module.exports) module.exports = { MODES }
   else root.VizModes = MODES

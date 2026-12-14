@@ -3,7 +3,7 @@
 // under xvfb-run:
 //   node scripts/checks/reopen.js OUT claude|plain|codex
 // Fakes only: scripts/fake comes first on PATH.
-const { launch, probe, openMenu, sleep } = require('../drive.js')
+const { launch, probe, openMenu, chordTab, sleep } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -72,7 +72,7 @@ async function claude () {
   const first = await entries(win)
   console.log('at launch', JSON.stringify(first))
   check(first[0].text === 'Reopen closed tab' && first[0].disabled && first[1].text === 'Duplicate tab' && !first[1].disabled, 'want Reopen disabled and Duplicate offered at launch')
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win)
   await sleep(9000)
   let [a, b] = await tabs(app)
   const before = b.snapshot['tokens.out']
@@ -101,7 +101,7 @@ async function claude () {
 
   await win.locator(`#tabs .tab[data-id="${c.id}"] .close`).click()
   await sleep(2000)
-  await menu(win, /^New tab\.\.\.$/)
+  await menu(win, /^New tab\.\.\.Ctrl\+Shift\+T$/)
   await sleep(600)
   await win.fill('#chooser .line', `${claudeFake} --resume ${session(b)}`)
   await win.keyboard.press('Enter')
@@ -120,7 +120,7 @@ async function claude () {
 // A plain command has no session: Reopen and Duplicate start a new one.
 async function plain () {
   const { app, win } = await start([keysFake])
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win, keysFake)
   await sleep(1500)
   await win.keyboard.press('Control+Shift+W')
   await sleep(1500)
@@ -155,7 +155,7 @@ async function codex () {
   const live = t => !!(t && session(t) && roll(t).state === 'live')
   const seen = t => t && { argv: t.argv.slice(1), session: session(t), rollout: roll(t), replaying: t.following.replaying, in: t.snapshot['tokens.in'], tools: t.snapshot['tools.total'], alive: alive(t.childPid) }
   const { app, win } = await start([codexFake])
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win)
   let t = await until(() => tabs(app), t => t.length === 2 && live(t[1]), 30000)
   const b = t[1]
   check(t.length === 2 && live(b), 'want the second codex tab following its rollout', t.map(seen))

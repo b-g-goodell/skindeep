@@ -6,7 +6,7 @@
 // the window title within a second. Part 2: a right click on a tab
 // offers Rename, which edits the name in place, writes the CLI's record,
 // and a later /rename wins over it. Escape cancels.
-const { launch, probe, shot, sleep } = require('../drive.js')
+const { launch, probe, chordTab, shot, sleep } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -44,7 +44,7 @@ async function end (app) {
 async function run () {
   const { app, win } = await launch([claudeFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
   await sleep(2500)
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win)
   await sleep(3000)
   const seen = {}
 

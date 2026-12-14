@@ -91,7 +91,7 @@ async function main () {
   const { app, win } = launched = await launch([keysFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
   const status = new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
   await sleep(2500)
-  await menu(win, /^New tab\.\.\.$/)
+  await menu(win, /^New tab\.\.\.Ctrl\+Shift\+T$/)
   await sleep(600)
   await win.fill('#chooser .line', claudeFake)
   await win.keyboard.press('Enter')

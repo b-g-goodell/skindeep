@@ -47,7 +47,7 @@
 // zoomed fully in and fully out by the wheel, and its holes aged by
 // idle until they shrink and then until none is left, the frames to
 // OUT/gravity3d-<zoom-in|zoom-out|shrunk|evaporated>-<size>.png.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const { MODES } = require('../../app/viz/modes')
@@ -321,7 +321,7 @@ function centred (probe, where) {
   // butterchurn mode no frame of this check can read.
   async function panes (n) {
     for (let have = (await state()).panes.length; have < n; have++) {
-      await win.evaluate(() => window.skinned.newTab())
+      await openDefaultTab(win)
       await until(async () => (await state()).panes.length > have, `no pane for tab ${have + 1}`, 150)
     }
     check((await state()).panes.length === n, `want ${n} panes`)

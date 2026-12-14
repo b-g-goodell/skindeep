@@ -17,8 +17,8 @@
 // yellow, green and blue to violet for short (k 2), the brightness the
 // amplitude, and the phase itself the stripes of the brightness, so a
 // red packet carries wide stripes and a violet one narrow. A point whose
-// phase flips between neighbours, a node of a standing wave, is drawn
-// grey. Packets fly from the left at a wall of potential generated from
+// phase flips between neighbours, a node of a standing wave, fades to
+// grey as k runs from 2.0 to 2.8. Packets fly from the left at a wall of potential generated from
 // a seed, slits, a grating, discs, a cavity of two half-silvered walls,
 // blocks, or wells that lens and guide, with heights from 0.5 to 3
 // against packet energies of 0.1 to 2, so the slow red packets reflect
@@ -406,37 +406,79 @@
     return { V, family }
   }
 
-  // The hue sectors of the spectral scale: 2 is the rising edge, 3 the
-  // falling one.
-  const SECTORS = [[1, 2, 0], [3, 1, 0], [0, 1, 2], [0, 3, 1], [2, 0, 1]]
+  // The spectral scale, 256 steps of one open arc of hue from red to
+  // violet at one Oklch lightness and chroma: VizColor.SPECTRAL in the
+  // page, a table built the same way where the module is absent (a bare
+  // vm in the tests). Held as 0..1 channels, built once.
+  function fallbackSpectral () {
+    const enc = c => Math.round(255 * Math.max(0, Math.min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)))
+    return Array.from({ length: 256 }, (_, i) => {
+      const r = (25 + 275 * i / 255) * Math.PI / 180
+      const a = 0.14 * Math.cos(r)
+      const b = 0.14 * Math.sin(r)
+      const l = Math.pow(0.74 + 0.3963377774 * a + 0.2158037573 * b, 3)
+      const m = Math.pow(0.74 - 0.1055613458 * a - 0.0638541728 * b, 3)
+      const s = Math.pow(0.74 - 0.0894841775 * a - 1.2914855480 * b, 3)
+      return [enc(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)]
+    })
+  }
+  const SPEC = (typeof window !== 'undefined' && window.VizColor ? window.VizColor.SPECTRAL : fallbackSpectral()).map(c => c.map(v => v / 255))
 
   // The colour of wavenumber k on the spectral scale, written to out.
   function spectral (k, out) {
     const t = Math.max(0, Math.min(1, (k - K_MIN) / (K_MAX - K_MIN)))
-    // The hue from 0 to 280 degrees in sectors of 60, full saturation.
-    const h = t * 280 / 60
-    const s = Math.min(4, Math.floor(h))
-    const f = h - s
-    const c = SECTORS[s]
-    for (let j = 0; j < 3; j++) out[j] = c[j] === 2 ? f : c[j] === 3 ? 1 - f : c[j]
-    // Pure green and pure blue read dim on black: lift them.
-    out[0] = 0.15 + 0.85 * out[0]
-    out[1] = 0.1 + 0.9 * out[1]
-    out[2] = 0.15 + 0.85 * out[2]
+    const c = SPEC[Math.round(255 * t)]
+    out[0] = c[0]
+    out[1] = c[1]
+    out[2] = c[2]
+  }
+
+  // The scale gives way to the node grey over k from NODE_K0 to NODE_K1,
+  // by a smoothstep, where a flip of phase between neighbours makes the
+  // wavenumber jump.
+  const NODE_K0 = 2.0
+  const NODE_K1 = 2.8
+  const NODE_RGB = [0.45, 0.45, 0.5]
+
+  // A shoulder for a channel's sum of layers: linear to the knee, then
+  // rolling off to 1 with the slope the line had at the knee, in place of
+  // a clamp that washes overlaps to white.
+  const KNEE = 0.6
+  const shoulder = v => {
+    if (v <= KNEE) return v
+    const u = (v - KNEE) / (1 - KNEE)
+    return KNEE + (1 - KNEE) * u / (1 + u)
   }
 
   function create (canvas) {
-    // The pane is composed on a canvas of the CPU and blitted once: under
-    // swiftshader the pane's canvas draws in software GL, far slower.
-    const out = canvas.getContext('2d')
+    const F = root.VizFinish
+    const useCpu = !!(F && F.hasDoc())
+    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
     const layer = document.createElement('canvas')
     const g = layer.getContext('2d', { willReadFrequently: true })
+    // 2x zero-padded spectral FFT upsampling (128x64 -> 256x128) for razor-sharp
+    // quantum interference fringes with zero staircase pixelation.
+    const UX = NX * 2
+    const UY = NY * 2
     const buf = document.createElement('canvas')
-    buf.width = NX
-    buf.height = NY
+    buf.width = UX
+    buf.height = UY
     const bg = buf.getContext('2d', { willReadFrequently: true })
-    const img = bg.createImageData(NX, NY)
+    const img = bg.createImageData(UX, UY)
     const px = new Uint32Array(img.data.buffer)
+    const fRe = new Float64Array(NX * NY)
+    const fIm = new Float64Array(NX * NY)
+    const uRe = new Float64Array(UX * UY)
+    const uIm = new Float64Array(UX * UY)
+    const planX2 = plan(UX)
+    const planY2 = plan(UY)
+    // Cached pane-resolution optical glass barriers & glowing amethyst wells
+    const wallCan = document.createElement('canvas')
+    const wallG = wallCan.getContext('2d', { willReadFrequently: true })
+    let wallKey = ''
+    const bloom = useCpu ? new F.Bloom(4) : null
+    const sparkHot = useCpu ? F.radialGlow(24, 210, 255, 232, true) : null
+    const sparkCool = useCpu ? F.radialGlow(24, 118, 245, 192, false) : null
     const wave = new Wave(NX, NY, DT)
     wave.nonlinear(G, RHO_S)
     const mark = {}
@@ -485,6 +527,113 @@
       wall = w.V
       family = w.family
       held = -1
+      wallKey = ''
+    }
+
+    // Exact 2x zero-padded spectral Fourier upsampling of wave (NX x NY -> UX x UY).
+    function upsampleWave () {
+      fRe.set(wave.re)
+      fIm.set(wave.im)
+      for (let y = 0; y < NY; y++) fft(fRe, fIm, y * NX, 1, wave.px, -1)
+      for (let x = 0; x < NX; x++) fft(fRe, fIm, x, NX, wave.py, -1)
+      uRe.fill(0)
+      uIm.fill(0)
+      const hx = NX >> 1
+      const hy = NY >> 1
+      for (let y = 0; y < NY; y++) {
+        const wy = y === hy ? 0.5 : 1
+        const dyA = y <= hy ? y : y + NY
+        const dyB = y === hy ? hy + NY : -1
+        const srcRow = y * NX
+        for (let x = 0; x < NX; x++) {
+          const wx = x === hx ? 0.5 : 1
+          const dxA = x <= hx ? x : x + NX
+          const dxB = x === hx ? hx + NX : -1
+          const vr = fRe[srcRow + x] * wx * wy
+          const vi = fIm[srcRow + x] * wx * wy
+          uRe[dyA * UX + dxA] = vr
+          uIm[dyA * UX + dxA] = vi
+          if (dxB >= 0) { uRe[dyA * UX + dxB] = vr; uIm[dyA * UX + dxB] = vi }
+          if (dyB >= 0) {
+            uRe[dyB * UX + dxA] = vr
+            uIm[dyB * UX + dxA] = vi
+            if (dxB >= 0) { uRe[dyB * UX + dxB] = vr; uIm[dyB * UX + dxB] = vi }
+          }
+        }
+      }
+      for (let y = 0; y < UY; y++) fft(uRe, uIm, y * UX, 1, planX2, 1)
+      for (let x = 0; x < UX; x++) fft(uRe, uIm, x, UX, planY2, 1)
+      const inv = 1 / (NX * NY)
+      for (let i = 0; i < uRe.length; i++) {
+        uRe[i] *= inv
+        uIm[i] *= inv
+      }
+    }
+
+    // Paint smooth, optically-lit crystal glass barriers & amethyst wells by
+    // bilinearly sampling wall into a 2x iso-surface with analytical Fresnel normals.
+    function paintWallLayer (w, h, v) {
+      wallCan.width = w
+      wallCan.height = h
+      const wg = wallG
+      wg.setTransform(1, 0, 0, 1, 0, 0)
+      wg.clearRect(0, 0, w, h)
+      const tmp = F ? F.makeCanvas(UX, UY, true) : null
+      if (!tmp) return
+      const ti = tmp.g.createImageData(UX, UY)
+      const td = ti.data
+      const sampleW = (fx, fy) => {
+        const x0 = Math.max(0, Math.min(NX - 1, Math.floor(fx)))
+        const y0 = Math.max(0, Math.min(NY - 1, Math.floor(fy)))
+        const x1 = Math.min(NX - 1, x0 + 1)
+        const y1 = Math.min(NY - 1, y0 + 1)
+        const wx = fx - x0
+        const wy = fy - y0
+        const a = wall[y0 * NX + x0] * (1 - wx) + wall[y0 * NX + x1] * wx
+        const b = wall[y1 * NX + x0] * (1 - wx) + wall[y1 * NX + x1] * wx
+        return a * (1 - wy) + b * wy
+      }
+      for (let y = 0; y < UY; y++) {
+        const fy = (y + 0.5) * 0.5 - 0.5
+        for (let x = 0; x < UX; x++) {
+          const fx = (x + 0.5) * 0.5 - 0.5
+          const val = sampleW(fx, fy)
+          const av = Math.abs(val)
+          if (av < 0.08) continue
+          const gx = sampleW(fx + 0.45, fy) - sampleW(fx - 0.45, fy)
+          const gy = sampleW(fx, fy + 0.45) - sampleW(fx, fy - 0.45)
+          const grad = Math.hypot(gx, gy)
+          const cov = Math.min(1, (av - 0.08) / 0.28)
+          const edge = Math.min(1, grad * 1.45)
+          // Directional optical glass rim highlight lit from upper-left (-0.707, -0.707)
+          const ndl = grad > 1e-3 ? (gx * -0.707 + gy * -0.707) / grad : 0
+          const o = (y * UX + x) * 4
+          if (val > 0) {
+            const hh = Math.min(1, val / H_MAX)
+            const spec = Math.max(0, ndl) * edge
+            const shade = Math.max(0, -ndl) * edge
+            // Translucent frosted sapphire-quartz glass body + crisp white Fresnel bevel
+            td[o] = Math.min(255, Math.round((112 + 46 * hh) * (1 - 0.45 * shade) + 145 * spec))
+            td[o + 1] = Math.min(255, Math.round((168 + 46 * hh) * (1 - 0.38 * shade) + 125 * spec))
+            td[o + 2] = Math.min(255, Math.round((235 + 20 * hh) * (1 - 0.25 * shade) + 85 * spec))
+            td[o + 3] = Math.min(255, Math.round((78 + 72 * hh + 95 * edge) * cov))
+          } else {
+            const d = Math.min(1, -val / WELL_MAX)
+            const rim = edge * (0.5 + 0.5 * Math.max(0, ndl))
+            // Recessed luminous amethyst optical lens well
+            td[o] = Math.min(255, Math.round(118 + 68 * d + 90 * rim))
+            td[o + 1] = Math.min(255, Math.round(48 + 38 * d + 85 * rim))
+            td[o + 2] = Math.min(255, Math.round(212 + 43 * d + 40 * rim))
+            td[o + 3] = Math.min(255, Math.round((62 + 78 * d + 80 * edge) * cov))
+          }
+        }
+      }
+      tmp.g.putImageData(ti, 0, 0)
+      if (v.turn) wg.setTransform(0, v.s, v.sy, 0, v.oy, v.ox)
+      else wg.setTransform(v.s, 0, 0, v.sy, v.ox, v.oy)
+      wg.imageSmoothingEnabled = true
+      wg.drawImage(tmp.c, 0, 0, UX, UY, 0, 0, NX, NY)
+      wg.setTransform(1, 0, 0, 1, 0, 0)
     }
 
     // The potential for the idle level q: the wall fading into the trap,
@@ -671,66 +820,53 @@
           hist[y] *= forget
           top = Math.max(top, hist[y])
         }
-        const { re, im } = wave
-        for (let y = 0; y < NY; y++) {
-          const hy = hist[y] / top
-          const yn = y < NY - 1 ? NX : -NX
-          for (let x = 0; x < NX; x++) {
-            const i = y * NX + x
-            const a = Math.sqrt(re[i] * re[i] + im[i] * im[i])
-            let r = 0
-            let gg = 0
-            let b = 0
+        upsampleWave()
+        for (let y = 0; y < UY; y++) {
+          const gy = y >> 1
+          const yn = y < UY - 1 ? UX : -UX
+          for (let x = 0; x < UX; x++) {
+            const gx = x >> 1
+            const i = y * UX + x
+            const gi = gy * NX + gx
+            const rv = uRe[i]
+            const iv = uIm[i]
+            const a = Math.sqrt(rv * rv + iv * iv)
+            // Deep optical-bench dark slate floor
+            let r = 0.012
+            let gg = 0.018
+            let b = 0.032
             if (a > 1e-3) {
-              const v = 1 - Math.exp(-a / 0.03)
-              // The local wavenumber from the phase to the next point
-              // along x and along y, a flip between them read as a node.
-              const j = x < NX - 1 ? i + 1 : i - 1
+              const v = 1 - Math.exp(-a / 0.028)
+              const j = x < UX - 1 ? i + 1 : i - 1
               const l = i + yn
-              const kx = Math.atan2(im[j] * re[i] - re[j] * im[i], re[j] * re[i] + im[j] * im[i])
-              const ky = Math.atan2(im[l] * re[i] - re[l] * im[i], re[l] * re[i] + im[l] * im[i])
+              // Multiply phase difference by 2 because grid spacing is half-step
+              const kx = 2 * Math.atan2(uIm[j] * rv - uRe[j] * iv, uRe[j] * rv + uIm[j] * iv)
+              const ky = 2 * Math.atan2(uIm[l] * rv - uRe[l] * iv, uRe[l] * rv + uIm[l] * iv)
               const k = Math.hypot(kx, ky)
-              if (k > 2.4) {
-                rgb[0] = 0.45
-                rgb[1] = 0.45
-                rgb[2] = 0.5
-              } else spectral(k, rgb)
-              // A wave at rest, or standing, is dimmer than one moving.
-              const m = v * (0.66 + 0.34 * re[i] / a) * (0.55 + 0.45 * Math.min(1, k / K_MIN))
-              r = m * rgb[0]
-              gg = m * rgb[1]
-              b = m * rgb[2]
+              spectral(k, rgb)
+              if (k > NODE_K0) {
+                const f = Math.min(1, (k - NODE_K0) / (NODE_K1 - NODE_K0))
+                const wt = f * f * (3 - 2 * f)
+                for (let c = 0; c < 3; c++) rgb[c] += (NODE_RGB[c] - rgb[c]) * wt
+              }
+              const m = v * (0.64 + 0.36 * rv / a) * (0.55 + 0.45 * Math.min(1, k / K_MIN))
+              // Pearl-white highlight shoulder on high-amplitude interference crests
+              const crest = Math.max(0, (v - 0.68) / 0.32)
+              const pearl = crest * crest * 0.42
+              r += m * (rgb[0] + (1 - rgb[0]) * pearl)
+              gg += m * (rgb[1] + (1 - rgb[1]) * pearl)
+              b += m * (rgb[2] + (1 - rgb[2]) * pearl)
             }
-            const wl = wall[i] * (1 - q)
-            const tp = Math.min(1, trap[i] / 2) * q
-            const br = bar[i] / BAR_H
-            if (wl > 0) {
-              const hh = 0.2 + 0.5 * wl / H_MAX
-              r += 0.75 * hh
-              gg += 0.8 * hh
-              b += hh
-            } else if (wl < 0) {
-              const d = -wl / WELL_MAX
-              r += 0.12 + 0.2 * d
-              gg += 0.04 * d
-              b += 0.22 + 0.45 * d
-            }
-            r += 0.55 * br
-            gg += 0.05 * tp + 0.3 * br
-            b += 0.22 * tp + 0.08 * br
-            if (x >= SCREEN) {
-              r += 0.05 + 0.25 * hy
-              gg += 0.06 + 0.3 * hy
-              b += 0.05 + 0.15 * hy
-            }
-            px[i] = 0xff000000 | (Math.min(255, b * 255) << 16) | (Math.min(255, gg * 255) << 8) | Math.min(255, r * 255)
+            const tp = Math.min(1, trap[gi] / 2) * q
+            const br = bar[gi] / BAR_H
+            r += 0.68 * br
+            gg += 0.06 * tp + 0.40 * br
+            b += 0.24 * tp + 0.12 * br
+            px[i] = 0xff000000 | (Math.round(255 * shoulder(b)) << 16) | (Math.round(255 * shoulder(gg)) << 8) | Math.round(255 * shoulder(r))
           }
         }
         bg.putImageData(img, 0, 0)
 
-        // The grid on the pane: the long way along the pane's long side.
-        // Cells stretched across the grid's short side up to 1.5 times,
-        // to fill more of a squarish pane.
         const turn = Math.min(w / NY, h / NX) > Math.min(w / NX, h / NY)
         const [W, H] = turn ? [h, w] : [w, h]
         const s = Math.min(W / NX, H / NY)
@@ -743,40 +879,119 @@
           oh = h
           layer.width = w
           layer.height = h
-          g.setTransform(1, 0, 0, 1, 0, 0)
-          g.fillStyle = '#000'
-          g.fillRect(0, 0, w, h)
+          wallKey = ''
         }
+        const wk = `${w}x${h}:${seed}:${turn ? 1 : 0}`
+        if (wallKey !== wk) {
+          paintWallLayer(w, h, view)
+          wallKey = wk
+        }
+
+        // Refined dark-slate optical bench surround
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        const bench = g.createLinearGradient(0, 0, 0, h)
+        bench.addColorStop(0, '#070b14')
+        bench.addColorStop(1, '#04060c')
+        g.fillStyle = bench
+        g.fillRect(0, 0, w, h)
+
         if (turn) g.setTransform(0, s, sy, 0, oy, ox)
         else g.setTransform(s, 0, 0, sy, ox, oy)
         g.imageSmoothingEnabled = true
-        g.drawImage(buf, 0, 0)
+        g.drawImage(buf, 0, 0, UX, UY, 0, 0, NX, NY)
+
+        // Concentric glowing harmonic trap equipotential contours while idle
+        if (q > 0.04) {
+          g.save()
+          g.strokeStyle = `rgba(110, 210, 255, ${(0.24 * q).toFixed(3)})`
+          g.lineWidth = 0.28
+          for (const rad of [8, 15, 22, 29]) {
+            g.beginPath()
+            g.arc(NX / 2, NY / 2, rad, 0, Math.PI * 2)
+            g.stroke()
+          }
+          g.restore()
+        }
+
+        // Composite crisp optical-glass barriers & amethyst wells over the wave
+        if (1 - q > 0.02) {
+          g.save()
+          g.setTransform(1, 0, 0, 1, 0, 0)
+          g.globalAlpha = 1 - q
+          g.drawImage(wallCan, 0, 0)
+          g.restore()
+        }
+
         g.save()
         g.beginPath()
         g.rect(0, 0, NX, NY)
         g.clip()
-        dots = dots.filter(d => time - d.t < 400)
-        for (const d of dots) {
-          const a = Math.max(0, 1 - (time - d.t) / 400)
-          g.fillStyle = time - d.t < 3 ? `rgba(255, 255, 255, ${a})` : `rgba(170, 255, 200, ${0.8 * a})`
-          g.fillRect(d.x - 0.35, d.y - 0.35, 0.7, 0.7)
+        // Subtle optical chamber border & glowing detector slit divider
+        g.strokeStyle = 'rgba(130, 185, 240, 0.22)'
+        g.lineWidth = 0.35
+        g.strokeRect(0.2, 0.2, NX - 0.4, NY - 0.4)
+
+        // Detector screen channel background + smooth filled interference fringe histogram
+        g.fillStyle = 'rgba(8, 16, 28, 0.65)'
+        g.fillRect(SCREEN, 0, NX - SCREEN, NY)
+        g.strokeStyle = 'rgba(135, 240, 200, 0.42)'
+        g.lineWidth = 0.32
+        g.beginPath()
+        g.moveTo(SCREEN, 0)
+        g.lineTo(SCREEN, NY)
+        g.stroke()
+
+        const detW = NX - SCREEN - 1
+        g.beginPath()
+        g.moveTo(SCREEN, 0)
+        for (let y = 0; y < NY; y++) {
+          const hy = hist[y] / top
+          g.lineTo(SCREEN + hy * detW * 0.92, y + 0.5)
         }
+        g.lineTo(SCREEN, NY)
+        g.closePath()
+        const hGrad = g.createLinearGradient(SCREEN, 0, NX, 0)
+        hGrad.addColorStop(0, 'rgba(72, 215, 175, 0.16)')
+        hGrad.addColorStop(1, 'rgba(165, 255, 224, 0.68)')
+        g.fillStyle = hGrad
+        g.fill()
+        g.strokeStyle = 'rgba(195, 255, 232, 0.85)'
+        g.lineWidth = 0.35
+        g.stroke()
+
+        // Cooling scintillation detection sparks on the detector screen
+        dots = dots.filter(d => time - d.t < 400)
+        g.globalCompositeOperation = 'lighter'
+        for (const d of dots) {
+          const age = time - d.t
+          const a = Math.max(0, 1 - age / 400)
+          const fresh = age < 6
+          const sp = fresh ? sparkHot : sparkCool
+          const rad = fresh ? 1.85 : 1.05
+          if (sp) {
+            g.globalAlpha = fresh ? 0.95 : 0.72 * a
+            g.drawImage(sp, d.x - rad, d.y - rad, rad * 2, rad * 2)
+          } else {
+            g.fillStyle = fresh ? `rgba(255, 255, 255, ${a})` : `rgba(170, 255, 200, ${0.8 * a})`
+            g.fillRect(d.x - 0.35, d.y - 0.35, 0.7, 0.7)
+          }
+        }
+        g.globalAlpha = 1
         flashes = flashes.filter(f => time - f.t < 12)
-        g.lineWidth = 0.4
+        g.lineWidth = 0.45
         for (const f of flashes) {
           const k = (time - f.t) / 12
           g.beginPath()
           if (f.kind === 'miss') {
-            g.strokeStyle = `rgba(90, 110, 255, ${0.9 * (1 - k)})`
+            g.strokeStyle = `rgba(105, 135, 255, ${(0.9 * (1 - k)).toFixed(3)})`
             g.arc(f.x, f.y, POKE_R + 6 * k, 0, Math.PI * 2)
           } else {
-            g.strokeStyle = `rgba(255, 255, 255, ${1 - k})`
+            g.strokeStyle = `rgba(255, 252, 240, ${(1 - k).toFixed(3)})`
             g.arc(f.x, f.y, 2 + 14 * k, 0, Math.PI * 2)
           }
           g.stroke()
         }
-        // The pointer: the aim of a throw in the colour it will throw,
-        // the ring that closes as a hold arms the brush, and the brush.
+        g.globalCompositeOperation = 'source-over'
         if (press) {
           if (press.gesture === 'throw') {
             const len = Math.hypot(press.cx - press.x0, press.cy - press.y0)
@@ -792,7 +1007,7 @@
             g.stroke()
           } else {
             const f = press.gesture === 'paint' ? 1 : Math.min(1, (performance.now() - press.t) / HOLD_MS)
-            g.strokeStyle = press.gesture === 'paint' ? 'rgba(255, 190, 60, 0.95)' : `rgba(255, 190, 60, ${0.3 + 0.5 * f})`
+            g.strokeStyle = press.gesture === 'paint' ? 'rgba(255, 196, 68, 0.95)' : `rgba(255, 196, 68, ${0.3 + 0.5 * f})`
             g.lineWidth = 0.5
             g.beginPath()
             g.arc(press.cx, press.cy, BAR_R + 0.8 + 5 * (1 - f), 0, Math.PI * 2)
@@ -801,6 +1016,7 @@
         }
         g.restore()
         g.setTransform(1, 0, 0, 1, 0, 0)
+        if (useCpu) bloom.apply(g, layer, w, h, { threshold: 1, strength: 0.48, tight: 0.5, wide: 0.65 })
         out.drawImage(layer, 0, 0)
       },
 

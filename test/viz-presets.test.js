@@ -63,6 +63,7 @@ test('every warp shader fades by q32 steps', () => {
     const w = ctx.VizPresets[m.id].warp
     const body = w.slice(w.indexOf('{') + 1, w.lastIndexOf('}'))
     for (const line of body.split('\n').filter(l => /ret\s*(-|\*)=|ret = .*\*/.test(l))) assert.match(line, /q32/, `${m.id}: ${line}`)
-    assert.match(body, /ret -= [0-9.]+\*q32;/, `${m.id}: no scaled fade`)
+    // A linear fade, or Geiss's tail: a floor and a factor, both by q32.
+    assert.match(body, /ret -= [0-9.]+\*q32;|ret = \(ret - [0-9.]+\*q32\) \* pow\([0-9.]+, q32\);/, `${m.id}: no scaled fade`)
   }
 })

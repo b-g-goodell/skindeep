@@ -8,7 +8,7 @@
 // Every read of the page waits, bounded, for the state it asserts: a
 // pane that turns to butterchurn compiles its preset in software GL,
 // which under host load takes seconds per pane.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -49,7 +49,7 @@ const brief = s => s.panes.map(p => [p.tab, p.mode, p.milk, p.active ? 'active' 
   console.log('one', JSON.stringify(s.panes))
   check(s.panes.length === 1, 'want one pane', brief(s))
 
-  for (let i = 0; i < 2; i++) await win.evaluate(() => window.skinned.newTab())
+  for (let i = 0; i < 2; i++) await openDefaultTab(win)
   s = await panes(s => s.panes.length === 3 && s.panes.every(p => p.mode) && s.panes[2].active)
   console.log('three', JSON.stringify(s.panes))
   check(s.panes.length === 3 && new Set(s.panes.map(p => p.mode)).size === 3, 'want three panes in three modes', brief(s))
@@ -85,7 +85,7 @@ const brief = s => s.panes.map(p => [p.tab, p.mode, p.milk, p.active ? 'active' 
   // Ten panes, each picked to drift: eight butterchurns, two scopes. Each
   // tab's pick is waited for before the next, and the waits are logged.
   for (let n = 3; n <= 10; n++) {
-    await win.evaluate(() => window.skinned.newTab())
+    await openDefaultTab(win)
     s = await panes(s => s.panes.length === n && s.panes.every(p => p.mode))
     check(s.panes.length === n, `want ${n} panes`, brief(s))
   }

@@ -6,7 +6,7 @@
 // bytes to OUT/bytes/<pid>.bin. The popped tab keeps its pid, its whole
 // scrollback and its viz pane, takes typing in its new window, and the
 // app exits with the status of the last tab to end, in any window.
-const { launch, probe, shot, sleep } = require('../drive.js')
+const { launch, probe, chordTab, shot, sleep } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -35,7 +35,7 @@ function exited (app) {
   const { app, win } = await launch([keysFake], { appArgs: ['--skin', 'deck'], env })
   const exit = exited(app)
   await sleep(2500)
-  await win.keyboard.press('Control+Shift+T')
+  await chordTab(win, keysFake)
   await sleep(2000)
   let pr = await probe(app)
   const [a, b] = pr.tabs

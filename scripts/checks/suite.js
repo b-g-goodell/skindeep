@@ -3,8 +3,11 @@
 // that runs on the fakes alone, each mode of it, each under
 // scripts/clean-env xvfb-run, with scripts/fake first on PATH so no
 // real claude, codex or gh runs and no token is spent.
-//   node scripts/checks/suite.js OUT [--jobs N] [--timeout S] [--only NAME,...] [--chunk K/N] [--rerun-passed] [--no-record]
-// --jobs: checks run at once, default 3. --timeout: seconds a check may
+//   node scripts/checks/suite.js OUT [--full] [--jobs N] [--timeout S] [--only NAME,...] [--chunk K/N] [--rerun-passed] [--no-record]
+// With no option it runs the smoke set, SMOKE below: a few minutes of
+// checks, one or two of each part of the app, and the gate of a
+// publish. --full runs every job, about 75 minutes one at a time, for a
+// change that wants it. --jobs: checks run at once, default 3. --timeout: seconds a check may
 // take, default 900. --only: the jobs named, as their OUT folder is
 // named (tabs-keys, p5). --chunk K/N: the Kth of N equal runs of the
 // job list, so a loaded host runs the suite a chunk at a time. Each
@@ -15,8 +18,9 @@
 // On a clean tree each job's pass is recorded against HEAD's tree
 // (scripts/checks/passrecord.js), and a job that passed on the tree
 // is carried, not run again; --rerun-passed runs it all the same. Once
-// every job has a pass on the tree, by one run or by chunks, the full
-// record is written, which ops/publish.py requires. --no-record
+// every smoke job has a pass on the tree, by whatever runs, the tree's
+// record is written, which ops/publish.py requires, and it says
+// whether every job passed (full) or the smoke set alone (smoke). --no-record
 // neither reads nor writes any pass record. Every outcome of every job,
 // a failure too, is appended to the outcome log beside the records,
 // which scripts/checks/flaky.js reads.
@@ -46,6 +50,12 @@ const JOBS = [
   ['vizreopen', 'rounds'], ['vizreopen', 'build'], ['vizsound'], ['vizsplit'], ['vizstep']
 ]
 
+// The gate of a publish: the app starts and attaches, a tab opens by
+// the dialog and takes keys, a skin draws its widgets and its menus,
+// the bus and the meters follow a session, a sound plays, and the
+// visualization window draws.
+const SMOKE = ['attach', 'claude-bus', 'effort', 'menus-deck', 'newtab-codex', 'p3-widgets', 'p3-menu', 'p3-keys', 'sounds-play', 'tabs-keys', 'tabs-carry', 'twoskins', 'vizmenu']
+
 // What the suite leaves out, and why.
 const EXCLUDED = {
   final: 'a real claude session on the caller\'s own config',
@@ -63,20 +73,21 @@ const EXCLUDED = {
 const name = job => [job[0], ...job.slice(1).map(a => a.startsWith('--') ? a.slice(2, 6) : a)].join('-')
 
 function args (argv) {
-  const o = { jobs: 3, timeout: 900, only: null, chunk: null, carry: true, record: true, out: null }
+  const o = { jobs: 3, timeout: 900, only: null, chunk: null, full: false, carry: true, record: true, out: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--jobs') o.jobs = Number(argv[++i])
     else if (a === '--timeout') o.timeout = Number(argv[++i])
     else if (a === '--only') o.only = argv[++i].split(',')
     else if (a === '--chunk') o.chunk = argv[++i].split('/').map(Number)
+    else if (a === '--full') o.full = true
     else if (a === '--rerun-passed') o.carry = false
     else if (a === '--no-record') o.record = false
     else if (!a.startsWith('--') && !o.out) o.out = path.resolve(a)
     else throw new Error(`unknown argument ${a}`)
   }
   const badChunk = o.chunk && !(o.chunk.length === 2 && Number.isInteger(o.chunk[0]) && Number.isInteger(o.chunk[1]) && o.chunk[0] >= 1 && o.chunk[0] <= o.chunk[1])
-  if (!o.out || !(o.jobs >= 1) || !(o.timeout > 0) || badChunk || (o.chunk && o.only)) throw new Error('usage: node scripts/checks/suite.js OUT [--jobs N] [--timeout S] [--only NAME,...] [--chunk K/N] [--rerun-passed] [--no-record]')
+  if (!o.out || !(o.jobs >= 1) || !(o.timeout > 0) || badChunk || (o.chunk && o.only)) throw new Error('usage: node scripts/checks/suite.js OUT [--full] [--jobs N] [--timeout S] [--only NAME,...] [--chunk K/N] [--rerun-passed] [--no-record]')
   return o
 }
 
@@ -151,7 +162,9 @@ async function main () {
   const o = args(process.argv.slice(2))
   const missing = unlisted()
   if (missing.length) throw new Error(`neither a job nor excluded in suite.js: ${missing.join(', ')}`)
-  const picked = o.only ? JOBS.filter(j => o.only.includes(name(j))) : o.chunk ? chunkOf(JOBS, o.chunk) : JOBS
+  const gate = JOBS.filter(j => SMOKE.includes(name(j)))
+  if (gate.length !== SMOKE.length) throw new Error(`no such job among the smoke set: ${SMOKE.filter(n => !JOBS.some(j => name(j) === n)).join(', ')}`)
+  const picked = o.only ? JOBS.filter(j => o.only.includes(name(j))) : o.chunk ? chunkOf(JOBS, o.chunk) : o.full ? JOBS : gate
   if (o.only && picked.length !== o.only.length) throw new Error(`no such job among ${o.only.join(', ')}`)
 
   const tree = passrecord.tree(root)
@@ -206,15 +219,15 @@ async function main () {
   for (const r of failed) console.log(`failed ${r.job}: ${r.why}`)
   for (const j of reran) console.log(`passed on a rerun alone: ${j}`)
 
-  // The full record, once every job of the suite has a pass on the tree.
+  // The tree's record, once every smoke job has a pass on the tree.
   let note = `no pass record: ${skip}`
   if (!skip) {
     const all = passrecord.jobs(root)
-    const left = JOBS.map(name).filter(n => !all[n])
-    if (left.length) note = `${JOBS.length - left.length} of ${JOBS.length} jobs passed on this tree, not yet ${left.join(', ')}`
+    const left = SMOKE.filter(n => !all[n])
+    if (left.length) note = `${SMOKE.length - left.length} of ${SMOKE.length} smoke jobs passed on this tree, not yet ${left.join(', ')}`
     else {
-      const recs = JOBS.map(j => all[name(j)])
-      note = `recorded ${passrecord.write(root, { jobs: JOBS.length, wall_s: recs.reduce((t, r) => t + (r.s || 0), 0), reran: JOBS.map(name).filter(n => all[n].alone) })}`
+      const done = JOBS.map(name).filter(n => all[n])
+      note = `recorded ${passrecord.write(root, { tier: done.length === JOBS.length ? 'full' : 'smoke', jobs: done.length, wall_s: done.reduce((t, n) => t + (all[n].s || 0), 0), reran: done.filter(n => all[n].alone) })}`
     }
   }
   console.log(`suite: ${results.length - failed.length} pass (${reran.length} on a rerun alone, ${carried.length} carried), ${failed.length} fail of ${jobs.length}, wall ${wall} s, tree ${tree}, ${note}`)

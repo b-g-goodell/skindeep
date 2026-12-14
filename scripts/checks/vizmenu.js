@@ -10,7 +10,7 @@
 // the mode, which stays. A press outside an open drop-down closes it and
 // changes no mode, and the button closes its own. No page or console
 // error. Frames go to OUT/menu-*.png. Fakes only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, openDefaultTab } = require('../drive.js')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -60,7 +60,7 @@ function record () {
   const modes = s => s.panes.map(p => p.mode)
   const centre = b => [b.x + b.w / 2, b.y + b.h / 2]
 
-  for (let i = 0; i < 2; i++) await win.evaluate(() => window.skinned.newTab())
+  for (let i = 0; i < 2; i++) await openDefaultTab(win)
   let s = await until(look, s => s.panes.length === 3 && s.panes.every(p => p.mode && p.button), 30000)
   check(s.panes.length === 3, 'want three panes', s.panes)
   await sleep(1500)

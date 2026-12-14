@@ -109,10 +109,10 @@ test('the panes tile the window, and a point maps back to its pane', () => {
 })
 
 test('the procedural modes follow the ten, each its own renderer file', () => {
-  assert.deepStrictEqual(MODES.map(m => m.id), ['drift', 'rings', 'plasma', 'stardust', 'whirlpool', 'scope', 'analyzer', 'fire', 'superscope', 'dotplane', 'fern', 'go', 'zoom', 'gravity', 'gravity3d', 'quantum', 'carbon', 'savannah', 'murmuration', 'baitball', 'sunset', 'chromatic', 'filaments'])
+  assert.deepStrictEqual(MODES.map(m => m.id), ['drift', 'rings', 'plasma', 'stardust', 'whirlpool', 'scope', 'analyzer', 'fire', 'superscope', 'dotplane', 'fern', 'go', 'zoom', 'gravity', 'gravity3d', 'quantum', 'carbon', 'savannah', 'murmuration', 'baitball', 'sunset', 'chromatic', 'filaments', 'trails'])
   const html = fs.readFileSync(path.join(VIZ, 'index.html'), 'utf8')
   assert.ok(html.includes('<script src="particles.js">'))
-  for (const id of ['fern', 'go', 'zoom', 'gravity', 'gravity3d', 'quantum', 'carbon', 'savannah', 'murmuration', 'baitball', 'sunset']) assert.ok(html.includes(`<script src="${id}.js">`), `${id}.js not loaded`)
+  for (const id of ['fern', 'go', 'zoom', 'gravity', 'gravity3d', 'quantum', 'carbon', 'savannah', 'murmuration', 'baitball', 'sunset', 'trails']) assert.ok(html.includes(`<script src="${id}.js">`), `${id}.js not loaded`)
 })
 
 // Go on a 5 by 5 board. at(x, y) is the point.
@@ -360,13 +360,14 @@ function recorder () {
   return g
 }
 
-test('scope: a class 3 tool flash is red, hue 0, and an unknown class falls back to 200', () => {
+test('scope: a class 3 tool flash is the class 3 colour, and an unknown class falls back to the first', () => {
   const { window } = loadPage()
   const g = recorder()
   const r = window.VizCanvas.scope({ width: 400, height: 200, getContext: () => g })
   const synth = { t: 1, level: { treble: 0, bass: 0, busy: 0 }, bands: [0, 0], samples: new Float32Array(16), flashes: [{ kind: 2, cls: 3, t: 0.9 }, { kind: 2, cls: 9, t: 0.9 }] }
   r.draw(synth)
-  const hues = g.strokes.map(s => s.match(/^hsla\((\d+),/)).filter(Boolean).map(m => Number(m[1]))
-  assert.ok(hues.includes(0), `class 3 ring stroked with hue 0, got ${JSON.stringify(g.strokes)}`)
-  assert.ok(hues.includes(200), `unknown class falls back to hue 200, got ${JSON.stringify(g.strokes)}`)
+  const { CLASS_RGB } = window.VizColor
+  const stroked = rgb => g.strokes.some(s => s.startsWith(`rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, `))
+  assert.ok(stroked(CLASS_RGB[3]), `class 3 ring stroked in CLASS_RGB[3], got ${JSON.stringify(g.strokes)}`)
+  assert.ok(stroked(CLASS_RGB[0]), `unknown class falls back to CLASS_RGB[0], got ${JSON.stringify(g.strokes)}`)
 })

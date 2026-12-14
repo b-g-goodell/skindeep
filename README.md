@@ -58,8 +58,10 @@ A bare Codex launch defaults to
 `codex --sandbox danger-full-access --ask-for-approval never`, including
 Codex selected in **New tab...**. **New tab...** also offers Antigravity,
 Google's `agy`, whose bare launch defaults to
-`agy --dangerously-skip-permissions --model gemini-4-carbon-medium`, on
-its one profile `~/.gemini`. An `agy` tab gets the generic meters only.
+`agy --dangerously-skip-permissions --model gemini-pro-orchestrator-neon`, on
+its one profile `~/.gemini`. An `agy` tab gets the generic meters only. A Model row lists the models
+of `agy models`, the Orchestrators too. Code Mode shows for Claude Code
+alone.
 An explicit command with arguments keeps its supplied options.
 
 The three bars at the top left open menus grouped by task: **File** for
@@ -78,7 +80,7 @@ inside one of its snapshots of the agent configuration, a fresh install
 or a fork of the live one, as [decision
 0037](docs/decisions/0037-snapshot-tabs.md) says.
 
-Ctrl+Shift+T opens a tab, Ctrl+Shift+W closes one and
+Ctrl+Shift+T opens **New tab...**, Ctrl+Shift+W closes a tab and
 Ctrl+Tab moves between them, and you can drag a tab out to give it its
 own window, or right click it to rename it. Ctrl+Shift+C copies,
 Ctrl+Shift+V pastes and Ctrl+click opens a link, while a bare Ctrl+V
@@ -117,13 +119,23 @@ drop-down at its top left to pick its mode, and space steps through
 them all, six of which [docs/viz-modes.png](docs/viz-modes.png) shows.
 A click goes to the mode: in Quantum a drag throws a packet, a press
 held still paints a barrier and a click measures, a click in Go plays
-a stone, and a click on Carbon's level diagram excites the
+a stone against the computer, and a click on Carbon's level diagram excites the
 atom to that level.
+
+Go offers a playable game on 9x9, 13x13 or 19x19 beside its Watch mode,
+framed from above on a tatami table whose lantern light, tea steam,
+drifting petals and subtle wood-grain flow respond to agent activity.
+A top bar holds New, Pass, Undo, Resign, difficulty (Auto or levels 1 to
+10) and Stats, tracking your Elo rating and game history under
+`$XDG_STATE_HOME/claude-skins/go/`. It uses KataGo, Pachi or GNU Go over
+GTP when found on `PATH`, and falls back to a built-in MCTS player.
 
 Sunset clouds keeps a Southwest landscape beneath clouds that drift and
 change shape even at idle. Activity strengthens their movement.
 Chromatic cells and Living filaments form colored particle clusters and
-trails. Click or drag through either to push the particles aside.
+trails. Trails runs a mirror-symmetric flow-trail simulation inspired by
+Fluoddity, where cohorts mutate on prompts and tool calls and a drag
+paints flow. Click or drag through them to interact.
 In Gravity 3D, **Gravitational waves** in the Visualization menu offers
 **lensing**: passing fronts distort the stars and matter behind them
 instead of painting a field of colour or smoke.
@@ -187,7 +199,7 @@ without spending tokens:
 ## Development
 
 `npm test` runs the tests, `scripts/checks/` holds live checks that run
-under Xvfb, and `npm run checks -- OUT` runs every one of them that
+under Xvfb, and `npm run checks -- OUT` runs a smoke set of them, or with `--full` every one that
 needs no real agent, `scripts/fuzz/` holds a fuzz harness, and `scripts/shots.js`
 retakes this page's screenshots with two real prompts. The live checks
 start Electron with Chromium's sandbox, so they need `install.sh`'s

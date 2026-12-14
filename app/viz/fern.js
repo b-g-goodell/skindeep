@@ -1,34 +1,22 @@
 'use strict'
-// Fern mode (decision 0015): a night garden of fern fronds, one a turn.
-// A prompt sends up a fiddlehead, which unrolls along its spiral as the
-// turn works, pinna by pinna from the foot, and opens at the stop. A tool
-// call lights the pinna behind the coil in its class's colour, which
-// keeps a trace, and looses spores of that colour. An output event runs
-// light up the rachis, a subagent sprouts a small frond at the turn's
-// foot, a compaction withers the older half of the garden, and the
-// stop and the treble blow wind through it. At idle the fronds curl half
-// shut, the hues pale to moonlight and fireflies come out. Behind, a
-// still forest of the four species grown by the chaos game. A press
-// curls the fronds near it, and gold spores rise from it.
+// Fern mode (decision 0015): an enchanted moonlit night garden of fern
+// fronds, one a turn. A prompt sends up a fiddlehead, which unrolls
+// along its spiral as the turn works, pinna by pinna from the foot, and
+// opens at the stop. A tool call lights the pinna behind the coil in its
+// class's colour and looses glowing spores. An output event runs sap
+// light up the rachis, a subagent sprouts a small frond, compaction
+// withers the older half, and idle curls fronds under moonlight with
+// drifting mist and blooming fireflies.
 
 ;(function (root) {
-  // Each map [a, b, c, d, e, f, p]: x' = a x + b y + e, y' = c x + d y + f,
-  // picked with probability p. Four maps each: the stem, the frond's
-  // copy of itself, the left and the right leaflet.
+  const F = root.VizFinish
   const SPECIES = [
-    // Barnsley's fern.
     [[0, 0, 0, 0.16, 0, 0, 0.01], [0.85, 0.04, -0.04, 0.85, 0, 1.6, 0.85], [0.2, -0.26, 0.23, 0.22, 0, 1.6, 0.07], [-0.15, 0.28, 0.26, 0.24, 0, 0.44, 0.07]],
-    // Cyclosorus, a thelypteroid fern.
     [[0, 0, 0, 0.25, 0, -0.4, 0.02], [0.95, 0.005, -0.005, 0.93, -0.002, 0.5, 0.84], [0.035, -0.2, 0.16, 0.04, -0.09, 0.02, 0.07], [-0.04, 0.2, 0.16, 0.04, 0.083, 0.12, 0.07]],
-    // Culcita, Barnsley's maps mutated.
     [[0, 0, 0, 0.25, 0, -0.14, 0.02], [0.85, 0.02, -0.02, 0.83, 0, 1, 0.84], [0.09, -0.28, 0.3, 0.11, 0, 0.6, 0.07], [-0.09, 0.28, 0.3, 0.09, 0, 0.7, 0.07]],
-    // A fishbone fern.
     [[0, 0, 0, 0.25, 0, -0.4, 0.02], [0.95, 0.002, -0.002, 0.93, -0.002, 0.5, 0.84], [0.035, -0.11, 0.27, 0.01, -0.05, 0.005, 0.07], [-0.04, 0.11, 0.27, 0.01, 0.047, 0.06, 0.07]]
   ]
 
-  // A species in the frond's own frame: the copy map made a similarity
-  // (its mean scale and rotation), then all four conjugated so the stem's
-  // foot is the origin and the copy's fixed point, the tip, is (0, 1).
   function unit (maps) {
     const m = maps.map(r => r.slice())
     const g = m[1]
@@ -56,8 +44,6 @@
   }
   const UNIT = SPECIES.map(unit)
 
-  // The chaos game's orbit, bounded: a map set whose interpolation
-  // diverges restarts at the origin.
   function iterate (maps, cum, n, p, out) {
     let x = p.x
     let y = p.y
@@ -79,16 +65,12 @@
     p.y = y
   }
 
-
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
-  // Rachis nodes per frond, pinna stations per side, nodes per pinna.
   const NN = 44
-  const NS = 22
-  const NP = 8
-  // Turns' fronds and subagents' fronds on the ground at most.
+  const NS = 24
+  const NP = 9
   const MAXF = 6
   const MAXB = 3
-  // The stipe: the stalk below the blade, open even in a fiddlehead.
   const STIPE = 0.28
 
   function smooth (x) {
@@ -105,12 +87,6 @@
     return [f(0), f(8), f(4)]
   }
 
-  // A strand, a rachis or a pinna, from its foot (x, y) heading a
-  // (radians from up, clockwise, y down), length len. Its part c from the
-  // foot is open, bent by bend in all and by sway(s) per unit length; the
-  // rest is a coil of T turns whose curvature grows as s^1.5 toward the
-  // tip, as a fiddlehead's. Fills P with x, y, heading and s per node,
-  // the coil given at least its share of the n segments; returns n + 1.
   function strand (x, y, a, len, c, T, bend, sway, P, n) {
     let k = 0
     P[k++] = x
@@ -139,12 +115,84 @@
 
   const still = () => 0
 
+  const LV = 8
+  let table = null
+  function tableOf (C) {
+    if (table) return table
+    table = new Float32Array(360 * LV * 3)
+    for (let h = 0; h < 360; h++) {
+      for (let c = 0; c < LV; c++) {
+        const v = C.oklch(0.74, 0.155 * c / (LV - 1), h)
+        for (let k = 0; k < 3; k++) table[3 * (h * LV + c) + k] = v[k] / 255
+      }
+    }
+    return table
+  }
+
+  // Build one seamless scrolling mist ribbon sprite (width = 2*w for smooth tiling)
+  function buildMist (w, h, seed, tint, alpha) {
+    if (!F || !F.hasDoc()) return null
+    const buf = F.makeCanvas(w, h, true)
+    const g = buf.g
+    let s = seed >>> 0
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+    for (let i = 0; i < 18; i++) {
+      const cx = rnd() * w
+      const cy = h * (0.45 + 0.45 * rnd())
+      const rx = w * (0.12 + 0.18 * rnd())
+      const ry = h * (0.28 + 0.35 * rnd())
+      for (const ox of [-w, 0, w]) {
+        g.save()
+        g.translate(cx + ox, cy)
+        g.scale(1, ry / rx)
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx)
+        gr.addColorStop(0, `rgba(${tint}, ${(alpha * (0.5 + 0.5 * rnd())).toFixed(3)})`)
+        gr.addColorStop(0.55, `rgba(${tint}, ${(alpha * 0.25).toFixed(3)})`)
+        gr.addColorStop(1, `rgba(${tint}, 0)`)
+        g.fillStyle = gr
+        g.fillRect(-rx, -rx, rx * 2, rx * 2)
+        g.restore()
+      }
+    }
+    return buf.c
+  }
+
+  // Separable 3-tap blur pass in-place on Float32Array (sw x sh) via scratch tmp.
+  function blur3 (src, tmp, sw, sh) {
+    for (let y = 0; y < sh; y++) {
+      const row = y * sw
+      tmp[row] = (src[row] * 3 + src[row + 1]) * 0.25
+      for (let x = 1; x < sw - 1; x++) tmp[row + x] = (src[row + x - 1] + src[row + x] * 2 + src[row + x + 1]) * 0.25
+      tmp[row + sw - 1] = (src[row + sw - 2] + src[row + sw - 1] * 3) * 0.25
+    }
+    for (let x = 0; x < sw; x++) {
+      src[x] = (tmp[x] * 3 + tmp[x + sw]) * 0.25
+      for (let y = 1; y < sh - 1; y++) {
+        const at = y * sw + x
+        src[at] = (tmp[at - sw] + tmp[at] * 2 + tmp[at + sw]) * 0.25
+      }
+      const last = (sh - 1) * sw + x
+      src[last] = (tmp[last - sw] + tmp[last] * 3) * 0.25
+    }
+  }
+
   function create (canvas) {
-    const out = canvas.getContext('2d')
+    const useCpu = !!(F && F.hasDoc())
+    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
     const buf = document.createElement('canvas')
-    // On the CPU: the pixels are written there, and blitted once.
     const bg = buf.getContext('2d', { willReadFrequently: true })
+    let layer = null
+    let mistFar = null
+    let mistNear = null
     const mark = {}
+    const tab = root.VizColor ? tableOf(root.VizColor) : null
+    const paint = tab
+      ? (h, sat) => {
+        const i = 3 * ((Math.round(((h % 360) + 360) % 360) % 360) * LV + Math.round(Math.max(0, Math.min(1, sat / 0.9)) * (LV - 1)))
+        return [tab[i], tab[i + 1], tab[i + 2]]
+      }
+      : (h, sat) => hsl(h, sat, 0.5)
+    const AMBER = tab ? 75 : 40
     const P = new Float64Array(4 * (NN + 1))
     const Q = new Float64Array(4 * (NP + 1))
     let img = null
@@ -152,6 +200,13 @@
     let R = null
     let G = null
     let B = null
+    // Quarter-res HDR bloom buffers (linear radiance blur before tone map)
+    let br = null
+    let bgg = null
+    let bb = null
+    let btmp = null
+    let hw = 0
+    let hh = 0
     let base = null
     let bw = 0
     let bh = 0
@@ -166,35 +221,49 @@
     let grown = 0
     const fronds = []
     const spores = []
-    // The light a frame adds, as a share of what a frame of 1/60 s adds:
-    // the buffer then holds as much light at any frame rate (draw).
     let gain = 1
-    const flies = Array.from({ length: 40 }, () => ({ x: Math.random(), y: 0.25 + 0.65 * Math.random(), ph: 6.3 * Math.random(), v: 0.4 + Math.random() }))
+    const flies = Array.from({ length: 48 }, () => ({
+      x: Math.random(),
+      y: 0.2 + 0.7 * Math.random(),
+      ph: 6.3 * Math.random(),
+      v: 0.38 + 0.95 * Math.random(),
+      warm: Math.random() < 0.72
+    }))
 
-    // A line of light into the buffer, a dot a pixel.
     function line (x0, y0, x1, y1, r, g, b) {
       const dx = x1 - x0
       const dy = y1 - y0
       const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))))
       const sx = dx / n
       const sy = dy / n
+      const wide = Math.abs(dx) >= Math.abs(dy)
       let x = x0
       let y = y0
       for (let i = 0; i < n; i++) {
-        const ix = x | 0
-        const iy = y | 0
+        const ix = wide ? x | 0 : Math.floor(x - 0.5)
+        const iy = wide ? Math.floor(y - 0.5) : y | 0
+        const f = wide ? y - 0.5 - iy : x - 0.5 - ix
+        const nx = wide ? ix : ix + 1
+        const ny = wide ? iy + 1 : iy
         if (ix >= 0 && iy >= 0 && ix < bw && iy < bh) {
           const at = iy * bw + ix
-          R[at] += r * gain
-          G[at] += g * gain
-          B[at] += b * gain
+          const k = (1 - f) * gain
+          R[at] += r * k
+          G[at] += g * k
+          B[at] += b * k
+        }
+        if (nx >= 0 && ny >= 0 && nx < bw && ny < bh) {
+          const at = ny * bw + nx
+          const k = f * gain
+          R[at] += r * k
+          G[at] += g * k
+          B[at] += b * k
         }
         x += sx
         y += sy
       }
     }
 
-    // A soft dot of light of radius rad.
     function glow (x, y, rad, r, g, b) {
       const x0 = Math.max(0, Math.floor(x - rad))
       const x1 = Math.min(bw - 1, Math.ceil(x + rad))
@@ -214,7 +283,6 @@
       }
     }
 
-    // The widest gap on the ground.
     function place () {
       let best = 0.5
       let far = -1
@@ -230,12 +298,9 @@
       return best
     }
 
-    // A frond: a fiddlehead at the foot of the ground. Past the cap the
-    // oldest of its kind withers.
     function sprout (opts) {
       const x = opts.x ?? place()
       hue = (hue + 67 + 40 * Math.random()) % 360
-      // Each leans away from the middle, as a crown of fronds spreads.
       const side = x < 0.5 ? -1 : 1
       const f = { x, scale: 0.8 + 0.2 * Math.random(), hue, open: 0, rise: 0, ph: 6.3 * Math.random(), side, lean: side * (0.05 + 0.15 * Math.random()), tint: new Float32Array(NS), thue: new Float32Array(NS), wither: 0, shy: 0, sap: [], born: t, baby: false, parent: null, puff: null, goal: 0, next: 0, ...opts }
       fronds.push(f)
@@ -252,8 +317,6 @@
     first.open = 0.2
     first.rise = 1
 
-    // The turn's frond: the newest that is no subagent's and not
-    // withering.
     function active () {
       for (let i = fronds.length - 1; i >= 0; i--) if (!fronds[i].wither && !fronds[i].baby) return fronds[i]
       return sprout({})
@@ -262,13 +325,10 @@
     function react (e) {
       const f = active()
       if (e.kind === 3) {
-        // The last turn's frond opens the rest of the way.
         f.goal = 1
         sprout({})
         wake = 1
       } else if (e.kind === 2) {
-        // The pinna behind the coil lights and keeps a trace, each call
-        // the next pinna up, so a turn's tools stack from the foot.
         const j = Math.min(NS - 1, Math.max(f.next, Math.floor(0.9 * NS * f.open)))
         f.next = j + 1
         const h = CLASS_HUE[e.cls] ?? 200
@@ -290,74 +350,152 @@
       }
     }
 
-    // The backdrop, once per size: the night, the far forest of the four
-    // species grown by the chaos game, the mist on the ground.
+    // 3-tier moonlit forest backdrop: starfield, full moon + atmospheric halo,
+    // slanting volumetric moonbeams, and 3 depth tiers of chaos-game ferns.
     function backdrop () {
       base = new Uint8ClampedArray(3 * bw * bh)
-      const sh = new Float32Array(bw * bh)
+      const shFar = new Float32Array(bw * bh)
+      const shMid = new Float32Array(bw * bh)
+      const shNear = new Float32Array(bw * bh)
       const p = { x: 0, y: 0 }
-      for (let k = 0; k < 22; k++) {
+      let seed = 88127
+      const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+
+      for (let k = 0; k < 30; k++) {
         const maps = UNIT[k % 4]
         let acc = 0
         const cum = maps.map(m => (acc += m[6]))
         for (let j = 0; j < 4; j++) cum[j] /= acc
-        const far = k % 2
-        const hh = bh * (0.3 + 0.35 * Math.random()) * (far ? 0.65 : 1)
-        const fx = bw * (k + Math.random()) / 22
-        const fy = bh * (far ? 0.88 : 1.02)
-        const mir = Math.random() < 0.5 ? -1 : 1
-        const tilt = 0.25 * (Math.random() - 0.5)
+        const tier = k % 3 // 0 far, 1 mid, 2 near
+        const target = tier === 0 ? shFar : tier === 1 ? shMid : shNear
+        const hh = bh * (tier === 0 ? 0.24 + 0.16 * rnd() : tier === 1 ? 0.34 + 0.22 * rnd() : 0.44 + 0.26 * rnd())
+        const fx = bw * (k + 0.15 + 0.7 * rnd()) / 30
+        const fy = bh * (tier === 0 ? 0.84 : tier === 1 ? 0.94 : 1.04)
+        const mir = rnd() < 0.5 ? -1 : 1
+        const tilt = 0.30 * (rnd() - 0.5)
         const co = Math.cos(tilt)
         const si = Math.sin(tilt)
-        const w = far ? 0.35 : 0.7
-        iterate(maps, cum, Math.round(hh * 200), p, (x, y) => {
+        const w = tier === 0 ? 0.32 : tier === 1 ? 0.55 : 0.85
+        iterate(maps, cum, Math.round(hh * 185), p, (x, y) => {
           const ix = (fx + (mir * x * co - y * si) * hh) | 0
           const iy = (fy - (mir * x * si + y * co) * hh) | 0
-          if (ix >= 0 && iy >= 0 && ix < bw && iy < bh) sh[iy * bw + ix] += w
+          if (ix >= 0 && iy >= 0 && ix < bw && iy < bh) target[iy * bw + ix] += w
         })
       }
+
+      // Moon center & radius
+      const mx = bw * 0.79
+      const my = bh * 0.16
+      const mr = Math.min(bw, bh) * 0.055
+
       for (let iy = 0; iy < bh; iy++) {
-        const mist = smooth((iy / bh - 0.5) / 0.5)
+        const ny = iy / bh
+        const mist = smooth((ny - 0.48) / 0.52)
+        const v = ny - 0.5
         for (let ix = 0; ix < bw; ix++) {
+          const nx = ix / bw
           const at = iy * bw + ix
-          const d = sh[at] / (sh[at] + 2)
-          base[3 * at] = 3 + 10 * mist + 24 * d
-          base[3 * at + 1] = 6 + 22 * mist + 54 * d
-          base[3 * at + 2] = 14 + 30 * mist + 60 * d
+          const u = nx - 0.5
+          const vig = 1 - 0.52 * Math.min(1, 1.9 * (u * u + v * v))
+
+          // Deep indigo-to-pine twilight sky gradient
+          let r = 4 + 6 * (1 - ny) * (1 - ny) + 12 * mist
+          let g = 9 + 11 * ny + 26 * mist
+          let b = 22 + 16 * (1 - ny * 0.4) + 34 * mist
+
+          // Soft moon disc + multi-ring lunar aureole
+          const md = Math.hypot(ix - mx, iy - my)
+          const halo1 = Math.exp(-md / (mr * 3.8))
+          const halo2 = Math.exp(-md / (mr * 11.5))
+          const disc = smooth((mr * 1.12 - md) / Math.max(1.5, mr * 0.25))
+          r += 165 * disc + 46 * halo1 + 14 * halo2
+          g += 182 * disc + 62 * halo1 + 22 * halo2
+          b += 205 * disc + 82 * halo1 + 36 * halo2
+
+          // Slanting diagonal moonbeams filtering from upper right
+          const bx = (nx - 0.78) + (ny - 0.16) * 0.52
+          const b1 = Math.exp(-Math.pow((bx + 0.06) / 0.075, 2))
+          const b2 = Math.exp(-Math.pow((bx + 0.24) / 0.095, 2))
+          const b3 = Math.exp(-Math.pow((bx - 0.11) / 0.065, 2))
+          const beam = (b1 * 0.8 + b2 * 0.65 + b3 * 0.5) * smooth((ny - 0.08) / 0.3) * (1 - 0.45 * ny)
+          r += 12 * beam
+          g += 22 * beam
+          b += 30 * beam
+
+          // 3 depth tiers of chaos-game silhouettes (aerial perspective!)
+          const d0 = shFar[at] / (shFar[at] + 2.2)
+          const d1 = shMid[at] / (shMid[at] + 2.0)
+          const d2 = shNear[at] / (shNear[at] + 1.8)
+          r = r * (1 - 0.55 * d0) + 15 * d0
+          g = g * (1 - 0.45 * d0) + 34 * d0
+          b = b * (1 - 0.35 * d0) + 46 * d0
+          r = r * (1 - 0.68 * d1) + 12 * d1
+          g = g * (1 - 0.55 * d1) + 38 * d1
+          b = b * (1 - 0.50 * d1) + 44 * d1
+          r = r * (1 - 0.80 * d2) + 8 * d2
+          g = g * (1 - 0.70 * d2) + 32 * d2
+          b = b * (1 - 0.72 * d2) + 34 * d2
+
+          base[3 * at] = Math.min(255, r * vig)
+          base[3 * at + 1] = Math.min(255, g * vig)
+          base[3 * at + 2] = Math.min(255, b * vig)
         }
+      }
+
+      // Subtle pinpoint stars in the upper moonlit canopy
+      for (let k = 0; k < 56; k++) {
+        const sx = Math.floor(rnd() * bw)
+        const sy = Math.floor(rnd() * bh * 0.58)
+        const at = sy * bw + sx
+        if (shNear[at] > 0.3 || shMid[at] > 0.5) continue
+        if (Math.hypot(sx - mx, sy - my) < mr * 1.4) continue
+        const mag = 45 + 135 * Math.pow(rnd(), 2.2)
+        const o = 3 * at
+        base[o] = Math.min(255, base[o] + mag * 0.88)
+        base[o + 1] = Math.min(255, base[o + 1] + mag * 0.95)
+        base[o + 2] = Math.min(255, base[o + 2] + mag)
       }
     }
 
-    // One frond into the buffer. rank: 1 the newest, less the older.
     function frond (f, L, idle, rank) {
       const S = bh / 380
       const H = bh * f.scale * (0.3 + 0.7 * smooth(f.rise)) * (1 - 0.4 * smooth(f.wither))
       const bx = f.x * bw
       const by = bh * 1.01 + bh * 0.5 * smooth(f.wither)
-      // Asleep at idle, shy of the pointer, curled back as it withers.
       const open = f.open * (1 - 0.5 * idle) * (1 - 0.8 * f.shy) * (1 - f.wither)
       const c = STIPE + (1 - STIPE) * open
       const T = f.side * (0.35 + 2.2 * (1 - open))
-      // The wind: a wave out along the rachis, its own phase per frond.
       const w0 = (0.12 + 0.35 * gust + 0.15 * L.treble) * (1 - 0.7 * idle)
       const ph = 1.3 * t + f.ph
       const n = strand(bx, by, f.lean + 0.06 * w0 * Math.sin(ph), H, c, T, f.side * 0.35, s => w0 * f.side * Math.sin(ph - 3.5 * s), P, NN)
-      // Hues drifting from the foot to the tip, moonlit at idle, amber
-      // and dim as it withers, the newest brightest.
-      const drift = f.hue + 14 * t * (1 - 0.8 * idle)
-      const sat = (0.9 - 0.6 * idle) * (1 - 0.6 * f.wither)
+      const drift = f.hue + 8 * Math.sin(0.15 * t + f.ph) * (1 - 0.8 * idle)
+      const sat = (0.9 - 0.55 * idle) * (1 - 0.6 * f.wither)
       const fresh = Math.max(0, 1 - (t - f.born) / 4)
-      const lum = (0.25 + 0.75 * rank) * (1 - 0.35 * idle) * (1 - 0.7 * smooth(f.wither)) * (1 + 0.8 * fresh + 0.4 * wake * rank)
-      const amp = 0.55 * lum
-      const tone = h => h + (40 - h) * f.wither
-      for (let i = 1; i < n; i++) {
-        const v = hsl(tone(drift + 100 * P[4 * i + 3]), sat, 0.5)
-        const k = 1.2 * amp
-        line(P[4 * i - 4], P[4 * i - 3], P[4 * i], P[4 * i + 1], v[0] * k, v[1] * k, v[2] * k)
-        line(P[4 * i - 4] + 1, P[4 * i - 3], P[4 * i] + 1, P[4 * i + 1], v[0] * k, v[1] * k, v[2] * k)
+      const lum = (0.28 + 0.72 * rank) * (1 - 0.32 * idle) * (1 - 0.7 * smooth(f.wither)) * (1 + 0.75 * fresh + 0.4 * wake * rank)
+      const amp = 0.56 * lum
+      const tone = h => {
+        const m = ((h % 360) + 360) % 360
+        return m + (((AMBER - m + 540) % 360) - 180) * f.wither
       }
-      // The pinnae at fixed stations of the blade, so they stay put as
-      // the rachis opens, each curled until the coil has passed it.
+      const band = u => tone(drift + 44 * (u - 0.5))
+
+      // Tapered glowing rachis: wider warm-cored stem at foot, delicate silk at tip.
+      for (let i = 1; i < n; i++) {
+        const u = P[4 * i + 3]
+        const v = paint(band(u), sat)
+        const k = (1.75 - 0.6 * u) * amp
+        const x0 = P[4 * i - 4]
+        const y0 = P[4 * i - 3]
+        const x1 = P[4 * i]
+        const y1 = P[4 * i + 1]
+        line(x0, y0, x1, y1, v[0] * k, v[1] * k, v[2] * k)
+        if (u < 0.72) {
+          const w2 = (1 - u / 0.72) * 0.75 * k
+          line(x0 + 1, y0, x1 + 1, y1, v[0] * w2, v[1] * w2, v[2] * w2)
+          if (u < 0.38) line(x0 - 1, y0, x1 - 1, y1, v[0] * w2 * 0.6, v[1] * w2 * 0.6, v[2] * w2 * 0.6)
+        }
+      }
+
       const flutter = 0.05 + 0.15 * L.treble + 0.2 * gust
       let i = 1
       for (let j = 0; j < NS; j++) {
@@ -371,50 +509,53 @@
         const a = P[4 * i - 2] + (P[4 * i + 2] - P[4 * i - 2]) * u
         const cp = smooth((c - s) / 0.18 + 0.1)
         const b = (s - STIPE) / (1 - STIPE)
-        const lp = H * 0.24 * Math.min(1, 0.45 + 3 * b) * Math.pow(1 - b, 0.85) * (0.2 + 0.8 * cp)
+        const lp = H * 0.25 * Math.min(1, 0.45 + 3 * b) * Math.pow(1 - b, 0.85) * (0.2 + 0.8 * cp)
         if (lp < 1) continue
         let v
         let k = amp
         if (f.tint[j] > 0.02) {
-          v = hsl(f.thue[j], 1, 0.55)
-          k = Math.max(amp, 0.6) * (0.8 + 1.2 * f.tint[j])
-        } else v = hsl(tone(drift + 100 * s + 25), sat, 0.5)
+          v = hsl(f.thue[j], 1, 0.58)
+          k = Math.max(amp, 0.62) * (0.85 + 1.25 * f.tint[j])
+        } else v = paint(band(s), sat)
         const r = v[0] * k
         const g = v[1] * k
-        const bb = v[2] * k
+        const bb2 = v[2] * k
         for (let side = -1; side <= 1; side += 2) {
           const ang = a + side * (0.2 + 0.85 * cp) * (1 - 0.15 * b) + flutter * Math.sin(2.7 * t + 9 * s + side + f.ph)
           const m = strand(x, y, ang, lp, 0.15 + 0.85 * cp, -side * (0.25 + 1.2 * (1 - cp)), side * 0.25 * cp, still, Q, NP)
-          for (let q = 1; q < m; q++) line(Q[4 * q - 4], Q[4 * q - 3], Q[4 * q], Q[4 * q + 1], r, g, bb)
-          if (cp < 0.4 || lp < 6) continue
-          // The pinnules, a comb along the pinna.
+          for (let q = 1; q < m; q++) line(Q[4 * q - 4], Q[4 * q - 3], Q[4 * q], Q[4 * q + 1], r, g, bb2)
+          if (cp < 0.35 || lp < 5) continue
+          // Translucent botanical leaf-surface glow dabs along mid-pinna
+          if (lp > 10) {
+            const midQ = (m >> 1) * 4
+            glow(Q[midQ], Q[midQ + 1], Math.min(12, lp * 0.26), r * 0.16, g * 0.16, bb2 * 0.16)
+          }
+          // Fuller pinnule comb along each pinna
           for (let q = 1; q < m - 1; q++) {
-            const pl = lp * 0.16 * (1 - 0.8 * q / m) * cp
+            const pl = lp * 0.19 * (1 - 0.78 * q / m) * cp
             for (let sd = -1; sd <= 1; sd += 2) {
-              const aa = Q[4 * q + 2] + sd * 0.75
-              line(Q[4 * q], Q[4 * q + 1], Q[4 * q] + pl * Math.sin(aa), Q[4 * q + 1] - pl * Math.cos(aa), 0.8 * r, 0.8 * g, 0.8 * bb)
+              const aa = Q[4 * q + 2] + sd * 0.72
+              line(Q[4 * q], Q[4 * q + 1], Q[4 * q] + pl * Math.sin(aa), Q[4 * q + 1] - pl * Math.cos(aa), 0.62 * r, 0.62 * g, 0.62 * bb2)
             }
           }
         }
         if (f.puff && f.puff.j === j) {
-          const h = hsl(f.puff.h, 1, 0.6)
-          for (let q = 0; q < 26; q++) spores.push({ x, y, vx: S * 50 * (Math.random() - 0.5), vy: S * (-15 - 40 * Math.random()), c: h, t })
+          const h = hsl(f.puff.h, 1, 0.64)
+          for (let q = 0; q < 28; q++) spores.push({ x, y, vx: S * 52 * (Math.random() - 0.5), vy: S * (-16 - 42 * Math.random()), c: h, t, ph: Math.random() * 6.28 })
           f.puff = null
         }
       }
-      // Sap: an output event's light running up the rachis to the coil.
       for (const s0 of f.sap) {
         const u = (t - s0) / 1.2
         if (u > 1) continue
         const at = Math.min(n - 1, Math.floor(u * (n - 1)))
-        const v = hsl(drift + 140, 0.6, 0.7)
-        glow(P[4 * at], P[4 * at + 1], 4 * S + 2, 1.5 * v[0], 1.5 * v[1], 1.5 * v[2])
+        const v = hsl(drift + 140, 0.65, 0.74)
+        glow(P[4 * at], P[4 * at + 1], 4.8 * S + 2.2, 1.6 * v[0], 1.6 * v[1], 1.6 * v[2])
       }
-      // The coil glows while it is a coil.
       if (open < 0.9) {
-        const v = hsl(drift + 100, sat, 0.6)
-        const k = 0.5 * (1 - open) * lum
-        glow(P[4 * n - 4], P[4 * n - 3], 10 * S + 2, v[0] * k, v[1] * k, v[2] * k)
+        const v = hsl(drift + 95, sat, 0.66)
+        const k = 0.65 * (1 - open) * lum
+        glow(P[4 * n - 4], P[4 * n - 3], 12 * S + 2.5, v[0] * k, v[1] * k, v[2] * k)
       }
     }
 
@@ -426,7 +567,7 @@
         if (w !== cw || h !== ch) {
           cw = w
           ch = h
-          const k = Math.max(1, Math.sqrt(w * h / 160000))
+          const k = Math.max(1, Math.sqrt(w * h / 170000))
           bw = buf.width = Math.max(1, Math.round(w / k))
           bh = buf.height = Math.max(1, Math.round(h / k))
           img = bg.createImageData(bw, bh)
@@ -434,7 +575,19 @@
           R = new Float32Array(bw * bh)
           G = new Float32Array(bw * bh)
           B = new Float32Array(bw * bh)
+          hw = Math.max(4, bw >> 2)
+          hh = Math.max(4, bh >> 2)
+          br = new Float32Array(hw * hh)
+          bgg = new Float32Array(hw * hh)
+          bb = new Float32Array(hw * hh)
+          btmp = new Float32Array(hw * hh)
           backdrop()
+          if (useCpu) {
+            layer = F.ensureCanvas(layer, w, h, true)
+            const mh = Math.max(40, Math.round(h * 0.34))
+            mistFar = buildMist(w, mh, 1021, '135, 195, 205', 0.085)
+            mistNear = buildMist(w, mh, 4099, '165, 225, 212', 0.10)
+          }
         }
         for (const e of synth.since(mark)) react(e)
         const L = synth.level
@@ -444,9 +597,6 @@
         gust *= Math.exp(-dt / 1.8)
         wake *= Math.exp(-dt / 1.5)
 
-        // The turn's frond rises and unrolls as the session works; on the
-        // sound output alone, a frond fully open sprouts the next while
-        // the sound goes on.
         const f = active()
         f.rise = Math.min(1, f.rise + dt / 2.5)
         const was = f.open
@@ -475,10 +625,6 @@
         }
         for (let i = fronds.length - 1; i >= 0; i--) if (fronds[i].wither >= 1) fronds.splice(i, 1)
 
-        // The light fades fast at work, lingers at idle. A light held
-        // still fills the buffer to its added light over 1 - fade, so
-        // each frame adds its light times (1 - fade) / (1 - fade of 1/60
-        // s): as much at 15 frames a second as at 60.
         const tau = 0.06 + 0.5 * idle
         const fade = Math.exp(-dt / tau)
         gain = (1 - fade) / (1 - Math.exp(-1 / 60 / tau))
@@ -499,42 +645,126 @@
           p.vy += 6 * S * dt
           p.x += (p.vx + 14 * S * Math.sin(1.3 * t + i)) * dt
           p.y += p.vy * dt
-          const a = 0.5 * (1 - age / 5)
-          glow(p.x, p.y, 2.2 * S + 1, p.c[0] * a, p.c[1] * a, p.c[2] * a)
+          const tw = 0.65 + 0.35 * Math.sin(t * 7 + (p.ph || i))
+          const a = 0.58 * (1 - age / 5) * tw
+          glow(p.x, p.y, 2.6 * S + 1.2, p.c[0] * a, p.c[1] * a, p.c[2] * a)
         }
         if (spores.length > 400) spores.splice(0, spores.length - 400)
-        // Fireflies come out at idle.
+
+        // Blooming fireflies: gentle even at work, lush lantern-swarm at idle
         for (const q of flies) {
-          const a = (0.05 + 0.6 * idle) * Math.max(0, Math.sin(1.7 * q.v * t + q.ph))
+          const pulse = Math.pow(Math.max(0, Math.sin(1.6 * q.v * t + q.ph)), 1.6)
+          const a = (0.10 + 0.68 * idle) * pulse
           if (a < 0.02) continue
-          glow((q.x + 0.05 * Math.sin(0.23 * t * q.v + q.ph)) * bw, (q.y + 0.04 * Math.sin(0.31 * t + 2 * q.ph)) * bh, 2.5 * S + 1.2, a, 0.9 * a, 0.45 * a)
+          const fx = (q.x + 0.055 * Math.sin(0.24 * t * q.v + q.ph)) * bw
+          const fy = (q.y + 0.042 * Math.sin(0.32 * t + 2 * q.ph)) * bh
+          const fr = q.warm ? a : 0.72 * a
+          const fg = q.warm ? 0.94 * a : a
+          const fb = q.warm ? 0.42 * a : 0.78 * a
+          glow(fx, fy, 4.4 * S + 1.6, fr * 0.45, fg * 0.45, fb * 0.45)
+          glow(fx, fy, 1.8 * S + 0.9, fr * 1.15, fg * 1.15, fb * 1.15)
         }
-        const K = 0.6
-        for (let i = 0; i < px.length; i++) {
-          const r = R[i]
-          const g = G[i]
-          const b = B[i]
-          const o = 3 * i
-          px[i] = 0xff000000 | (Math.min(255, base[o + 2] + 280 * b / (b + K)) << 16) | (Math.min(255, base[o + 1] + 280 * g / (g + K)) << 8) | Math.min(255, base[o] + 280 * r / (r + K))
+
+        // Quarter-res separable HDR bloom on R/G/B prior to tone mapping
+        br.fill(0)
+        bgg.fill(0)
+        bb.fill(0)
+        const sx = hw / bw
+        const sy = hh / bh
+        for (let y = 0; y < bh; y++) {
+          const hy = Math.min(hh - 1, (y * sy) | 0) * hw
+          const row = y * bw
+          for (let x = 0; x < bw; x++) {
+            const at = row + x
+            const r = R[at]
+            const g = G[at]
+            const b = B[at]
+            if (r + g + b < 0.02) continue
+            const hi = hy + Math.min(hw - 1, (x * sx) | 0)
+            br[hi] += r
+            bgg[hi] += g
+            bb[hi] += b
+          }
+        }
+        const norm = (hw * hh) / (bw * bh)
+        for (let i = 0; i < br.length; i++) {
+          br[i] *= norm
+          bgg[i] *= norm
+          bb[i] *= norm
+        }
+        blur3(br, btmp, hw, hh)
+        blur3(br, btmp, hw, hh)
+        blur3(bgg, btmp, hw, hh)
+        blur3(bgg, btmp, hw, hh)
+        blur3(bb, btmp, hw, hh)
+        blur3(bb, btmp, hw, hh)
+
+        const K = 0.56
+        const BLOOM = 0.58
+        for (let y = 0; y < bh; y++) {
+          const fy = y * sy
+          const y0 = Math.min(hh - 2, fy | 0)
+          const wy = fy - y0
+          const r0 = y0 * hw
+          const r1 = r0 + hw
+          const row = y * bw
+          for (let x = 0; x < bw; x++) {
+            const fx = x * sx
+            const x0 = Math.min(hw - 2, fx | 0)
+            const wx = fx - x0
+            const w00 = (1 - wx) * (1 - wy)
+            const w10 = wx * (1 - wy)
+            const w01 = (1 - wx) * wy
+            const w11 = wx * wy
+            const i00 = r0 + x0
+            const i10 = i00 + 1
+            const i01 = r1 + x0
+            const i11 = i01 + 1
+            const at = row + x
+            const r = R[at] + BLOOM * (br[i00] * w00 + br[i10] * w10 + br[i01] * w01 + br[i11] * w11)
+            const g = G[at] + BLOOM * (bgg[i00] * w00 + bgg[i10] * w10 + bgg[i01] * w01 + bgg[i11] * w11)
+            const b = B[at] + BLOOM * (bb[i00] * w00 + bb[i10] * w10 + bb[i01] * w01 + bb[i11] * w11)
+            const o = 3 * at
+            px[at] = 0xff000000 | (Math.min(255, base[o + 2] + 255 * b / (b + K)) << 16) | (Math.min(255, base[o + 1] + 255 * g / (g + K)) << 8) | Math.min(255, base[o] + 255 * r / (r + K))
+          }
         }
         bg.putImageData(img, 0, 0)
-        out.imageSmoothingEnabled = true
-        out.drawImage(buf, 0, 0, w, h)
+
+        if (useCpu && layer) {
+          const lg = layer.g
+          lg.imageSmoothingEnabled = true
+          lg.globalCompositeOperation = 'source-over'
+          lg.globalAlpha = 1
+          lg.drawImage(buf, 0, 0, w, h)
+          // Twin cached scrolling ground-mist layers drifting across the forest floor
+          if (mistFar && mistNear) {
+            const my = h - mistFar.height
+            const ox1 = ((t * (10 + 12 * gust)) % w)
+            const ox2 = ((t * (18 + 20 * gust)) % w)
+            lg.globalAlpha = 0.65 + 0.25 * idle
+            lg.drawImage(mistFar, ox1 - w, my)
+            lg.drawImage(mistFar, ox1, my)
+            lg.globalAlpha = 0.72 + 0.22 * idle
+            lg.drawImage(mistNear, w - ox2, my + Math.round(mistNear.height * 0.14))
+            lg.drawImage(mistNear, -ox2, my + Math.round(mistNear.height * 0.14))
+            lg.globalAlpha = 1
+          }
+          out.drawImage(layer.c, 0, 0)
+        } else {
+          out.imageSmoothingEnabled = true
+          out.drawImage(buf, 0, 0, w, h)
+        }
       },
 
-      // A press: the fronds near it curl up as a sensitive plant's do
-      // and slowly unroll, and a puff of gold spores rises from it.
       pointer (kind, x, y) {
         if (kind !== 'down' || !cw) return
         clicks++
         for (const f of fronds) if (Math.abs(f.x * cw - x) < cw * 0.2) f.shy = 1
         const S = bh / 380
-        const c = hsl(48, 1, 0.6)
-        for (let k = 0; k < 30; k++) spores.push({ x: x * bw / cw, y: y * bh / ch, vx: S * 70 * (Math.random() - 0.5), vy: S * (-20 - 50 * Math.random()), c, t })
+        const c = hsl(48, 1, 0.65)
+        for (let k = 0; k < 30; k++) spores.push({ x: x * bw / cw, y: y * bh / ch, vx: S * 70 * (Math.random() - 0.5), vy: S * (-20 - 50 * Math.random()), c, t, ph: Math.random() * 6.28 })
       },
 
-      // For the live checks: the clicks, the unrolling so far, the fronds,
-      // and for the tests the light the buffer holds.
       probe () {
         let light = 0
         if (R) for (let i = 0; i < R.length; i++) light += R[i] + G[i] + B[i]
