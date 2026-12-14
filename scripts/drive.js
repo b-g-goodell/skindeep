@@ -139,10 +139,11 @@ async function poll (get, ok, ms, step = 100) {
 }
 
 // Ends a launch: SIGHUP to each tab's process group, ms for the CLIs
-// to go, then the app closed. An app already gone is closed all the
-// same, so a failure's cleanup can call it too.
+// to go, then the app closed. A check's own end probes the app, so an
+// app that died before its end fails the check. A failure's cleanup
+// passes ms 0 and takes an app already gone.
 async function end (app, ms = 1500) {
-  const tabs = (await probe(app).catch(() => ({ tabs: [] }))).tabs
+  const tabs = (ms ? await probe(app) : await probe(app).catch(() => ({ tabs: [] }))).tabs
   for (const t of tabs) if (t.childPid > 0) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
   await sleep(ms)
   await app.close().catch(() => {})
