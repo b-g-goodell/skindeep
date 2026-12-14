@@ -12,7 +12,7 @@ const path = require('path')
 const ROOT = path.join(__dirname, '..')
 const DIRS = ['app/renderer', 'app/viz']
 const PRELOADS = { main: 'app/preload.js', viz: 'app/viz/preload.js' }
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ogg': 'audio/ogg' }
 const SCHEME = 'shell'
 
 const files = new Map()

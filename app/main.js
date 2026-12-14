@@ -104,10 +104,10 @@ if (opts.skin) {
 
 // corsEnabled: fonts are fetched in CORS mode, so FontFace needs it.
 // stream: a skin's sounds play from it (decision 0024).
-// shell: the launch's own pages.
+// shell: the launch's own pages, stream for the Home aquarium's sound.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'skin', privileges: { standard: true, secure: true, corsEnabled: true, stream: true } },
-  { scheme: pages.SCHEME, privileges: { standard: true, secure: true } }
+  { scheme: pages.SCHEME, privileges: { standard: true, secure: true, stream: true } }
 ])
 
 if (process.env.SKINNED_GL === 'swiftshader') app.commandLine.appendSwitch('use-angle', 'swiftshader')

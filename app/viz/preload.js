@@ -1,7 +1,8 @@
 'use strict'
 // The viz page receives numeric frames (decision 0015). It sends nothing
 // but the Go game's requests, window.vizGo, whose arguments are coerced
-// here to numbers and to 'auto'. One entry per pane: k the tab's id, i its place in the strip, a 1 for
+// here to numbers and to 'auto', and the Home aquarium's tank,
+// window.vizTank, which the main process keeps between launches. One entry per pane: k the tab's id, i its place in the strip, a 1 for
 // the active tab, m the index of the mode to show, o 1 while its mode
 // drop-down is open, mem the long-memory averaging time constant in
 // seconds (0 for default, in 0 to 600). src: the input, 0 the sessions, 1 the sound output,
@@ -47,4 +48,12 @@ contextBridge.exposeInMainWorld('vizGo', {
   getStats: () => ipcRenderer.invoke('viz-go:stats'),
   getHistory: limit => ipcRenderer.invoke('viz-go:history', Math.max(1, Math.min(200, int(limit) || 20))),
   onUpdate: fn => ipcRenderer.on('viz-go:update', (_e, s) => fn(s))
+})
+
+// The Home aquarium's record (app/aquarium-store.js): load answers
+// { eco, sound }, save writes the parts given, eco as plain JSON.
+const json = v => { try { return JSON.parse(JSON.stringify(v)) } catch { return undefined } }
+contextBridge.exposeInMainWorld('vizTank', {
+  load: () => ipcRenderer.invoke('viz-tank:load'),
+  save: (part = {}) => ipcRenderer.invoke('viz-tank:save', { eco: part && part.eco && typeof part.eco === 'object' ? json(part.eco) : undefined, sound: part && typeof part.sound === 'boolean' ? part.sound : undefined })
 })

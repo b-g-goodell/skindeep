@@ -539,6 +539,13 @@
     "notes": "Butterchurn presets written by the project. stardust and whirlpool recreate the look of two MilkDrop presets by Ryan Geiss from his screenshots named cosmic dust and vortex on https://geisswerks.com/milkdrop/screenshots.html. The page names no preset. Geiss - Cosmic Dust 2 is in the preset pack MilkDrop 2 shipped with Winamp, and no preset named Vortex is. The presets' own equations were not read: no license from their authors was found, the MilkDrop 2.25c source (BSD-3-Clause) ships no preset, and the MIT license of butterchurn-presets covers its conversion, not the presets. drift, rings and plasma are the project's own."
   },
   {
+    "path": "app/viz/aquarium-sound.ogg",
+    "source": "https://freesound.org/people/potsi/sounds/668617/",
+    "author": "potsi, kyles and beskhu (freesound.org)",
+    "license": "CC0-1.0",
+    "notes": "The Home aquarium's sound bed, a softly gurgling sponge filter, mixed from freesound sounds 668617 (potsi, Fish tank filter.wav, preview https://cdn.freesound.org/previews/668/668617_9845280-hq.ogg), 451065 (kyles, room tone medium with aquarium water running NY MS.wav, page https://freesound.org/people/kyles/sounds/451065/, preview https://cdn.freesound.org/previews/451/451065_612689-hq.ogg) and 273870 (beskhu, water drop 1.aif, page https://freesound.org/people/beskhu/sounds/273870/, preview https://cdn.freesound.org/previews/273/273870_1031833-hq.ogg), all fetched by plain GET. Derived by scripts/art/aquarium-sound.py: 668617 from 1 s, 451065 from 0 s at -9.4 dB, the drop at 9 s and at 21 s, 35 and 37 dB under the filter, a first-order low-pass at 1.6 kHz run forward and back, the last 1.8 s crossfaded into the head for a 30 s loop without a seam, RMS -37 dBFS. Output 44.1 kHz mono Ogg Vorbis q3, peaks at most -18 dBFS. CC0 per all three sound pages."
+  },
+  {
     "path": "docs/diary/heroes/01-design.png",
     "source": "drawn with Pillow for the dev diary",
     "author": "claude-skins",
