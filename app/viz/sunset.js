@@ -894,7 +894,7 @@
         const az = Math.atan2((x + 0.5) / k - cx, f)
         G.near[x] = Math.exp(-Math.pow((az - sunAz) / 0.8, 2))
       }
-      // The nearest band from band from back whose edge is above the
+      // The nearest band at or behind band from whose edge is above the
       // texel (x, Y), or -1.
       const e = 0.5 / k
       const under = (from, x, Y) => {
