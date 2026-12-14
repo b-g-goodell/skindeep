@@ -199,7 +199,7 @@ without spending tokens:
 ## Development
 
 `npm test` runs the tests, `scripts/checks/` holds live checks that run
-under Xvfb, and `npm run checks -- OUT` runs every one of them that
+under Xvfb, and `npm run checks -- OUT` runs a smoke set of them, or with `--full` every one that
 needs no real agent, `scripts/fuzz/` holds a fuzz harness, and `scripts/shots.js`
 retakes this page's screenshots with two real prompts. The live checks
 start Electron with Chromium's sandbox, so they need `install.sh`'s
