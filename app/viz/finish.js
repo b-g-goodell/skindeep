@@ -52,6 +52,54 @@
     }
   }
 
+  // A hash of an integer to [0, 1).
+  function jit (n) {
+    let h = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+  }
+
+  // Squares batched by fill and alpha and filled one path a batch: on a
+  // canvas of the CPU a call costs more than its few pixels. Past keep
+  // fills the batch starts empty again.
+  class Squares {
+    constructor (keep) {
+      this.keep = keep
+      this.batch = new Map()
+    }
+
+    // A square of side s centred at (x, y), of alpha a in steps of a
+    // twentieth, off its rounding.
+    add (fill, a, x, y, s, off = 0.5) {
+      const k = Math.min(20, Math.floor(a * 20 + off))
+      if (k <= 0) return
+      let bins = this.batch.get(fill)
+      if (!bins) {
+        bins = []
+        this.batch.set(fill, bins)
+      }
+      ;(bins[k] || (bins[k] = [])).push(x - s / 2, y - s / 2, s)
+    }
+
+    // Every square added since the last flush, filled on g.
+    flush (g) {
+      for (const [fill, bins] of this.batch) {
+        g.fillStyle = fill
+        for (let k = 1; k < bins.length; k++) {
+          const b = bins[k]
+          if (!b || !b.length) continue
+          g.globalAlpha = k / 20
+          g.beginPath()
+          for (let i = 0; i < b.length; i += 3) g.rect(b[i], b[i + 1], b[i + 2], b[i + 2])
+          g.fill()
+          b.length = 0
+        }
+      }
+      if (this.batch.size > this.keep) this.batch.clear()
+      g.globalAlpha = 1
+    }
+  }
+
   // Ghost-free stepped exponential fade: accumulates dt until the step
   // exceeds minStep (default 0.045), preventing 8-bit colour rounding
   // stalls while staying frame-rate invariant.
@@ -327,6 +375,8 @@
     ensureCanvas,
     lcg,
     mulberry32,
+    jit,
+    Squares,
     fadeAlpha,
     Bloom,
     Vignette,
