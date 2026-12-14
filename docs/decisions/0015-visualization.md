@@ -128,7 +128,10 @@ butterchurn-presets is MIT for its conversion only.
     Murmuration). Bait ball: a school of sardines in open water, seen
     by a scuba diver below it, packing into a ball, splitting and
     reforming as dolphins, a shark, sailfish and gannets hunt it, by
-    the same core (see 2026-10-22: Bait ball).
+    the same core (see 2026-10-22: Bait ball). Home aquarium: a
+    planted home tank on a page of a naturalist's sketchbook, guppies
+    schooling by the same core, two bettas, and a slow ecology that
+    keeps the wall clock (see 2026-12-14: Home aquarium).
     Sunset clouds: cumulus over the plains of the US Southwest as the sun sets, in watercolour after
     Georgia O'Keeffe, each cloud a volume lit through by the low sun
     (see 2026-10-22: Sunset clouds). With the sound output alone,
@@ -194,6 +197,9 @@ butterchurn-presets is MIT for its conversion only.
   - Bait ball: a drag turns the diver's gaze, which eases back to the
     school after the release. A click: a shark cuts through the school
     at the fish nearest it (see 2026-10-22: Bait ball).
+  - Home aquarium: a click taps the glass and startles what is near. A
+    press held or a drag is a finger at the glass, and the bettas come
+    and flare at it (see 2026-12-14: Home aquarium).
   - Sunset clouds: a drag blows the clouds under it along, and they
     keep a little way on after the release. A click in the sky raises
     a cloud there, a click on the land drops clean water on it (see
@@ -3725,3 +3731,108 @@ Rejected:
   where the colour field is black.
 - Grains of gas drawn as points: Gravity 3D would trace each through
   the lens, a cost the one ground plane does not have.
+
+## 2026-12-14: Home aquarium
+
+The owner asked for Bait ball's idea carried to a heavily planted,
+Walstad-style home aquarium: many species, flocking kept, two bettas
+that trouble the guppies and the shrimp, a cosy style, a softly
+gurgling sound, and a tank whose ecology moves on slowly whether or not
+a session works. He picked the style from a menu of ten, "the
+naturalist's sketchbook", and agreed the time scale and the rest below.
+The mode stands beside Bait ball, which is unchanged.
+
+### The parts
+
+- `app/viz/aquarium.js`, the tank in centimetres, 90 by 35 by 40, with
+  no drawing in it. The guppies are a school of `app/viz/flock.js`,
+  unchanged, and the two bettas its predators with a reach of 0, so
+  they chase and nip and never take a fish. Cories, pygmy cories,
+  plecos, mystery snails, ramshorns, devil's spike snails, shrimp,
+  scuds and fry are plain agents, each with its own habits. The
+  setting, `HARDSCAPE`, `GEAR` and `PLANTS`, is data the drawing lays
+  out and the animals' perches stand on.
+- `app/viz/aquarium-eco.js`, the slow ecology, plain JSON: nutrients,
+  the film on the glass, mulm, tannins, haze, evaporation, each plant's
+  growth, the floaters' cover, the populations, clutches of eggs, the
+  lotus's flower and a log. One tank day is one hour of the wall clock,
+  and an absence is caught up for at most 14 tank days. The keeper
+  trims a choked tank and changes the water when 3.5 cm have gone.
+- `app/viz/aquarium-draw.js`, the page: sepia and indigo pen and
+  watercolour on cream paper, the setting in cached sprites drawn again
+  when a plant's size changes, each animal in a small sprite of its
+  own. Every 9 to 15 s one animal is drawn large in a ring at the side
+  of the page for 13 s, with its Latin name and what it is doing, a
+  plate of a field guide: the sketchbook's close-up. A pane under 520
+  px wide draws no ring.
+- `app/aquarium-store.js` keeps the tank and the sound's choice in
+  `$XDG_STATE_HOME/claude-skins/aquarium/tank.json`, through the
+  channels `viz-tank:load` and `viz-tank:save` (`window.vizTank`). The
+  page's own storage is the launch's and dies with it. The page asks
+  for the tank as it loads and saves it each minute and as it hides.
+  One tank serves every pane.
+- `app/viz/aquarium-sound.js` and `aquarium-sound.ogg`, a 30 s loop
+  mixed from three CC0 recordings (`ASSETS.json`,
+  `scripts/art/aquarium-sound.py`), played at a quarter of its level
+  while a pane shows the mode. It is off until the button beside the
+  mode's turns it on. Two players take turns and crossfade, since a
+  media element's own loop leaves 13 ms of silence. The page's policy
+  gains `media-src 'self'`, the `shell` scheme streams, and
+  `app/pages.js` serves `.ogg`. At its level the bed moves the sound
+  output's bass by under 0.02 of 1 and makes no rise, so it has no
+  gate.
+
+| Signal | Home aquarium |
+| --- | --- |
+| prompt | a pinch of food: flakes for the school, pellets for the cories, and an amano shrimp makes off with one |
+| tool call | by class: a guppy darts, a cory dashes up for air, a shrimp hops, a snail lets go of the glass and parachutes, a pleco shuffles, a scud bursts, each marked by a ring in the class's colour |
+| stop | the red betta turns on the school |
+| subagent | a fry is born among the floaters' roots |
+| compaction | the keeper's hand: a water change, the level 7 cm down and back in 20 s, and a trim |
+| output event | a leaf lets go a bead of oxygen |
+| bass | with busy, the clock, 0.8 to 1.2 times real time |
+| idle | the clock slows to a fifth and the bettas rest |
+| the wall clock | the lamp, on from 8 to 21 local time with an hour's ramp, moonlight between, dimmed less while a session works. In the dark the school slows and sinks and the plecos move more |
+| click | a tap on the glass, which startles what is near |
+| press or drag | a finger at the glass: the bettas come and flare at it |
+
+What the ecology shows: the plants' sizes, the carpet's and the
+floaters' density, the houseplant's vine along the rim, the count of
+almond leaves, mulm on the sand, the film on the left of the front
+glass and the tracks snails eat into it, the water's amber stain and a
+new tank's haze, the water lost to the air, a snail's clutch above the
+waterline, the lotus's night flower, and every population. A birth
+shows where the animal would be, and a guppy is a fry grown where it
+swam. An animal that the ecology has lost goes only in the dark, the
+farthest back first, or between launches: no body is drawn.
+
+- `test/viz-aquarium.test.js`, seeded: every animal stays in the water
+  through every event, the bettas nip and take nothing, a betta alarms
+  the school, food is found and eaten, a seeded run repeats, each perch
+  stands on the setting, and the animals and plants come to agree with
+  an ecology 120 tank days on. `test/viz-aquarium-eco.test.js`: a year
+  alone stays alive and bounded, a new tank is a jungle in 168 tank
+  days, heavy feeding booms the ramshorns and the film, the clock and
+  its bound, junk read as a new tank. `test/aquarium-store.test.js`:
+  the record's parts, its bound and a broken file.
+- Cost, alone on a CPU canvas in an offscreen Electron page under xvfb,
+  median and p90 ms a draw, each run alone: at 1200 by 760 a new tank
+  10.2 and 11.3, a tank of 30 tank days 11.1 and 12.2, of 220 tank days
+  14.1 and 15.3, and at 400 by 380 that last tank 5.1 and 5.7. The
+  first draw of a size takes about 780 ms at 1200 by 760. By night the
+  page costs about 2 ms more: 24.8 against 22.7 for that last tank,
+  both at load average 12.
+
+Rejected:
+
+- The page's `localStorage` for the tank: the launch's user data is
+  under the runtime directory and is removed at the next launch, so the
+  tank was new at every start.
+- A zoom of the whole page for the close-up: the cached sprites blur
+  when stretched, and at a scale that would keep them sharp the first
+  draw and the memory more than double.
+- The ring's animal drawn afresh every frame: 20.8 ms a draw against
+  13.7. It is drawn every eighth frame and laid from its own sprite.
+- The lamp's night given to the bettas: from 22 to 7 they rested
+  through every stop event. They keep the session's hours.
+- A media element's own loop: 616 samples of silence at each wrap.
