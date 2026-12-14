@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 6:50 PM*
 
-![Claude Code, a go-between and the window, joined by arrows, with every message answered first](heroes/09-claude.png)
+![Claude Code, a go-between and the window, joined by arrows, with every message answered first](heroes/09-claude.webp)
 
 When skindeep starts Claude Code,
 it adds one extra settings file to the command.

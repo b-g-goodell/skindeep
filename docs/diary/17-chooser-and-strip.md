@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 9:33 PM*
 
-![The New tab chooser listing every Claude Code and Codex profile found, opened from the plus sign on the row of tabs](heroes/17-chooser-and-strip.png)
+![The New tab chooser listing every Claude Code and Codex profile found, opened from the plus sign on the row of tabs](heroes/17-chooser-and-strip.webp)
 
 Version 0.1.0 was out,
 and these last seven chapters are what daily use turned up.

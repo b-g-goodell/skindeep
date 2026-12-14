@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 4:07 PM*
 
-![Three boxes joined by arrows, the real program, the window and a second window, over thirty small numbered cards](heroes/01-design.png)
+![Three boxes joined by arrows, the real program, the window and a second window, over thirty small numbered cards](heroes/01-design.webp)
 
 Welcome to the dev diary of skindeep.
 The name is a backronym, a phrase built backward to fit a word:

@@ -49,7 +49,7 @@ with some 15 sessions the drop-down is taller than an 820 px window,
 and every entry below the fold (Visualization input, Settings,
 Housekeeping) cannot be clicked.
 
-Evidence: `batch-1/1002-039-main.png`, the menu open in an 840 px
+Evidence: `batch-1/1002-039-main.webp`, the menu open in an 840 px
 window, cut off after Visualization input. In run 1010 the clicks on
 the Settings flyout (steps 30 and 37) and in the Visualization mode
 flyout (step 36) timed out, and the menu stayed open (step 36).
@@ -67,7 +67,7 @@ every entry below it moves by a row. A click aimed at one entry lands
 on its neighbour or on a rule, and the menu, which closes only after
 an action, stays open.
 
-Evidence: `batch-1/1002-039-main.png`: the click aimed at "phosphor"
+Evidence: `batch-1/1002-039-main.webp`: the click aimed at "phosphor"
 left library current, the menu open, and the pointer two rows lower,
 over "Hide visualization". The first run of seed 1004, step 16, the
 same with "deck" aimed and "* coffee" under the pointer.

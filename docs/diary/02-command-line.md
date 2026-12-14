@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 4:29 PM*
 
-![A command typed in a terminal, over three boxes: what to run, what to call it, and where its files go](heroes/02-command-line.png)
+![A command typed in a terminal, over three boxes: what to run, what to call it, and where its files go](heroes/02-command-line.webp)
 
 Using skindeep is meant to feel as if nothing changed.
 You type claude-skins where you would type claude,

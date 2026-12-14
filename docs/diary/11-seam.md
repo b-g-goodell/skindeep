@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 7:29 PM*
 
-![A plug marked one tab, fitted into the Codex slot between Claude Code and anything else, with a clock above](heroes/11-seam.png)
+![A plug marked one tab, fitted into the Codex slot between Claude Code and anything else, with a clock above](heroes/11-seam.webp)
 
 Each tab in the window will run some program,
 whether it's Claude Code, Codex, or anything else.

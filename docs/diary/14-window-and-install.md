@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 8:34 PM*
 
-![The whole deck window beside the installer and the three commands it writes](heroes/14-window-and-install.png)
+![The whole deck window beside the installer and the three commands it writes](heroes/14-window-and-install.webp)
 
 Everything from the last thirteen chapters comes together here.
 

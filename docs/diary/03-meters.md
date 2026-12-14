@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 4:49 PM*
 
-![Five round gauges, four lit green with needles and one dark gauge marked no data](heroes/03-meters.png)
+![Five round gauges, four lit green with needles and one dark gauge marked no data](heroes/03-meters.webp)
 
 Every gauge in a skin points at one named number,
 and this chapter sets up those names and the board that holds their values.

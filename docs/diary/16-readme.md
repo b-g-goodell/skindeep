@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 9:11 PM*
 
-![The four skins side by side: deck, phosphor, library and coffee](heroes/16-readme.png)
+![The four skins side by side: deck, phosphor, library and coffee](heroes/16-readme.webp)
 
 The last chapter is the page people see first.
 It explains what skindeep is for, how to install it and how to use the window,

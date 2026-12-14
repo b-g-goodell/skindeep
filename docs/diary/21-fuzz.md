@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 10:57 PM*
 
-![Two sheets side by side, the steps predicted before the run and what happened, with two mismatches traced to two causes](heroes/21-fuzz.png)
+![Two sheets side by side, the steps predicted before the run and what happened, with two mismatches traced to two causes](heroes/21-fuzz.webp)
 
 Clicking around at random is a good way to find bugs,
 but only if you know what should have happened,

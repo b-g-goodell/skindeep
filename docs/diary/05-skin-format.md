@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 5:28 PM*
 
-![An open folder holding the layout, images, fonts and style, stamped REFUSED because a file is missing](heroes/05-skin-format.png)
+![An open folder holding the layout, images, fonts and style, stamped REFUSED because a file is missing](heroes/05-skin-format.webp)
 
 A skin is a folder of one layout file, some pictures,
 some fonts and a sheet of style rules,

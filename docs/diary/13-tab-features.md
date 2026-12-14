@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 8:22 PM*
 
-![The sessions dashboard, with three graphs and a row for each of two conversations](heroes/13-tab-features.png)
+![The sessions dashboard, with three graphs and a row for each of two conversations](heroes/13-tab-features.webp)
 
 This chapter adds seven pieces,
 each the brains of a feature the window will show next time.

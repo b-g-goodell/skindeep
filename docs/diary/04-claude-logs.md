@@ -2,7 +2,7 @@
 
 *Posted Wednesday, October 14, 2026, at 5:08 PM*
 
-![Three cards for the bottom bar, the event notes and the conversation log, feeding one set of meters](heroes/04-claude-logs.png)
+![Three cards for the bottom bar, the event notes and the conversation log, feeding one set of meters](heroes/04-claude-logs.webp)
 
 Claude Code offers three ways to watch it without changing it:
 the bar along the bottom of its screen,
