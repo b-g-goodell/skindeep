@@ -21,7 +21,7 @@
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
   // Canvas shorthands (finish.js).
-  const { cpuCanvas, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { cpuCanvas, colorStops, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The herd: its size at rest and its most, and the share of zebra.
@@ -94,19 +94,16 @@
       const c = tints[Math.floor(rnd() * tints.length)]
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
-          const gr = p.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r)
-          gr.addColorStop(0, c)
-          gr.addColorStop(1, c.replace(/[0-9.]+\)$/, '0)'))
+          const gr = colorStops(p.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r), [[0, c], [1, c.replace(/[0-9.]+\)$/, '0)')]])
           p.fillStyle = gr
           p.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r)
         }
       }
     }
     const [dust, d] = cpuCanvas(64)
-    const gr = d.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gr.addColorStop(0, 'rgba(245, 214, 158, 0.92)')
-    gr.addColorStop(0.45, 'rgba(228, 188, 132, 0.48)')
-    gr.addColorStop(1, 'rgba(210, 172, 118, 0)')
+    const gr = colorStops(d.createRadialGradient(32, 32, 0, 32, 32, 32), [
+      [0, 'rgba(245, 214, 158, 0.92)'], [0.45, 'rgba(228, 188, 132, 0.48)'], [1, 'rgba(210, 172, 118, 0)']
+    ])
     d.fillStyle = gr
     d.fillRect(0, 0, 64, 64)
     return { grass, patch, dust }
@@ -956,10 +953,10 @@
         lg.clearRect(0, 0, w, h)
         const sx0 = w * (0.5 + 0.65 * Math.cos(sunAz))
         const sy0 = h * (0.5 + 0.65 * Math.sin(sunAz))
-        const sunWash = lg.createRadialGradient(sx0, sy0, 0, sx0, sy0, Math.hypot(w, h) * 0.92)
-        sunWash.addColorStop(0, `rgba(255, 212, 134, ${(0.28 + 0.14 * calm).toFixed(3)})`)
-        sunWash.addColorStop(0.45, `rgba(255, 198, 120, ${(0.08 + 0.05 * calm).toFixed(3)})`)
-        sunWash.addColorStop(1, 'rgba(54, 34, 24, 0.14)')
+        const sunWash = colorStops(lg.createRadialGradient(sx0, sy0, 0, sx0, sy0, Math.hypot(w, h) * 0.92), [
+          [0, `rgba(255, 212, 134, ${(0.28 + 0.14 * calm).toFixed(3)})`], [0.45, `rgba(255, 198, 120, ${(0.08 + 0.05 * calm).toFixed(3)})`],
+          [1, 'rgba(54, 34, 24, 0.14)']
+        ])
         lg.fillStyle = sunWash
         lg.fillRect(0, 0, w, h)
         if (calm > 0.01) {

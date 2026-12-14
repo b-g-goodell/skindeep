@@ -75,7 +75,7 @@
   const mix = (a, b, t) => a + (b - a) * t
 
   // A seeded generator in [0, 1), and canvas shorthands (finish.js).
-  const { mulberry32: rng, cpuCanvas, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
+  const { mulberry32: rng, cpuCanvas, colorStops, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   // A lattice hash to [0, 1), and value noise and its sum of octaves.
   function hash (i, j, s) {
     let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0
@@ -224,10 +224,9 @@
   function makeShadowSprite () {
     const S = 64
     const [c, g] = cpuCanvas(S)
-    const gr = g.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.5)
-    gr.addColorStop(0, 'rgba(116, 92, 134, 1)')
-    gr.addColorStop(0.55, 'rgba(128, 102, 140, 0.45)')
-    gr.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    const gr = colorStops(g.createRadialGradient(S * 0.5, S * 0.5, 0, S * 0.5, S * 0.5, S * 0.5), [
+      [0, 'rgba(116, 92, 134, 1)'], [0.55, 'rgba(128, 102, 140, 0.45)'], [1, 'rgba(255, 255, 255, 0)']
+    ])
     g.fillStyle = gr
     g.fillRect(0, 0, S, S)
     return c
@@ -277,10 +276,9 @@
       pg.fillStyle = pg.createPattern(paper, 'repeat')
       pg.fillRect(0, 0, W, H)
       // Delicate warm parchment plate vignette around outer corners.
-      const gr = pg.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.58)
-      gr.addColorStop(0, 'rgba(255, 255, 255, 0)')
-      gr.addColorStop(0.72, 'rgba(220, 200, 184, 0.06)')
-      gr.addColorStop(1, 'rgba(168, 138, 126, 0.22)')
+      const gr = colorStops(pg.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.34, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.58), [
+        [0, 'rgba(255, 255, 255, 0)'], [0.72, 'rgba(220, 200, 184, 0.06)'], [1, 'rgba(168, 138, 126, 0.22)']
+      ])
       pg.globalCompositeOperation = 'multiply'
       pg.fillStyle = gr
       pg.fillRect(0, 0, W, H)
@@ -1146,13 +1144,11 @@
       const sys = cy - f * Math.tan(el * DEG) / Math.cos(sunAz)
       const rs = f * 1.4 * DEG
       if (sys - rs < cy + 0.05 * H) {
-        const gr = g.createRadialGradient(sxs, sys, 0, sxs, sys, rs * 1.15)
         const s = pal.sun
         const cc = (k, a) => `rgba(${Math.round(255 * Math.min(1, s[0] * 0.3 + 0.75 * k))}, ${Math.round(255 * Math.min(1, s[1] * 0.45 + 0.55 * k))}, ${Math.round(255 * Math.min(1, s[2] * 0.6 + 0.3 * k))}, ${a})`
-        gr.addColorStop(0, cc(1, 0.95 * pal.I))
-        gr.addColorStop(0.8, cc(0.9, 0.85 * pal.I))
-        gr.addColorStop(0.92, cc(0.75, 0.7 * pal.I))
-        gr.addColorStop(1, cc(0.6, 0))
+        const gr = colorStops(g.createRadialGradient(sxs, sys, 0, sxs, sys, rs * 1.15), [
+          [0, cc(1, 0.95 * pal.I)], [0.8, cc(0.9, 0.85 * pal.I)], [0.92, cc(0.75, 0.7 * pal.I)], [1, cc(0.6, 0)]
+        ])
         g.fillStyle = gr
         g.beginPath()
         g.arc(sxs, sys, rs * 1.15, 0, 2 * Math.PI)

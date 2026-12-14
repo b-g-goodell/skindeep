@@ -935,10 +935,9 @@
     })()
     const glintSp = (() => {
       const [c, gg] = cpuCanvas(24)
-      const gr = gg.createRadialGradient(12, 12, 0, 12, 12, 11)
-      gr.addColorStop(0, 'rgba(255, 255, 255, 1)')
-      gr.addColorStop(0.28, 'rgba(218, 248, 255, 0.72)')
-      gr.addColorStop(1, 'rgba(155, 225, 255, 0)')
+      const gr = colorStops(gg.createRadialGradient(12, 12, 0, 12, 12, 11), [
+        [0, 'rgba(255, 255, 255, 1)'], [0.28, 'rgba(218, 248, 255, 0.72)'], [1, 'rgba(155, 225, 255, 0)']
+      ])
       gg.fillStyle = gr
       gg.fillRect(0, 0, 24, 24)
       gg.strokeStyle = 'rgba(255, 255, 255, 0.85)'
@@ -1051,10 +1050,9 @@
         g.save()
         g.translate(PX, PY)
         g.scale(1.18, 0.72)
-        const sh = g.createRadialGradient(0, 0, 0, 0, 0, sr)
-        sh.addColorStop(0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`)
-        sh.addColorStop(0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`)
-        sh.addColorStop(1, 'rgba(6, 26, 48, 0)')
+        const sh = colorStops(g.createRadialGradient(0, 0, 0, 0, 0, sr), [
+          [0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`], [0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`], [1, 'rgba(6, 26, 48, 0)']
+        ])
         disc(g, 0, 0, sr, sh)
         g.restore()
       }
