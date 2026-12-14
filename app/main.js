@@ -213,6 +213,10 @@ const answered = (_e, n, text) => {
 ipcMain.on('screen:text', answered)
 ipcMain.on('serialize:text', answered)
 
+// What a tab runs in, for a tab that takes its place or copies it: the
+// same folder, environment, file and snapshot, running cmd.
+const sameAs = (t, cmd) => ({ cmd, cwd: t.cwd, env: t.env, file: t.file, snapshot: t.snapshot })
+
 // A Claude tab whose CLI refused to open a background session the user
 // picked opens it with `claude attach ID` in its place (decision 0030).
 function follow (tab) {
@@ -221,7 +225,7 @@ function follow (tab) {
   if (!cmd) return null
   // Every word after the program is the app's own: attach and the job id.
   log(`tab ${tab.id}: claude refused to open a background session in place, opening it with: ${identity.logged(cmd, cmd.map((_, i) => i).slice(1))}`)
-  return { cmd, cwd: tab.cwd, env: tab.env, file: tab.file, snapshot: tab.snapshot }
+  return sameAs(tab, cmd)
 }
 
 const tabs = new Tabs({ make: (id, spec) => makeTab(id, spec), tell: cli.tell, log, follow })
@@ -229,6 +233,10 @@ const tabs = new Tabs({ make: (id, spec) => makeTab(id, spec), tell: cli.tell, l
 // A tab with no CLI of the app's: a monitor (decision 0027) or the
 // sessions dashboard (decision 0028).
 const readOnly = t => !!(t.monitor || t.dashboard)
+// The active tab when it runs a CLI of the app's, else null.
+const activeCli = () => tabs.active && !readOnly(tabs.active) ? tabs.active : null
+// The profiles the open tabs of agent `kind` run on, in tab order.
+const openProfiles = kind => tabs.list.filter(t => !readOnly(t) && kindOf(t.cmd) === kind).map(t => profiles.of(t.env, kind))
 
 // The first tab runs the command as typed (decision 0003).
 try {
@@ -267,10 +275,9 @@ function homeScan (maxAge) {
 // 0027): the default, the window's, the open tabs', those recorded, and
 // those the home scan found.
 function knownProfiles (kind) {
-  const open = tabs.list.filter(t => !readOnly(t) && kindOf(t.cmd) === kind).map(t => profiles.of(t.env, kind))
   const recorded = profiles.read(profilesDir).filter(r => r.agent === kind).map(r => r.dir)
   const seen = found.filter(r => r.agent === kind).map(r => r.dir)
-  return [...new Set([profiles.defaultDir(kind), profiles.of(process.env, kind), ...open, ...recorded, ...seen])]
+  return [...new Set([profiles.defaultDir(kind), profiles.of(process.env, kind), ...openProfiles(kind), ...recorded, ...seen])]
 }
 
 // A session's transcript or rollout among the known profiles, or null.
@@ -443,7 +450,7 @@ function reopen () {
   const live = e.session && tabs.list.find(t => sessionOf(t) === e.session)
   if (live) return tabs.activate(live.id)
   try {
-    tabs.add({ cmd: sessionCmd(e.cmd, e.session, false), cwd: e.cwd, env: e.env, file: e.file, snapshot: e.snapshot })
+    tabs.add(sameAs(e, sessionCmd(e.cmd, e.session, false)))
   } catch (err) {
     closed.push(e)
     log(`reopen: ${err.stack || err}`)
@@ -458,7 +465,7 @@ function duplicate () {
   if (!from) return
   const at = tabs.list.indexOf(from) + 1
   try {
-    const t = tabs.add({ cmd: sessionCmd(from.cmd, sessionOf(from), true), cwd: from.cwd, env: from.env, file: from.file, snapshot: from.snapshot })
+    const t = tabs.add(sameAs(from, sessionCmd(from.cmd, sessionOf(from), true)))
     if (t) tabs.move(t.id, at)
   } catch (err) {
     log(`duplicate: ${err.stack || err}`)
@@ -469,7 +476,7 @@ function duplicate () {
 // What the menu's Reopen and Duplicate entries say.
 function tabsMenu () {
   const e = closed[closed.length - 1]
-  const a = tabs.active && !readOnly(tabs.active) ? tabs.active : null
+  const a = activeCli()
   return { reopen: e ? { fresh: !e.session } : null, duplicate: a ? { fresh: !sessionOf(a) } : null }
 }
 
@@ -483,13 +490,12 @@ const profilesDir = profiles.dir()
 // does. Forget keeps the scan of the open dialog.
 function chooserState (fresh = true) {
   if (fresh) homeScan(0)
-  const from = tabs.active && !readOnly(tabs.active) ? tabs.active : null
+  const from = activeCli()
   const windowKind = kindOf(opts.cmd)
   const records = profiles.read(profilesDir)
   const agents = Object.entries(profiles.AGENTS).map(([kind, a]) => {
     const own = kind === windowKind
     const c = own ? carry(opts.cmd) : { args: [], dropped: [] }
-    const open = tabs.list.filter(t => !readOnly(t) && kindOf(t.cmd) === kind).map(t => profiles.of(t.env, kind))
     return {
       kind,
       name: a.name,
@@ -497,7 +503,7 @@ function chooserState (fresh = true) {
       variable: a.variable,
       line: (own ? [opts.cmd[0], ...c.args] : cli.defaultCommand([a.cmd])).map(identity.quote).join(' '),
       dropped: c.dropped.map(identity.quote).join(' '),
-      profiles: profiles.list(kind, records, open, found).map(p => Object.assign(p, { shown: identity.tildify(p.dir) })),
+      profiles: profiles.list(kind, records, openProfiles(kind), found).map(p => Object.assign(p, { shown: identity.tildify(p.dir) })),
       profile: from && kindOf(from.cmd) === kind ? profiles.of(from.env, kind) : profiles.defaultDir(kind),
       // The models of `agy models`, for the Model row (Antigravity alone).
       models: kind === 'antigravity' ? antigravity.listModels(process.env) : null
@@ -638,8 +644,12 @@ function sendTabs () {
     w.view.send('tabs', s)
     const a = tabs.activeOf(w.id)
     if (a) w.view.setTitle(identity.title(nameOf(a)))
-    if (viz && a && w.id === tabs.current) viz.setTitle('visualization: ' + identity.title(nameOf(a)))
+    if (viz && a && w.id === tabs.current) viz.setTitle(vizTitle(a))
   }
+}
+
+function vizTitle (tab) {
+  return 'visualization: ' + identity.title(nameOf(tab))
 }
 
 // The minimum size is the scaled skin's floor, its height grown by the
@@ -663,7 +673,7 @@ tabs.on('active', tab => {
     v.setTitle(identity.title(nameOf(tab)))
     v.send('metrics', tab.bus.snapshot())
   }
-  if (viz && tab === tabs.active) viz.setTitle('visualization: ' + identity.title(nameOf(tab)))
+  if (viz && tab === tabs.active) viz.setTitle(vizTitle(tab))
 })
 tabs.on('change', () => {
   sendTabs()
@@ -682,7 +692,7 @@ tabs.on('empty', id => {
 tabs.on('gone', (tab, code, next) => {
   try { runtime.remove(tab.dir) } catch (e) { log(`tab dir: ${e.message}`) }
   if (next) return
-  if (!tabs.ending && !readOnly(tab)) closed.push({ cmd: tab.cmd, cwd: tab.cwd, env: tab.env, file: tab.file, snapshot: tab.snapshot, session: sessionOf(tab) })
+  if (!tabs.ending && !readOnly(tab)) closed.push(Object.assign(sameAs(tab, tab.cmd), { session: sessionOf(tab) }))
   if (!tab.closed && code !== 0 && tabs.list.length) {
     const why = tab.session.failure ? `cannot start ${tab.cmd[0]}: ${tab.session.failure}\n` : ''
     problem(`${tab.label} exited with status ${code}`, `${why}${tab.session.cmdline}\nin ${identity.tildify(tab.cwd)}`)
@@ -735,6 +745,17 @@ function touch (e) {
 const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => { touch(e); fn(e, ...args) })
 const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => { touch(e); return fn(e, ...args) })
 const parentOf = e => BrowserWindow.fromWebContents(e.sender)
+// A folder the user picks in a dialog over the sender's window, or null.
+async function pickDir (e, options) {
+  const r = await dialog.showOpenDialog(parentOf(e), options)
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0]
+}
+// target opened by the desktop's handler, apart from the app.
+function xdgOpen (target, onError = () => {}) {
+  const p = spawn('xdg-open', [target], { detached: true, stdio: 'ignore' })
+  p.on('error', onError)
+  p.unref()
+}
 handle('tabs:get', e => { const w = senderWin(e); return tabState(w ? w.id : tabs.current) })
 // A tab that moved gets its old window's buffer and the bytes that
 // waited, then its new size. Its CLI started long ago.
@@ -783,24 +804,21 @@ handle('chooser:forget', (_e, agent, dir) => {
 })
 // Other profile...: a config dir the scan missed. Config dirs are hidden
 // folders.
-handle('chooser:profile', async (_e) => {
-  const r = await dialog.showOpenDialog(parentOf(_e), { title: 'Other profile', defaultPath: os.homedir(), properties: ['openDirectory', 'showHiddenFiles'] })
-  return r.canceled || !r.filePaths.length ? { canceled: true } : { dir: r.filePaths[0], shown: identity.tildify(r.filePaths[0]) }
+handle('chooser:profile', async e => {
+  const dir = await pickDir(e, { title: 'Other profile', defaultPath: os.homedir(), properties: ['openDirectory', 'showHiddenFiles'] })
+  return dir ? { dir, shown: identity.tildify(dir) } : { canceled: true }
 })
-handle('chooser:folder', async (_e, typed) => {
+handle('chooser:folder', async (e, typed) => {
   const at = folderOf(typed)
-  const r = await dialog.showOpenDialog(parentOf(_e), { title: 'Folder', defaultPath: isDir(at) ? at : os.homedir(), properties: ['openDirectory'] })
-  return r.canceled || !r.filePaths.length ? { canceled: true } : { dir: identity.tildify(r.filePaths[0]) }
+  const dir = await pickDir(e, { title: 'Folder', defaultPath: isDir(at) ? at : os.homedir(), properties: ['openDirectory'] })
+  return dir ? { dir: identity.tildify(dir) } : { canceled: true }
 })
 on('clip:write', (_e, { text, type }) => clipboard.writeText(text, type === 'selection' ? 'selection' : 'clipboard'))
 handle('clip:read', () => clipboard.readText('clipboard'))
 on('open-link', (_e, url) => {
   let u
   try { u = new URL(url) } catch (e) { return }
-  if (!['http:', 'https:', 'file:'].includes(u.protocol)) return
-  const p = spawn('xdg-open', [u.href], { detached: true, stdio: 'ignore' })
-  p.on('error', () => {})
-  p.unref()
+  if (['http:', 'https:', 'file:'].includes(u.protocol)) xdgOpen(u.href)
 })
 
 function sendSkin (w = null) {
@@ -841,6 +859,12 @@ on('sound:toggle', () => {
 const settingsFile = settings.file()
 let userSettings = settings.load(settingsFile)
 handle('settings:get', () => userSettings)
+// The settings as they now are, kept and sent to every window.
+function keepSettings (next) {
+  userSettings = next
+  try { settings.save(settingsFile, userSettings) } catch (e) { log(`settings: ${e.message}`) }
+  broadcast('settings', userSettings)
+}
 // The visualization's settings, sent with each of its frames.
 function vizSettings () {
   viz.setText(settings.scale(userSettings, 'text.viz'))
@@ -851,9 +875,7 @@ function vizSettings () {
 handle('settings:menu', () => settings.menu(userSettings, skins.current()))
 handle('settings:set', (_e, id, value) => {
   if (!settings.valid(id, value)) return { error: `no setting ${id} of ${value}` }
-  userSettings = Object.assign({}, userSettings, { [id]: value })
-  try { settings.save(settingsFile, userSettings) } catch (e) { log(`settings: ${e.message}`) }
-  broadcast('settings', userSettings)
+  keepSettings(Object.assign({}, userSettings, { [id]: value }))
   if (viz) vizSettings()
   return { ok: true }
 })
@@ -864,18 +886,15 @@ function savePanels (id, v) {
   const skin = skins.current()
   if (!skin) return { error: 'no skin' }
   if (id !== null && (!(skin.splits || []).some(s => s.id === id) || typeof v !== 'number' || !isFinite(v) || v < 0)) return { error: `no split ${id} of ${v}` }
-  userSettings = settings.setPanel(userSettings, skin.name, id, v)
-  try { settings.save(settingsFile, userSettings) } catch (e) { log(`settings: ${e.message}`) }
-  broadcast('settings', userSettings)
+  keepSettings(settings.setPanel(userSettings, skin.name, id, v))
   return { ok: true }
 }
 handle('panels:set', (_e, id, v) => savePanels(String(id), v))
 handle('panels:reset', () => savePanels(null))
 handle('skin:select', (_e, id) => applied(id, skins.select(id)))
 handle('skin:open', async e => {
-  const r = await dialog.showOpenDialog(parentOf(e), { title: 'Open skin', properties: ['openDirectory'] })
-  if (r.canceled || !r.filePaths.length) return { canceled: true }
-  return applied(r.filePaths[0], skins.open(r.filePaths[0]))
+  const dir = await pickDir(e, { title: 'Open skin', properties: ['openDirectory'] })
+  return dir ? applied(dir, skins.open(dir)) : { canceled: true }
 })
 
 // Housekeeping (decision 0022).
@@ -888,9 +907,7 @@ handle('house:forget', () => {
 on('house:logs', () => {
   const dir = runtime.logDir()
   try { fs.mkdirSync(dir, { recursive: true }) } catch (e) {}
-  const p = spawn('xdg-open', [dir], { detached: true, stdio: 'ignore' })
-  p.on('error', e => log(`open log folder: ${e.message}`))
-  p.unref()
+  xdgOpen(dir, e => log(`open log folder: ${e.message}`))
 })
 handle('house:clear', () => {
   try {
@@ -938,10 +955,8 @@ app.whenReady().then(async () => {
     pane: !t.dashboard,
     mem: t.dashboard ? 0 : memoryFor(t.agent && t.agent.kind, t.cmd)
   }))
-  const beside = {
-    bounds: () => { const w = wins.get(tabs.current) || first; return w.view.bounds() },
-    focus: () => { const w = wins.get(tabs.current) || first; w.view.focus() }
-  }
+  const at = () => wins.get(tabs.current) || first
+  const beside = { bounds: () => at().view.bounds(), focus: () => at().view.focus() }
   // Each window with a tab strip gets its tabs' numbers each frame, for
   // the visualization each tab draws in the strip.
   const strips = list => {
@@ -951,7 +966,7 @@ app.whenReady().then(async () => {
       if (mine.length > 1) w.view.send('tab:viz', mine.filter(t => of.has(t.id)).map(t => of.get(t.id)))
     }
   }
-  viz = new Viz(vizTabs, 'visualization: ' + identity.title(nameOf(tabs.active)), beside, log, strips)
+  viz = new Viz(vizTabs, vizTitle(tabs.active), beside, log, strips)
   vizSettings()
   if (opts.viz) first.view.whenLoaded(() => viz.open())
 })
