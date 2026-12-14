@@ -401,6 +401,13 @@ test('trace: a curve\'s images are unbroken through any depth and lensing', () =
   for (let k = 1; k < br[0].length; k++) assert.ok(Math.hypot(br[0][k].x - br[0][k - 1].x, br[0][k].y - br[0][k - 1].y) <= 3)
 })
 
+// |J|, the larger singular value of the Jacobian m of an image.
+const big = m => {
+  const s = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d
+  const det = m.a * m.d - m.b * m.c
+  return Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * det * det))) / 2)
+}
+
 test('trace: a curve\'s images behind two holes leave no bright image with an open end', () => {
   // The live check's trail behind the hole of 900 with a second hole of
   // 300, as a subagent adds one: beside it and behind, in front of it,
@@ -411,11 +418,6 @@ test('trace: a curve\'s images behind two holes leave no bright image with an op
   // another branch, or met by another branch's end within 4 px and one
   // place: no image is lost or begins while bright. Each image's ray
   // meets its place.
-  const big = m => {
-    const s = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d
-    const det = m.a * m.d - m.b * m.c
-    return Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * det * det))) / 2)
-  }
   const on = (b, e) => {
     if (e.u < b[0].u || e.u > b[b.length - 1].u) return false
     let k = 0
@@ -462,11 +464,6 @@ test('trace: a curve\'s images behind two holes keep their parity and step 3 px 
   // place. Two holes of 900 25 apart, a line from 100 before them to
   // 1500 beyond, 0.1 and 0.7 above their line, 64 and 110 places: no
   // step over 3 px where the follower closes two branches lost at a fold.
-  const big = m => {
-    const s = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d
-    const det = m.a * m.d - m.b * m.c
-    return Math.sqrt((s + Math.sqrt(Math.max(0, s * s - 4 * det * det))) / 2)
-  }
   const det = m => m.a * m.d - m.b * m.c
   const hole = (X, Y, Z, m) => [X, Y, Z, T.RING * 2 * m / 11.5 ** 2]
   const cases = []
