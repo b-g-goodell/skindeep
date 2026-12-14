@@ -29,6 +29,16 @@
     return buf
   }
 
+  // A seeded linear congruential generator of numbers in [0, 1), for
+  // procedural textures that must come out the same on every run.
+  function lcg (seed) {
+    let s = seed >>> 0
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 4294967296
+    }
+  }
+
   // Ghost-free stepped exponential fade: accumulates dt until the step
   // exceeds minStep (default 0.045), preventing 8-bit colour rounding
   // stalls while staying frame-rate invariant.
@@ -181,11 +191,7 @@
     const buf = makeCanvas(size, size, true)
     const img = buf.g.createImageData(size, size)
     const d = img.data
-    let s = warm ? 133791 : 49157
-    const rnd = () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-      return s / 4294967296
-    }
+    const rnd = lcg(warm ? 133791 : 49157)
     const maxA = Math.max(1, Math.min(255, Math.round((alpha || 0.03) * 255)))
     for (let i = 0; i < d.length; i += 4) {
       const n = (rnd() + rnd()) * 0.5
@@ -306,6 +312,7 @@
     hasDoc,
     makeCanvas,
     ensureCanvas,
+    lcg,
     fadeAlpha,
     Bloom,
     Vignette,

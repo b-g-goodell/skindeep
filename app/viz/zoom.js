@@ -21,14 +21,6 @@
     return x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a))
   }
 
-  function lcg (seed) {
-    let s = seed >>> 0
-    return () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-      return s / 4294967296
-    }
-  }
-
   const makeBuf = (w, h) => F.makeCanvas(w, h, true)
 
   // A 768 px square canvas whose unit disc fills it, for a painting: its
@@ -116,7 +108,7 @@
       g.restore()
     }
     // Fine quantum cloud stipple
-    const rnd = lcg(1019)
+    const rnd = F.lcg(1019)
     for (let k = 0; k < 420; k++) {
       const ang = rnd() * TAU
       const rad = 0.25 + 0.65 * Math.pow(rnd(), 0.7)
@@ -295,7 +287,7 @@
     g.fill()
 
     // 320 layered radial collagen stroma fibers with subtle organic waviness
-    const rnd = lcg(7331)
+    const rnd = F.lcg(7331)
     g.save()
     g.beginPath()
     g.arc(0, 0, irR * 0.96, 0, TAU)
@@ -373,7 +365,7 @@
     g.translate(cx, footY)
     g.scale(sc, sc)
 
-    const rnd = lcg(5521)
+    const rnd = F.lcg(5521)
     // 240 shimmering bronze-emerald-turquoise diagonal barbules fanning from quill
     g.lineCap = 'round'
     for (let i = 0; i < 120; i++) {
@@ -448,7 +440,7 @@
     g.arc(0, 0, 1, 0, TAU)
     g.fill()
 
-    const rnd = lcg(9103)
+    const rnd = F.lcg(9103)
     for (const side of [-1, 1]) {
       g.save()
       g.scale(side, 1)
@@ -582,7 +574,7 @@
     g.arc(0, 0, 1, 0, TAU)
     g.fill()
 
-    const rnd = lcg(42071)
+    const rnd = F.lcg(42071)
     // Soft luminous spiral arm gas clouds
     g.globalCompositeOperation = 'lighter'
     for (let arm = 0; arm < 2; arm++) {

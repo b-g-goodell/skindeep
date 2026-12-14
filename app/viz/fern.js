@@ -133,8 +133,7 @@
   function buildMist (w, h, seed, tint, alpha) {
     const buf = F.makeCanvas(w, h, true)
     const g = buf.g
-    let s = seed >>> 0
-    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+    const rnd = F.lcg(seed)
     for (let i = 0; i < 18; i++) {
       const cx = rnd() * w
       const cy = h * (0.45 + 0.45 * rnd())
@@ -354,8 +353,7 @@
       const shMid = new Float32Array(bw * bh)
       const shNear = new Float32Array(bw * bh)
       const p = { x: 0, y: 0 }
-      let seed = 88127
-      const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+      const rnd = F.lcg(88127)
 
       for (let k = 0; k < 30; k++) {
         const maps = UNIT[k % 4]
