@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; media-src 'self'">
 <style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; }
 #panes { position: absolute; inset: 0; }
@@ -29,12 +29,15 @@ canvas.xfade { z-index: 1; pointer-events: none; }
 .gostats th, .gostats td { padding: 0 10px 0 0; text-align: left; font-weight: normal; }
 .gostats th { color: rgba(200, 255, 220, 0.55); }
 .gostats canvas { position: static; display: block; width: 240px; height: 48px; margin: 4px 0; }
+.aqsound { position: absolute; z-index: 5; box-sizing: border-box; margin: 0; padding: 0 7px; font: calc(11px * var(--viz-text, 1)) "DejaVu Sans Mono", monospace; color: rgba(212, 255, 228, 0.8); background: rgba(7, 11, 10, 0.64); border: 1px solid rgba(196, 250, 218, 0.26); border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36); backdrop-filter: blur(6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; outline: none; transition: color 140ms ease, border-color 140ms ease, background 140ms ease; }
+.aqsound:hover, .aqsound.on { color: rgba(238, 255, 244, 0.98); background: rgba(16, 30, 22, 0.84); border-color: rgba(196, 250, 218, 0.62); }
 .mode { position: absolute; left: 8px; right: 8px; bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; font: calc(11px * var(--viz-text, 1)) "DejaVu Sans Mono", monospace; color: rgba(210, 252, 226, 0.62); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="panes"></div>
 <div id="menu"></div>
+<button id="aqsound" class="aqsound" tabindex="-1" hidden></button>
 <script src="../../node_modules/butterchurn/lib/butterchurn.min.js"></script>
 <script src="modes.js"></script>
 <script src="color.js"></script>
@@ -59,10 +62,14 @@ canvas.xfade { z-index: 1; pointer-events: none; }
 <script src="savannah.js"></script>
 <script src="murmuration.js"></script>
 <script src="baitball.js"></script>
+<script src="aquarium-eco.js"></script>
+<script src="aquarium.js"></script>
+<script src="aquarium-draw.js"></script>
 <script src="sunset.js"></script>
 <script src="particles.js"></script>
 <script src="trails.js"></script>
 <script src="presets.js"></script>
 <script src="viz.js"></script>
+<script src="aquarium-sound.js"></script>
 </body>
 </html>
