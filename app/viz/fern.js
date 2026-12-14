@@ -131,7 +131,6 @@
 
   // Build one seamless scrolling mist ribbon sprite (width = 2*w for smooth tiling)
   function buildMist (w, h, seed, tint, alpha) {
-    if (!F || !F.hasDoc()) return null
     const buf = F.makeCanvas(w, h, true)
     const g = buf.g
     let s = seed >>> 0
@@ -177,22 +176,19 @@
   }
 
   function create (canvas) {
-    const useCpu = !!(F && F.hasDoc())
-    const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
+    const out = canvas.getContext('2d', { alpha: false })
     const buf = document.createElement('canvas')
     const bg = buf.getContext('2d', { willReadFrequently: true })
     let layer = null
     let mistFar = null
     let mistNear = null
     const mark = {}
-    const tab = root.VizColor ? tableOf(root.VizColor) : null
-    const paint = tab
-      ? (h, sat) => {
-        const i = 3 * ((Math.round(((h % 360) + 360) % 360) % 360) * LV + Math.round(Math.max(0, Math.min(1, sat / 0.9)) * (LV - 1)))
-        return [tab[i], tab[i + 1], tab[i + 2]]
-      }
-      : (h, sat) => hsl(h, sat, 0.5)
-    const AMBER = tab ? 75 : 40
+    const tab = tableOf(root.VizColor)
+    const paint = (h, sat) => {
+      const i = 3 * ((Math.round(((h % 360) + 360) % 360) % 360) * LV + Math.round(Math.max(0, Math.min(1, sat / 0.9)) * (LV - 1)))
+      return [tab[i], tab[i + 1], tab[i + 2]]
+    }
+    const AMBER = 75
     const P = new Float64Array(4 * (NN + 1))
     const Q = new Float64Array(4 * (NP + 1))
     let img = null
@@ -582,12 +578,10 @@
           bb = new Float32Array(hw * hh)
           btmp = new Float32Array(hw * hh)
           backdrop()
-          if (useCpu) {
-            layer = F.ensureCanvas(layer, w, h, true)
-            const mh = Math.max(40, Math.round(h * 0.34))
-            mistFar = buildMist(w, mh, 1021, '135, 195, 205', 0.085)
-            mistNear = buildMist(w, mh, 4099, '165, 225, 212', 0.10)
-          }
+          layer = F.ensureCanvas(layer, w, h, true)
+          const mh = Math.max(40, Math.round(h * 0.34))
+          mistFar = buildMist(w, mh, 1021, '135, 195, 205', 0.085)
+          mistNear = buildMist(w, mh, 4099, '165, 225, 212', 0.10)
         }
         for (const e of synth.since(mark)) react(e)
         const L = synth.level
@@ -692,12 +686,10 @@
           bgg[i] *= norm
           bb[i] *= norm
         }
-        blur3(br, btmp, hw, hh)
-        blur3(br, btmp, hw, hh)
-        blur3(bgg, btmp, hw, hh)
-        blur3(bgg, btmp, hw, hh)
-        blur3(bb, btmp, hw, hh)
-        blur3(bb, btmp, hw, hh)
+        for (const ch of [br, bgg, bb]) {
+          blur3(ch, btmp, hw, hh)
+          blur3(ch, btmp, hw, hh)
+        }
 
         const K = 0.56
         const BLOOM = 0.58
@@ -730,30 +722,23 @@
         }
         bg.putImageData(img, 0, 0)
 
-        if (useCpu && layer) {
-          const lg = layer.g
-          lg.imageSmoothingEnabled = true
-          lg.globalCompositeOperation = 'source-over'
-          lg.globalAlpha = 1
-          lg.drawImage(buf, 0, 0, w, h)
-          // Twin cached scrolling ground-mist layers drifting across the forest floor
-          if (mistFar && mistNear) {
-            const my = h - mistFar.height
-            const ox1 = ((t * (10 + 12 * gust)) % w)
-            const ox2 = ((t * (18 + 20 * gust)) % w)
-            lg.globalAlpha = 0.65 + 0.25 * idle
-            lg.drawImage(mistFar, ox1 - w, my)
-            lg.drawImage(mistFar, ox1, my)
-            lg.globalAlpha = 0.72 + 0.22 * idle
-            lg.drawImage(mistNear, w - ox2, my + Math.round(mistNear.height * 0.14))
-            lg.drawImage(mistNear, -ox2, my + Math.round(mistNear.height * 0.14))
-            lg.globalAlpha = 1
-          }
-          out.drawImage(layer.c, 0, 0)
-        } else {
-          out.imageSmoothingEnabled = true
-          out.drawImage(buf, 0, 0, w, h)
-        }
+        const lg = layer.g
+        lg.imageSmoothingEnabled = true
+        lg.globalCompositeOperation = 'source-over'
+        lg.globalAlpha = 1
+        lg.drawImage(buf, 0, 0, w, h)
+        // Twin cached scrolling ground-mist layers drifting across the forest floor
+        const my = h - mistFar.height
+        const ox1 = ((t * (10 + 12 * gust)) % w)
+        const ox2 = ((t * (18 + 20 * gust)) % w)
+        lg.globalAlpha = 0.65 + 0.25 * idle
+        lg.drawImage(mistFar, ox1 - w, my)
+        lg.drawImage(mistFar, ox1, my)
+        lg.globalAlpha = 0.72 + 0.22 * idle
+        lg.drawImage(mistNear, w - ox2, my + Math.round(mistNear.height * 0.14))
+        lg.drawImage(mistNear, -ox2, my + Math.round(mistNear.height * 0.14))
+        lg.globalAlpha = 1
+        out.drawImage(layer.c, 0, 0)
       },
 
       pointer (kind, x, y) {
