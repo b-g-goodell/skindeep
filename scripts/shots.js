@@ -13,7 +13,7 @@
 // a dry run that spends no tokens, and --no-sheet skips the sheet.
 // The images the README shows are copied by hand into docs/. The strip
 // and the CLI's banner show the paths of DIR and OUT/state.
-const { launch, probe, shot, sleep } = require('./drive.js')
+const { launch, probe, chordTab, shot, sleep } = require('./drive.js')
 const { spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
@@ -134,7 +134,7 @@ const innerOk = p => p.panes.some(x => x.shown && x.cols > 0)
 
     // Deck again, with a second tab at work beside the first, done.
     await wear(app, win, 'deck')
-    await win.keyboard.press('Control+Shift+T')
+    await chordTab(win)
     const second = await until(async () => (await probe(app)).tabs[1], 10000, 'no second tab')
     pids.push(second.childPid)
     const mode = second.argv[second.argv.indexOf('--permission-mode') + 1]

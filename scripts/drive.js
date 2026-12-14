@@ -96,6 +96,18 @@ async function openDefaultTab (win) {
   return r
 }
 
+// A tab by the chord: Ctrl+Shift+T opens New tab..., and Enter opens its
+// tab. A window of a plain command starts the dialog on Claude Code and
+// its bare line, so such a check gives the line.
+async function chordTab (win, line) {
+  await win.keyboard.press('Control+Shift+T')
+  await win.locator('#chooser').waitFor({ state: 'visible', timeout: 10000 })
+  await sleep(300)
+  if (line) await win.fill('#chooser .line', line)
+  await win.keyboard.press('Enter')
+  await win.locator('#chooser').waitFor({ state: 'hidden', timeout: 10000 })
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-module.exports = { launch, probe, childPid, openMenu, openDefaultTab, shot, sleep }
+module.exports = { launch, probe, childPid, openMenu, openDefaultTab, chordTab, shot, sleep }
