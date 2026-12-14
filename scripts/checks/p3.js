@@ -175,7 +175,7 @@ async function button () {
     await end(app)
   }
   console.log(JSON.stringify(results))
-  for (const r of results) if (!r.visible || !r.top || !r.opened || !r.opened.includes('New tab...')) throw new Error(`button: ${JSON.stringify(r)}`)
+  for (const r of results) if (!r.visible || !r.top || !r.opened || !r.opened.some(o => o.startsWith('New tab...'))) throw new Error(`button: ${JSON.stringify(r)}`)
 }
 
 const current = win => win.evaluate(async () => (await window.skinned.listSkins()).filter(s => s.current).map(s => s.id))
