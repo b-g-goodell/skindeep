@@ -7,7 +7,7 @@
 // elsewhere is a fake claude on a profile under that home that no tab
 // of the launch opened and no record names: the home scan alone can
 // find it, and the menu's row must carry its label, never [?].
-const { launch, openMenu, shot, sleep } = require('../drive.js')
+const { launch, openMenu, shot, sleep, check, end } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
@@ -27,10 +27,6 @@ for (const d of [state, path.join(lab, 'projects')]) fs.mkdirSync(d, { recursive
 fs.writeFileSync(path.join(lab, '.claude.json'), '{}\n')
 const env = { SKINNED_GL: 'swiftshader', HOME: home, XDG_STATE_HOME: state, CLAUDE_CONFIG_DIR: '', PATH: `${fakes}:${process.env.PATH}` }
 const history = fs.readFileSync(path.join(root, 'test', 'fixtures', 'claude', 'transcript-read.jsonl'))
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 let foreign = null
 let launched = null
@@ -90,8 +86,5 @@ main().then(() => console.log('done'), async e => {
   process.exitCode = 1
 }).finally(async () => {
   if (foreign) stop(foreign)
-  if (!launched) return
-  const pr = await launched.app.evaluate(() => global.skinnedProbe()).catch(() => ({ tabs: [] }))
-  for (const t of pr.tabs) if (t.childPid) try { process.kill(-t.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 })

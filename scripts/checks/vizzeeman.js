@@ -17,7 +17,7 @@
 // of a small one, 360 by 230, and no two texts overlap in any.
 // No page or console error. Frames go to OUT/zeeman-<phase>.png. Fakes
 // only.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const D = require('../../app/viz/carbon-data')
@@ -31,10 +31,6 @@ const MU_B_H = 1.39962449171e10
 // which the trace's window and the beat's frequency scale.
 const { EVENT, TRACE_T, B_START, B_MAX } = require('../../app/viz/carbon')
 const SLOW = EVENT / 1e6
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -53,15 +49,8 @@ function turned (a, b, u) {
 
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const pane = async () => (await state()).panes[0]
   const tabs = async () => (await win.evaluate(() => window.skinned.tabs())).tabs

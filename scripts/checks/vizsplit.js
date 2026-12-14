@@ -8,7 +8,7 @@
 // Every read of the page waits, bounded, for the state it asserts: a
 // pane that turns to butterchurn compiles its preset in software GL,
 // which under host load takes seconds per pane.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, poll, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -16,35 +16,15 @@ const out = path.resolve(process.argv[2])
 const fake = path.join(__dirname, '..', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
 
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
-
-// get() once ok(value) holds, else after ms the last value seen.
-async function until (get, ok, ms, step = 250) {
-  const t0 = Date.now()
-  let v = await get()
-  while (!ok(v) && Date.now() - t0 < ms) {
-    await sleep(step)
-    v = await get()
-  }
-  return v
-}
-
 const brief = s => s.panes.map(p => [p.tab, p.mode, p.milk, p.active ? 'active' : ''])
 
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app)
   check(viz, 'no viz window')
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const tabs = () => win.evaluate(() => window.skinned.tabs())
-  const panes = (ok, ms = 30000) => until(state, ok, ms)
+  const panes = (ok, ms = 30000) => poll(state, ok, ms, 250)
   let s = await panes(s => s.panes.length === 1 && s.panes[0].mode)
   console.log('one', JSON.stringify(s.panes))
   check(s.panes.length === 1, 'want one pane', brief(s))
@@ -93,7 +73,7 @@ const brief = s => s.panes.map(p => [p.tab, p.mode, p.milk, p.active ? 'active' 
   for (const tab of (await tabs()).tabs) {
     let t0 = Date.now()
     await win.evaluate(id => window.skinned.activateTab(id), tab.id)
-    const a = await until(tabs, t => t.active === tab.id, 10000)
+    const a = await poll(tabs, t => t.active === tab.id, 10000, 250)
     check(a.active === tab.id, `want tab ${tab.id} active`, { active: a.active, tabs: a.tabs.map(x => x.id) })
     const activated = Date.now() - t0
     t0 = Date.now()

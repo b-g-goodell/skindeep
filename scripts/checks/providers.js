@@ -21,7 +21,7 @@
 // peak state wanted is worked out just before each reading of the
 // page, so only a run that reads the page across a switch (01:00,
 // 04:00, 06:00 or 10:00 UTC on a weekday) can fail on it.
-const { launch, probe, childPid, shot, sleep } = require('../drive.js')
+const { launch, probe, childPid, shot, sleep, check, until, end, resize, page } = require('../drive.js')
 const fs = require('fs')
 const http = require('http')
 const path = require('path')
@@ -37,10 +37,6 @@ const KEY_CODEX = 'test-key-codex-9b03c4'
 const ANSWERS = {
   [KEY_CLAUDE]: JSON.parse(fs.readFileSync(path.join(root, 'test', 'fixtures', 'provider', 'deepseek-balance.json'), 'utf8')),
   [KEY_CODEX]: { is_available: false, balance_infos: [{ currency: 'USD', total_balance: '0.40', granted_balance: '0.00', topped_up_balance: '0.40' }] }
-}
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
 }
 
 // The fake balance endpoint, and every request it got.
@@ -65,20 +61,7 @@ function peakNow (entry) {
   return entry.peak.days.includes(d.getUTCDay()) && hours.some(([a, b]) => m >= a && m < b) && !entry.peak.holidays.dates.includes(beijing)
 }
 
-const page = win => win.evaluate(() => window.skinnedPage())
 const limitsOf = p => p.widgets.find(w => w.type === 'limits')
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
-
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
 
 // The rows of the limits widget against those wanted, in order, each
 // inside the widget, together spanning it.

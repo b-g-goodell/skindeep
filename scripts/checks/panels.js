@@ -12,7 +12,7 @@
 // handle. Reset panel sizes in the menu brings every split
 // back to the skin's own. Writes OUT/<skin>-*.png. The fake is ended by
 // its recorded pid.
-const { launch, probe, childPid, openMenu, shot, sleep } = require('../drive.js')
+const { launch, childPid, openMenu, shot, sleep, check, end, resize, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -21,14 +21,6 @@ const fakes = path.join(__dirname, '..', 'fake')
 const SKINS = process.argv.length > 3 ? process.argv.slice(3) : ['deck', 'phosphor', 'coffee', 'library']
 const TILE = [960, 1048 / 2 - 37]
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const page = win => win.evaluate(() => window.skinnedPage())
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
 const over = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 const pane = p => p.panes.find(x => x.shown) || p.panes[0]
 
@@ -180,7 +172,5 @@ async function one (skin) {
 })().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const x of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (x.childPid) try { process.kill(-x.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 })

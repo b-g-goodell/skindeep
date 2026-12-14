@@ -23,7 +23,7 @@
 // and its texts grow and shrink. The settings are read back after a
 // relaunch. A part named runs alone. Frames go to OUT/<skin>-<size>-<pct>[-<part>].png and
 // OUT/viz-<panes>-<pct>.png.
-const { launch, probe, openMenu, chordTab, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, chordTab, shot, sleep, end, resize } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -223,19 +223,6 @@ async function sizes (app, win, skin, tag, tabs, own, has) {
       check(l.some(t => base.win[k].some(x => x.key === t.key)), `${at}: no ${k} text to compare`)
     }
   }
-}
-
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
-
-// Each tab's command, by the process group the app started it in.
-async function end (app) {
-  try {
-    for (const t of (await probe(app)).tabs) if (t.childPid > 0) process.kill(-t.childPid, 'SIGHUP')
-  } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 async function one (skin, state) {

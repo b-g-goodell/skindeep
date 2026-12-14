@@ -65,7 +65,7 @@
 // dust, bodies, trails and flares, painted whole, each piece on the
 // slice that holds its depth, counted where it is painted, and the
 // staged frames paint each class. No page or console error. Fakes only.
-const { launch, sleep } = require('../drive.js')
+const { launch, sleep, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -73,10 +73,6 @@ const out = path.resolve(process.argv[2])
 const fake = path.join(__dirname, '..', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
 const errors = []
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 // The smoke pass's length, in ms.
 const SMOKE = 8000
@@ -239,15 +235,8 @@ function slices (probe, where) {
 
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const pane = async () => (await viz.evaluate(() => window.vizState())).panes[0]
   const size = s => app.evaluate(({ BrowserWindow }, s) => {
     BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('/viz/')).setContentSize(s[0], s[1])

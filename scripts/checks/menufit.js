@@ -5,7 +5,7 @@
 // window at the skin's minimum size every entry of Agents and File is in
 // reach, and while Agents is open, sessions that start and end move no
 // entry below the list. The processes are killed by their recorded pids.
-const { launch, openMenu, shot, sleep } = require('../drive.js')
+const { launch, openMenu, shot, sleep, check } = require('../drive.js')
 const { spawn } = require('child_process')
 const fs = require('fs')
 const path = require('path')
@@ -17,10 +17,6 @@ fs.writeFileSync(path.join(idle, 'claude'), 'setInterval(() => {}, 1e9)\n')
 const root = path.join(__dirname, '..', '..')
 const fake = path.join(root, 'scripts', 'fake', 'claude')
 const pids = []
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 function start (n) {
   for (let i = 0; i < n; i++) {

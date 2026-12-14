@@ -2,7 +2,7 @@
 // Live checks of tabs in one window (decision 0023). Run under xvfb-run:
 //   node scripts/checks/tabs.js OUT keys|strip|exit|execfail|meters|closewin|carry
 // scripts/fake/keys records each tab's bytes to OUT/bytes/<pid>.bin.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, shot, sleep, check, end, alive, exited, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -15,26 +15,15 @@ const bytesDir = path.join(out, 'bytes')
 fs.mkdirSync(bytesDir, { recursive: true })
 const env = { SKINNED_GL: 'swiftshader', SKINNED_CHECK_OUT: bytesDir }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
 const hex = pid => {
   const f = path.join(bytesDir, `${pid}.bin`)
   return fs.existsSync(f) ? [...fs.readFileSync(f)].map(b => b.toString(16).padStart(2, '0')).join(' ') : null
 }
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
-const page = win => win.evaluate(() => window.skinnedPage())
 const size = app => app.evaluate(({ BrowserWindow }) => {
   const w = BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization'))
   return { content: w.getContentSize(), min: w.getMinimumSize(), title: w.getTitle() }
 })
 const stripShown = win => win.evaluate(() => !document.getElementById('tabs').hidden)
-
-// The app's exit status, once it has exited.
-function exited (app) {
-  return new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
-}
 
 async function start (cmd, appArgs = []) {
   const r = await launch(cmd, { appArgs: ['--skin', 'deck', '--no-viz', ...appArgs], env })
@@ -52,12 +41,6 @@ async function newTab (win, line) {
   check(await win.evaluate(() => !document.getElementById('chooser').hidden), 'want Ctrl+Shift+T to open the New tab... dialog')
   if (line) await win.fill('#chooser .line', line)
   await win.keyboard.press('Enter')
-}
-
-async function end (app) {
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 // New tab..., typing reaches only the active tab, the chords take no byte

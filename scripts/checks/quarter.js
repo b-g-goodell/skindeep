@@ -6,7 +6,7 @@
 // OUT/<skin>-floor.png to look at. Xvfb has no window manager, so the
 // tile's content size is the one GNOME leaves: half the 1048 px work
 // area less the 37 px title bar, beside test/skin-scale.test.js.
-const { launch, childPid, chordTab, shot, sleep } = require('../drive.js')
+const { launch, childPid, chordTab, shot, sleep, check, resize } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -17,13 +17,6 @@ const claudeFake = path.join(root, 'scripts', 'fake', 'claude')
 const SKINS = ['deck', 'phosphor', 'coffee', 'library']
 const TILE = [960, 1048 / 2 - 37]
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
 const size = app => app.evaluate(({ BrowserWindow }) => {
   const x = BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization'))
   return { content: x.getContentSize(), min: x.getMinimumSize() }

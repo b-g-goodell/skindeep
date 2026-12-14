@@ -8,7 +8,7 @@
 // Three rows show in the playlist area and the counters hide, the
 // first row changes to done, and the counters return once the list is
 // cleared. The fake is ended by its recorded pid.
-const { launch, probe, childPid, shot, sleep } = require('../drive.js')
+const { launch, probe, childPid, shot, sleep, check, until, end, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -20,22 +20,8 @@ for (const [k, d] of [['XDG_RUNTIME_DIR', 'run'], ['XDG_STATE_HOME', 'state'], [
   fs.mkdirSync(env[k], { recursive: true, mode: 0o700 })
 }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const page = win => win.evaluate(() => window.skinnedPage())
 const widget = (p, id) => p.widgets.find(w => w.id === id)
 const states = p => widget(p, 'todo').rows.map(r => r.state)
-
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
 
 let launched = null
 async function main () {
@@ -82,7 +68,5 @@ async function main () {
 main().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const x of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (x.childPid) try { process.kill(-x.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 })

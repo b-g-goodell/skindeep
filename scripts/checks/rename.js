@@ -6,7 +6,7 @@
 // the window title within a second. Part 2: a right click on a tab
 // offers Rename, which edits the name in place, writes the CLI's record,
 // and a later /rename wins over it. Escape cancels.
-const { launch, probe, chordTab, shot, sleep } = require('../drive.js')
+const { launch, probe, chordTab, shot, sleep, check, end } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -15,10 +15,6 @@ fs.mkdirSync(out, { recursive: true })
 const root = path.join(__dirname, '..', '..')
 const claudeFake = path.join(root, 'scripts', 'fake', 'claude')
 const env = { SKINNED_GL: 'swiftshader' }
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 const title = app => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).getTitle())
 const labels = win => win.evaluate(() => [...document.querySelectorAll('#tabs .tab .label')].map(e => e.textContent))
@@ -33,12 +29,6 @@ async function untilTitle (app, win, index, name, ms = 3000) {
     await sleep(50)
   }
   return null
-}
-
-async function end (app) {
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 async function run () {

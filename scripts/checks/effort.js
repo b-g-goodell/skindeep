@@ -8,7 +8,7 @@
 // Shift+Down does. Each button shows the hand, and the widget lies
 // clear of the terminal and of every other widget shown. Writes
 // OUT/<skin>-effort.png. The fake is ended by its recorded pid.
-const { launch, probe, childPid, shot, sleep } = require('../drive.js')
+const { launch, childPid, shot, sleep, check, until, end, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -17,30 +17,16 @@ const fakes = path.join(__dirname, '..', 'fake')
 const SKINS = fs.readdirSync(path.join(__dirname, '..', '..', 'skins')).filter(d => fs.existsSync(path.join(__dirname, '..', '..', 'skins', d, 'skin.json'))).sort()
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const page = win => win.evaluate(() => window.skinnedPage())
 const widget = p => p.widgets.find(w => w.type === 'effort')
 const center = b => [b.x + b.width / 2, b.y + b.height / 2]
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-async function until (fn, ms, step = 250) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
 
 async function shown (win, want) {
   return until(async () => {
     const p = await page(win)
     const w = widget(p)
     return w && w.text === want && !w.classes.includes('nodata') && p.metrics['effort.name'] === want && p
-  }, 10000)
+  }, 10000, 250)
 }
 
 let launched = null
@@ -57,7 +43,7 @@ let launched = null
   const pid = await childPid(app)
   for (const skin of SKINS) {
     await win.evaluate(id => window.skinned.selectSkin(id), skin)
-    let p = await until(async () => { const q = await page(win); const w = widget(q); return q.skin === skin && w && w.text !== '--' && q }, 15000)
+    let p = await until(async () => { const q = await page(win); const w = widget(q); return q.skin === skin && w && w.text !== '--' && q }, 15000, 250)
     check(p, `${skin}: want an effort widget naming a level within 15 s`)
     let w = widget(p)
     const at = LEVELS.indexOf(w.text)
@@ -87,7 +73,5 @@ let launched = null
 })().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const x of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (x.childPid) try { process.kill(-x.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 })

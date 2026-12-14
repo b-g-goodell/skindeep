@@ -10,7 +10,7 @@
 // build: a copy of the app tree, whose viz page is made to throw on disk
 // after launch. The reopened window must still draw, from the launch's
 // build. The copy is removed on exit.
-const { launch, openMenu, sleep, openDefaultTab } = require('../drive.js')
+const { launch, openMenu, sleep, openDefaultTab, check } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -20,10 +20,6 @@ fs.mkdirSync(out, { recursive: true })
 const root = path.join(__dirname, '..', '..')
 const fake = path.join(root, 'scripts', 'fake', 'claude')
 const env = { SKINNED_GL: 'swiftshader' }
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 // The viz window, its errors collected from its first load.
 async function vizWindow (app, errors) {

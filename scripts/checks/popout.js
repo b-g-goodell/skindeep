@@ -6,7 +6,7 @@
 // bytes to OUT/bytes/<pid>.bin. The popped tab keeps its pid, its whole
 // scrollback and its viz pane, takes typing in its new window, and the
 // app exits with the status of the last tab to end, in any window.
-const { launch, probe, chordTab, shot, sleep } = require('../drive.js')
+const { launch, probe, chordTab, shot, sleep, check, alive, exited, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -17,19 +17,9 @@ const bytesDir = path.join(out, 'bytes')
 fs.mkdirSync(bytesDir, { recursive: true })
 const env = { SKINNED_GL: 'swiftshader', SKINNED_CHECK_OUT: bytesDir }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
 const bytes = pid => { const f = path.join(bytesDir, `${pid}.bin`); return fs.existsSync(f) ? fs.readFileSync(f, 'latin1') : '' }
-const page = w => w.evaluate(() => window.skinnedPage())
 const trim = lines => { const l = lines.slice(); while (l.length && !l[l.length - 1].trim()) l.pop(); return l }
 const mains = app => app.windows().filter(w => w.url().includes('/renderer/') && !w.isClosed())
-
-function exited (app) {
-  return new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
-}
 
 ;(async () => {
   const { app, win } = await launch([keysFake], { appArgs: ['--skin', 'deck'], env })

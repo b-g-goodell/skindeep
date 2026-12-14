@@ -10,7 +10,7 @@
 // the mode, which stays. A press outside an open drop-down closes it and
 // changes no mode, and the button closes its own. No page or console
 // error. Frames go to OUT/menu-*.png. Fakes only.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, poll, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -22,21 +22,6 @@ fs.mkdirSync(out, { recursive: true })
 const state = fs.mkdtempSync(path.join(os.tmpdir(), 'skinned-vizmenu-'))
 const errors = []
 
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
-
-// get() once ok(value) holds, else after ms the last value seen.
-async function until (get, ok, ms, step = 100) {
-  const t0 = Date.now()
-  let v = await get()
-  while (!ok(v) && Date.now() - t0 < ms) {
-    await sleep(step)
-    v = await get()
-  }
-  return v
-}
-
 // The newest viz mode record (decision 0022).
 function record () {
   const dir = path.join(state, 'claude-skins', 'last-viz')
@@ -47,21 +32,14 @@ function record () {
 
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const look = () => viz.evaluate(() => window.vizState())
   const modes = s => s.panes.map(p => p.mode)
   const centre = b => [b.x + b.w / 2, b.y + b.h / 2]
 
   for (let i = 0; i < 2; i++) await openDefaultTab(win)
-  let s = await until(look, s => s.panes.length === 3 && s.panes.every(p => p.mode && p.button), 30000)
+  let s = await poll(look, s => s.panes.length === 3 && s.panes.every(p => p.mode && p.button), 30000)
   check(s.panes.length === 3, 'want three panes', s.panes)
   await sleep(1500)
   s = await look()
@@ -70,7 +48,7 @@ function record () {
   // Pane 2's button opens its drop-down.
   const p2 = s.panes[1]
   await viz.mouse.click(...centre(p2.button))
-  let t = await until(look, t => t.panes[1].open && t.menu.length === MODES.length, 5000)
+  let t = await poll(look, t => t.panes[1].open && t.menu.length === MODES.length, 5000)
   console.log('open', JSON.stringify({ open: t.panes.map(p => p.open), rows: t.menu.map(r => r.label), current: t.menu.filter(r => r.current).map(r => r.label) }))
   check(t.panes[1].open && t.panes.filter(p => p.open).length === 1, 'want pane 2\'s drop-down open, and no other', t.panes.map(p => p.open))
   check(t.menu.map(r => r.label.replace(/^\W+/, '')).join() === MODES.map(m => m.label).join(), 'want a row per mode in the order of modes.js', t.menu.map(r => r.label))
@@ -93,7 +71,7 @@ function record () {
   await viz.mouse.up()
   console.log('at the row\'s press', JSON.stringify(pressed.panes.map(p => ({ mode: p.mode, touches: p.touches, probe: p.probe }))))
   check(pressed.panes.every(p => p.touches === 0 && !(p.probe && p.probe.presses)), 'the row\'s press reached a mode', pressed.panes)
-  t = await until(look, t => t.panes[1].mode === target.id && t.menu.length === 0, 5000)
+  t = await poll(look, t => t.panes[1].mode === target.id && t.menu.length === 0, 5000)
   console.log('picked', JSON.stringify({ target: target.id, before: modes(s), after: modes(t), open: t.panes.map(p => p.open), record: record() }))
   check(t.panes[1].mode === target.id, `want pane 2 in ${target.id}`, modes(t))
   check(t.panes[0].mode === s.panes[0].mode && t.panes[2].mode === s.panes[2].mode, 'the pick changed another pane', modes(t))
@@ -119,19 +97,19 @@ function record () {
 
   // A press outside an open drop-down closes it and changes no mode.
   await viz.mouse.click(...centre(u.panes[0].button))
-  await until(look, v => v.panes[0].open, 5000)
+  await poll(look, v => v.panes[0].open, 5000)
   const r = u.panes[2]
   await viz.mouse.click(r.x + r.w * 0.9, r.y + r.h * 0.9)
-  let v = await until(look, v => !v.panes.some(p => p.open) && v.menu.length === 0, 5000)
+  let v = await poll(look, v => !v.panes.some(p => p.open) && v.menu.length === 0, 5000)
   console.log('outside', JSON.stringify({ modes: modes(v), open: v.panes.map(p => p.open), touches: v.panes[2].touches }))
   check(!v.panes.some(p => p.open) && v.menu.length === 0, 'want the drop-down closed by a press outside it', v.panes.map(p => p.open))
   check(modes(v).join() === modes(u).join(), 'a press outside the drop-down changed a mode', modes(v))
 
   // The button closes its own drop-down.
   await viz.mouse.click(...centre(v.panes[2].button))
-  await until(look, v => v.panes[2].open, 5000)
+  await poll(look, v => v.panes[2].open, 5000)
   await viz.mouse.click(...centre(v.panes[2].button))
-  v = await until(look, v => !v.panes.some(p => p.open), 5000)
+  v = await poll(look, v => !v.panes.some(p => p.open), 5000)
   check(!v.panes.some(p => p.open), 'want the button to close its drop-down', v.panes.map(p => p.open))
 
   console.log('errors', JSON.stringify(errors))
