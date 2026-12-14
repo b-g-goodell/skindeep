@@ -9,6 +9,7 @@ const os = require('os')
 const path = require('path')
 const crypto = require('crypto')
 const { COMPACT_KEYS, inputs } = require('./compact')
+const { readJson, writeWhole } = require('../../state')
 
 // Claude Code's managed settings, the highest source (decision 0010).
 const MANAGED_DIR = '/etc/claude-code'
@@ -19,10 +20,6 @@ const HOOK_EVENTS = [
   'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop',
   'UserPromptSubmit', 'Stop', 'PreCompact', 'PostCompact', 'SessionStart', 'Notification'
 ]
-
-function readJson (p) {
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')) } catch (e) { return null }
-}
 
 function configDir (env) {
   return env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
@@ -134,9 +131,7 @@ function write (store, settings) {
     if (fs.readFileSync(file, 'utf8') === text) return file
   } catch (e) {}
   fs.mkdirSync(store, { recursive: true, mode: 0o700 })
-  const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, text, { mode: 0o600 })
-  fs.renameSync(tmp, file)
+  writeWhole(file, text, { mode: 0o600 })
   return file
 }
 

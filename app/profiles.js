@@ -12,6 +12,7 @@ const crypto = require('crypto')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { statePath, readJson, writeWhole } = require('./state')
 
 const AGENTS = {
   claude: { name: 'Claude Code', cmd: 'claude', variable: 'CLAUDE_CONFIG_DIR', dflt: '.claude' },
@@ -22,7 +23,7 @@ const AGENTS = {
 const NAME = /^(claude|codex)-[0-9a-f]{16}$/
 
 function dir (env = process.env) {
-  return path.join(env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'claude-skins', 'profiles')
+  return statePath('profiles', env)
 }
 
 function defaultDir (agent) {
@@ -52,10 +53,7 @@ function file (d, agent, p) {
 
 function record (d, agent, p, now = Date.now()) {
   fs.mkdirSync(d, { recursive: true })
-  const f = file(d, agent, p)
-  const tmp = path.join(d, `.${path.basename(f)}.${process.pid}.tmp`)
-  fs.writeFileSync(tmp, JSON.stringify({ t: now, agent, dir: p }) + '\n')
-  fs.renameSync(tmp, f)
+  writeWhole(file(d, agent, p), JSON.stringify({ t: now, agent, dir: p }) + '\n')
 }
 
 // Every record, newest first. A file that is not a record is skipped.
@@ -64,10 +62,8 @@ function read (d) {
   try { names = fs.readdirSync(d) } catch (e) { return [] }
   const out = []
   for (const n of names.filter(n => NAME.test(n))) {
-    try {
-      const r = JSON.parse(fs.readFileSync(path.join(d, n), 'utf8'))
-      if (typeof r.t === 'number' && AGENTS[r.agent] && typeof r.dir === 'string' && path.isAbsolute(r.dir)) out.push({ t: r.t, agent: r.agent, dir: r.dir })
-    } catch (e) {}
+    const r = readJson(path.join(d, n))
+    if (r && typeof r.t === 'number' && AGENTS[r.agent] && typeof r.dir === 'string' && path.isAbsolute(r.dir)) out.push({ t: r.t, agent: r.agent, dir: r.dir })
   }
   return out.sort((a, b) => b.t - a.t)
 }

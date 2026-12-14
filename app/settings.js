@@ -13,8 +13,8 @@
 // rename, read at launch.
 
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
+const { statePath, readJson, writeWhole } = require('./state')
 
 const FONT_SIZES = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 30, 32]
 // The text sizes of decision 0036, in percent of the size the skin or
@@ -96,7 +96,7 @@ const SETTINGS = [
 const byId = new Map(SETTINGS.map(s => [s.id, s]))
 
 function file (env = process.env) {
-  return path.join(env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'claude-skins', 'settings.json')
+  return statePath('settings.json', env)
 }
 
 const valid = (id, v) => byId.has(id) && (v === null || byId.get(id).values.includes(v))
@@ -119,11 +119,10 @@ function panelsOf (raw) {
 // Every setting, null where the file has no valid value, and the panel
 // sizes.
 function load (f) {
-  let raw = {}
-  try { raw = JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) {}
+  const raw = readJson(f) || {}
   const out = {}
-  for (const s of SETTINGS) out[s.id] = raw && valid(s.id, raw[s.id]) ? raw[s.id] : null
-  out.panels = panelsOf(raw && raw.panels)
+  for (const s of SETTINGS) out[s.id] = valid(s.id, raw[s.id]) ? raw[s.id] : null
+  out.panels = panelsOf(raw.panels)
   return out
 }
 
@@ -138,9 +137,7 @@ function setPanel (values, skin, id, v) {
 
 function save (f, values) {
   fs.mkdirSync(path.dirname(f), { recursive: true })
-  const tmp = `${f}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(values, null, 1) + '\n')
-  fs.renameSync(tmp, f)
+  writeWhole(f, JSON.stringify(values, null, 1) + '\n')
 }
 
 // The menu's rows: each setting with its choices, the skin's own first,
