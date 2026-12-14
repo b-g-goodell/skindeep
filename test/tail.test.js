@@ -3,15 +3,11 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { Tail } = require('../app/metrics/tail')
+const { tempDir } = require('./helpers/common')
 
-function tmpFile (t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-skins-tail-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return path.join(dir, 'log.jsonl')
-}
+const tmpFile = t => path.join(tempDir(t, 'claude-skins-tail-'), 'log.jsonl')
 
 function follow (t, file) {
   const got = []

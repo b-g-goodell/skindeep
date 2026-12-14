@@ -3,9 +3,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { threadName, ThreadNames } = require('../app/metrics/codex/thread-name')
+const { tempDir } = require('./helpers/common')
 
 const line = (id, name) => JSON.stringify({ id, thread_name: name, updated_at: '2026-10-14T00:00:00Z' })
 
@@ -18,8 +18,7 @@ test('the last line of a thread names it, other threads and bad lines are passed
 })
 
 test('ThreadNames reads the index of CODEX_HOME, follows a change, and gives null without one', t => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-names-'))
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const home = tempDir(t, 'codex-names-')
   const names = new ThreadNames({ CODEX_HOME: home })
   assert.strictEqual(names.of('A'), null)
   assert.strictEqual(names.of(null), null)

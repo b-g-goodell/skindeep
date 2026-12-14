@@ -6,9 +6,11 @@ const assert = require('node:assert')
 const { Session } = require('../app/session')
 const { Tabs } = require('../app/tabs')
 const { RecordingView } = require('./helpers/recording-view')
+const common = require('./helpers/common')
 const cli = require('../app/cli')
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const { sleep, until } = common
+const tempDir = t => common.tempDir(t, 'session-test-')
 
 // The grace runs on libuv's monotonic clock in whole ms, so a 2000 ms
 // grace timed from outside can read a ms or two short: 1999 ms in 2 of
@@ -51,14 +53,6 @@ function gone (pid) {
 
 function cleanup (s) {
   if (s.pid) try { process.kill(-s.pid, 'SIGKILL') } catch (e) {}
-}
-
-async function until (pred, ms = 5000) {
-  const end = Date.now() + ms
-  while (!pred()) {
-    if (Date.now() > end) throw new Error('timed out waiting')
-    await sleep(20)
-  }
 }
 
 const spawned = s => new Promise(resolve => s.once('spawn', resolve))
@@ -225,15 +219,6 @@ function held () {
   let release
   const p = new Promise(resolve => { release = resolve })
   return { p, release }
-}
-
-function tempDir (t) {
-  const fs = require('fs')
-  const os = require('os')
-  const path = require('path')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'session-test-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return dir
 }
 
 test('P1 a close during prepare spawns nothing and ends 129', { timeout: 10000 }, async t => {

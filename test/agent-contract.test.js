@@ -4,13 +4,14 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { Bus } = require('../app/metrics/bus')
 const relay = require('./helpers/relay')
+const common = require('./helpers/common')
 const { open, watch } = require('../app/metrics/agent')
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const { sleep, until } = common
+const tempDir = t => common.tempDir(t, 'agent-contract-')
 
 // A clock whose timers run only when the test advances it.
 function fakeClock () {
@@ -37,22 +38,6 @@ function fakeClock () {
     },
     live: () => timers.size
   }
-}
-
-
-// Real time, for what arrives over a socket.
-async function until (fn, ms = 5000) {
-  const end = Date.now() + ms
-  while (!fn()) {
-    if (Date.now() > end) throw new Error('timed out waiting')
-    await sleep(10)
-  }
-}
-
-function tempDir (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-contract-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
 }
 
 const assistant = (id, out) => ({ type: 'assistant', message: { id, model: 'claude-test', usage: { input_tokens: 1, output_tokens: out, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } })

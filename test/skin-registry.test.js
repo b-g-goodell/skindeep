@@ -2,10 +2,10 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { createRegistry } = require('../app/skins/registry')
 const { validate } = require('../app/skins/validate')
+const common = require('./helpers/common')
 
 const F = path.join(__dirname, 'fixtures', 'registry')
 const SHIPPED = path.join(F, 'shipped')
@@ -79,11 +79,7 @@ test('T12 a skin switched away from: 404', async () => {
   assert.strictEqual((await r.handle({ url: 'skin://alpha/images/knob.png' })).status, 404)
 })
 
-function tempDir (t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skin-registry-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return dir
-}
+const tempDir = t => common.tempDir(t, 'skin-registry-')
 
 function copySkin (from, to) {
   fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true })

@@ -11,15 +11,10 @@ const { open, kindOf } = require('../app/metrics/agent')
 const identity = require('../app/identity')
 
 const { refused } = require('./helpers/relay')
-
-function tempDir (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-test-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
-}
+const { tempDir } = require('./helpers/common')
 
 function ctx (t, cmd, over = {}) {
-  const d = tempDir(t)
+  const d = tempDir(t, 'agent-test-')
   fs.mkdirSync(path.join(d, 'cfg'))
   fs.mkdirSync(path.join(d, 'run'))
   return Object.assign({

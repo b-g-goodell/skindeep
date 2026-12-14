@@ -4,15 +4,12 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const last = require('../app/skins/last')
+const common = require('./helpers/common')
 
-function tempDir (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'last-skin-test-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return path.join(d, 'last-skins')
-}
+// A records directory not made yet, in a temp dir.
+const tempDir = t => path.join(common.tempDir(t, 'last-skin-test-'), 'last-skins')
 
 test('no record: nothing to pick', t => {
   assert.strictEqual(last.pick(last.read(tempDir(t))), null)

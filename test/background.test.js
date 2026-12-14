@@ -6,11 +6,11 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { refusal, bareResume, attachFor } = require('../app/background')
 const { subcommand, attachedTranscript, create } = require('../app/metrics/claude')
 const { Bus } = require('../app/metrics/bus')
+const { tempDir } = require('./helpers/common')
 
 // As Claude Code 2.1.296 prints it (function Sfe), wrapped by the
 // terminal's width, under the picker's last rows.
@@ -53,11 +53,7 @@ test('a subcommand is the first argument only', () => {
   assert.strictEqual(subcommand(['claude']), null)
 })
 
-function tempProfile (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'background-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
-}
+const tempProfile = t => tempDir(t, 'background-')
 
 test('claude attach ID follows the job\'s transcript, keeping two fields of its state', t => {
   const cfg = tempProfile(t)

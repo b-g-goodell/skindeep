@@ -4,32 +4,21 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { Bus } = require('../app/metrics/bus')
 const { ClaudeAdapter } = require('../app/metrics/claude')
 const relay = require('./helpers/relay')
 const server = require('../app/metrics/claude/server')
+const { sleep, tempDir, until } = require('./helpers/common')
 
 const fx = p => path.join(__dirname, 'fixtures', 'claude', p)
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-
-async function until (fn, ms = 5000) {
-  const end = Date.now() + ms
-  while (!fn()) {
-    if (Date.now() > end) return false
-    await sleep(20)
-  }
-  return true
-}
 
 // A temp profile, project (its own git root), runDir, runtime root and
 // store, and a prepared adapter linked to this test's pid, so a relay
 // the test runs finds it as it finds its tab. The relay commands come
 // from the generated settings file.
 async function setup (t, { userLine = null, deep = '' } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-skins-adapter-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const root = tempDir(t, 'claude-skins-adapter-')
   const dirs = {}
   for (const d of ['cfg', 'cwd', 'run', 'root']) {
     dirs[d] = path.join(root, d === 'run' || d === 'root' ? deep : '', d)
@@ -86,7 +75,7 @@ async function relays (t, deep) {
   fs.appendFileSync(transcript, fs.readFileSync(fx('transcript-read.jsonl')))
   const snap = () => s.bus.snapshot()
   // The seam's clock polls the tail. Here the test polls it.
-  assert.ok(await until(() => { s.adapter.poll(Date.now()); return snap()['tokens.out'] > 0 && snap()['context.window'] }), 'every channel reaches the bus')
+  await until(() => { s.adapter.poll(Date.now()); return snap()['tokens.out'] > 0 && snap()['context.window'] }, 5000, 'every channel reaches the bus')
   const m = snap()
   assert.strictEqual(m['event.tool'], 1)
   assert.strictEqual(m['tools.Read'], 1)
@@ -167,8 +156,7 @@ test('S6 the relays send nothing through a ROOT/pids open to others, and the rec
 })
 
 test('S5 a socket that cannot bind rejects with its path, never listens unseen', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-skins-adapter-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const root = tempDir(t, 'claude-skins-adapter-')
   const dir = path.join(root, 'gone')
   await assert.rejects(server.start(dir, root, () => {}, () => {}), e => e.message.startsWith(`hooks socket ${path.join(dir, 'hooks.sock')}: cannot bind: `))
 })
@@ -190,5 +178,5 @@ test('a snapshot rename writes the mapped transcript and title file', async t =>
   assert.ok(!fs.existsSync(path.join(path.dirname(inside), session)))
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(outside, 'utf8')), { type: 'custom-title', customTitle: 'snapshot work', sessionId: session })
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(path.dirname(outside), session, 'custom-title.json'), 'utf8')), { customTitle: 'snapshot work' })
-  assert.ok(await until(() => { s.adapter.poll(Date.now()); return s.adapter.report().title === 'snapshot work' }), 'the adapter reads the mapped title back')
+  await until(() => { s.adapter.poll(Date.now()); return s.adapter.report().title === 'snapshot work' }, 5000, 'the adapter reads the mapped title back')
 })
