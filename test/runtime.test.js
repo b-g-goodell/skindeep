@@ -5,15 +5,11 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const runtime = require('../app/runtime')
+const { tempDir } = require('./helpers/common')
 
-function scratch (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-skins-runtime-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
-}
+const scratch = t => tempDir(t, 'claude-skins-runtime-')
 
 function env (t, vars) {
   const was = {}

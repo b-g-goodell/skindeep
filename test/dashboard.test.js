@@ -4,15 +4,21 @@ const test = require('node:test')
 const assert = require('node:assert')
 const { Dashboard } = require('../app/dashboard')
 
-test('a session whose history is still being read gives no values, so its replayed totals are no rise', t => {
-  let replaying = true
-  let snap = { 'tokens.out': 400000 }
-  const tab = { bus: { snapshot: () => snap }, agent: { report: () => ({ replaying }) } }
+// A started dashboard of one tab, sampled by hand, and the views it sends.
+function dashboard (t, tab) {
   const entry = { s: { cwd: '/x' }, tab, row: { key: 'k', label: 'claude', folder: '~/x', state: 'running' } }
   const views = []
   const d = new Dashboard({ list: () => [entry], watcher: () => { throw new Error('a tab needs no watcher') }, send: v => views.push(v), view: { send () {}, onLoad () {} }, log: () => {}, intervalMs: 5000 })
   t.after(() => d.end(0))
   d.start()
+  return { d, views }
+}
+
+test('a session whose history is still being read gives no values, so its replayed totals are no rise', t => {
+  let replaying = true
+  let snap = { 'tokens.out': 400000 }
+  const tab = { bus: { snapshot: () => snap }, agent: { report: () => ({ replaying }) } }
+  const { d, views } = dashboard(t, tab)
   replaying = false
   snap = { 'tokens.out': 1000000 }
   d.sample()
@@ -27,11 +33,7 @@ test('a tab whose agent begins another session (/resume) shows that session\'s t
   let session = 's1'
   let snap = { 'tokens.out': 100 }
   const tab = { bus: { snapshot: () => snap }, agent: { report: () => ({ replaying: false, session }) } }
-  const entry = { s: { cwd: '/x' }, tab, row: { key: 'k', label: 'claude', folder: '~/x', state: 'running' } }
-  const views = []
-  const d = new Dashboard({ list: () => [entry], watcher: () => { throw new Error('a tab needs no watcher') }, send: v => views.push(v), view: { send () {}, onLoad () {} }, log: () => {}, intervalMs: 5000 })
-  t.after(() => d.end(0))
-  d.start()
+  const { d, views } = dashboard(t, tab)
   session = 's2'
   snap = { 'tokens.out': 2000000 }
   d.sample()
@@ -43,11 +45,7 @@ test('a tab whose agent begins another session (/resume) shows that session\'s t
 test('a dial set on the dashboard is sampled from each session\'s bus and sent at once', t => {
   const snap = { 'tokens.out': 100, 'tools.Read': 4 }
   const tab = { bus: { snapshot: () => snap }, agent: { report: () => ({ replaying: false, session: 's1' }) } }
-  const entry = { s: { cwd: '/x' }, tab, row: { key: 'k', label: 'claude', folder: '~/x', state: 'running' } }
-  const views = []
-  const d = new Dashboard({ list: () => [entry], watcher: () => { throw new Error('a tab needs no watcher') }, send: v => views.push(v), view: { send () {}, onLoad () {} }, log: () => {}, intervalMs: 5000 })
-  t.after(() => d.end(0))
-  d.start()
+  const { d, views } = dashboard(t, tab)
   const before = views.length
   d.setDials(['tools.Read'])
   assert.strictEqual(views.length, before + 1, 'want a view sent on the change')

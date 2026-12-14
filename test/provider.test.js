@@ -5,7 +5,6 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const http = require('http')
 const path = require('path')
 const table = require('../app/metrics/provider/table')
@@ -16,17 +15,13 @@ const provider = require('../app/metrics/provider')
 const names = require('../app/metrics/names')
 const { Bus } = require('../app/metrics/bus')
 const { open } = require('../app/metrics/agent')
+const common = require('./helpers/common')
+const { sleep } = common
 
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'provider', 'deepseek-balance.json'), 'utf8'))
 const TABLE = table.load(table.FILE)
 const DEEPSEEK = TABLE.find(p => p.id === 'deepseek')
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-
-function tempDir (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'provider-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
-}
+const tempDir = t => common.tempDir(t, 'provider-')
 
 // A Claude profile in d whose settings.json holds `settings`.
 function claudeCtx (d, settings, env = {}, cmd = ['claude']) {

@@ -9,6 +9,7 @@ const test = require('node:test')
 const assert = require('node:assert')
 const { Flock, rng } = require('../app/viz/flock')
 const { RULE, HOME, SURF, SCHOOL, world } = require('../app/viz/baitball')
+const { at, dist, mean, groups, away } = require('./helpers/common')
 
 // The school as the mode starts it: a ball about home, cruising.
 function school (seed) {
@@ -22,20 +23,6 @@ function school (seed) {
   }
   f.step(6)
   return f
-}
-
-const at = (f, i) => [f.pos[3 * i], f.pos[3 * i + 1], f.pos[3 * i + 2]]
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-const mean = a => a.reduce((s, v) => s + v, 0) / a.length
-
-// The groups of fish linked by chains of steps shorter than link.
-function groups (f, link) {
-  const up = Array.from({ length: f.n }, (_, i) => i)
-  const root = i => (up[i] === i ? i : (up[i] = root(up[i])))
-  for (let i = 0; i < f.n; i++) for (let j = i + 1; j < f.n; j++) if (dist(at(f, i), at(f, j)) < link) up[root(i)] = root(j)
-  const size = new Map()
-  for (let i = 0; i < f.n; i++) size.set(root(i), (size.get(root(i)) || 0) + 1)
-  return [...size.values()].sort((a, b) => b - a)
 }
 
 // The median distance of the fish from the school's centre.
@@ -76,12 +63,7 @@ test('baitball: fish within a predator\'s sight move away from it', () => {
     const c = f.centre()
     const spot = [c.x, c.y, c.z]
     if (predator) f.hunter({ x: spot[0], y: spot[1], z: spot[2], speed: 0 })
-    const seen = []
-    for (let i = 0; i < f.n; i++) if (dist(at(f, i), spot) < RULE.sight) seen.push([f.id[i], dist(at(f, i), spot)])
-    f.step(1)
-    const now = new Map()
-    for (let i = 0; i < f.n; i++) now.set(f.id[i], dist(at(f, i), spot))
-    return seen.map(([id, d]) => now.get(id) - d)
+    return away(f, spot, RULE.sight, 1)
   }
   const fled = run(true)
   const calm = run(false)

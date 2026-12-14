@@ -2,10 +2,10 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { createRegistry } = require('../app/skins/registry')
 const { validate } = require('../app/skins/validate')
+const common = require('./helpers/common')
 
 const F = path.join(__dirname, 'fixtures', 'registry')
 const SHIPPED = path.join(F, 'shipped')
@@ -22,46 +22,26 @@ test('T1 a file of the current skin: 200 with its content type', async () => {
   }
 })
 
-test('T2 a literal .. segment: 404', async () => {
-  assert.strictEqual((await get('skin://alpha/../outside/secret.png')).status, 404)
-})
-
-test('T3 %2e%2e segments: 404', async () => {
-  assert.strictEqual((await get('skin://alpha/%2e%2e/%2e%2e/outside/secret.png')).status, 404)
-})
-
-test('T4 ..%2F to an existing .png and .css outside: 404', async () => {
-  for (const url of ['skin://alpha/..%2F..%2Foutside%2Fsecret.png', 'skin://alpha/..%2F..%2Foutside%2Fsecret.css']) {
-    assert.strictEqual((await get(url)).status, 404, url)
-  }
-})
-
-test('T5 ..%2F into a sibling whose name starts with the skin name: 404', async () => {
-  assert.strictEqual((await get('skin://alpha/..%2Falpha-evil%2Fx.png')).status, 404)
-})
-
-test('T6 a symlink pointing out of the skin: 404', async () => {
-  assert.strictEqual((await get('skin://alpha/images/out.png')).status, 404)
-})
+const NOT_FOUND = [
+  ['T2 a literal .. segment: 404', ['skin://alpha/../outside/secret.png']],
+  ['T3 %2e%2e segments: 404', ['skin://alpha/%2e%2e/%2e%2e/outside/secret.png']],
+  ['T4 ..%2F to an existing .png and .css outside: 404', ['skin://alpha/..%2F..%2Foutside%2Fsecret.png', 'skin://alpha/..%2F..%2Foutside%2Fsecret.css']],
+  ['T5 ..%2F into a sibling whose name starts with the skin name: 404', ['skin://alpha/..%2Falpha-evil%2Fx.png']],
+  ['T6 a symlink pointing out of the skin: 404', ['skin://alpha/images/out.png']],
+  ['T8 a host that names no skin: 404', ['skin://nosuch/images/knob.png']],
+  ['T9 .json and .txt inside the skin: 404', ['skin://alpha/skin.json', 'skin://alpha/notes.txt']],
+  ['T10 a malformed escape: 404, and the promise resolves', ['skin://alpha/%E0%A4%A.png']]
+]
+for (const [name, urls] of NOT_FOUND) {
+  test(name, async () => {
+    for (const url of urls) assert.strictEqual((await get(url)).status, 404, url)
+  })
+}
 
 test('T7 a symlink inside the skin: 200', async () => {
   const r = await get('skin://alpha/images/in.png')
   assert.strictEqual(r.status, 200)
   assert.strictEqual(r.headers.get('content-type'), 'image/png')
-})
-
-test('T8 a host that names no skin: 404', async () => {
-  assert.strictEqual((await get('skin://nosuch/images/knob.png')).status, 404)
-})
-
-test('T9 .json and .txt inside the skin: 404', async () => {
-  for (const url of ['skin://alpha/skin.json', 'skin://alpha/notes.txt']) {
-    assert.strictEqual((await get(url)).status, 404, url)
-  }
-})
-
-test('T10 a malformed escape: 404, and the promise resolves', async () => {
-  assert.strictEqual((await get('skin://alpha/%E0%A4%A.png')).status, 404)
 })
 
 test('T11 every 200 carries cache-control: no-store', async () => {
@@ -79,11 +59,7 @@ test('T12 a skin switched away from: 404', async () => {
   assert.strictEqual((await r.handle({ url: 'skin://alpha/images/knob.png' })).status, 404)
 })
 
-function tempDir (t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skin-registry-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return dir
-}
+const tempDir = t => common.tempDir(t, 'skin-registry-')
 
 function copySkin (from, to) {
   fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true })

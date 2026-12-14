@@ -5,9 +5,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const sessions = require('../app/sessions')
+const { tempDir } = require('./helpers/common')
 
 const PID = process.pid
 const CWD = '/work/shared'
@@ -41,11 +41,7 @@ function record (p, over = {}) {
   fs.writeFileSync(path.join(p, 'sessions', `${PID}.json`), JSON.stringify(d))
 }
 
-function tempRoot (t) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-test-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
-  return d
-}
+const tempRoot = t => tempDir(t, 'sessions-test-')
 
 const now = () => Date.now() / 1000
 const scanEntry = () => ({ pid: PID, cwd: CWD, started: (now() - 60) * 1000 })

@@ -14,13 +14,7 @@ test.after(() => fs.rmSync(state, { recursive: true, force: true }))
 
 const { Viz, GEMINI_MEMORY_S, memoryFor } = require('../app/viz')
 const { Synth, N } = require('../app/viz/synth')
-
-function bus (values) {
-  const b = { values, events: [] }
-  b.get = n => b.values[n]
-  b.drainEvents = () => { const e = b.events; b.events = []; return e }
-  return b
-}
+const { fakeBus: bus } = require('./helpers/common')
 
 test('memoryFor enables long-memory averaging for Antigravity and Gemini commands only', () => {
   assert.strictEqual(GEMINI_MEMORY_S, 90)

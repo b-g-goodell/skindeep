@@ -13,14 +13,7 @@ const state = fs.mkdtempSync(path.join(os.tmpdir(), 'viz-strip-test-'))
 process.env.XDG_STATE_HOME = state
 test.after(() => fs.rmSync(state, { recursive: true, force: true }))
 const { Viz } = require('../app/viz')
-
-// A bus with fixed values and a queue of events.
-function bus (values) {
-  const b = { values, events: [] }
-  b.get = n => b.values[n]
-  b.drainEvents = () => { const e = b.events; b.events = []; return e }
-  return b
-}
+const { fakeBus: bus } = require('./helpers/common')
 
 function setup (tabs) {
   const seen = []

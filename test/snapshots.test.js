@@ -6,10 +6,10 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const { execFileSync } = require('child_process')
 const snapshots = require('../app/snapshots')
+const { tempDir } = require('./helpers/common')
 
 const LIST = '20261009-181110-37ec18\tcurrent\tlive\t2026-10-09T18:11:10-0600\tcurrent\n' +
   '20261010-184729-168f57\tfresh\tsandbox\t2026-10-10T18:47:29-0600\tLean Harness Builder\n' +
@@ -61,8 +61,7 @@ test('a path inside the snapshot, mapped through the binds, the last bind winnin
 })
 
 test('a symlink met on the way is followed as the snapshot resolves it', t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshots-test-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const root = tempDir(t, 'snapshots-test-')
   // A canonical home that exists nowhere on this host.
   const home = path.join('/nonexistent-home', path.basename(root))
   const snap = path.join(root, 'snap', 'claude')

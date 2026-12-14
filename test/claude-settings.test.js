@@ -4,18 +4,17 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const settings = require('../app/metrics/claude/settings')
 const { Bus } = require('../app/metrics/bus')
 const { ClaudeAdapter } = require('../app/metrics/claude')
+const { tempDir } = require('./helpers/common')
 
 const NODE = { path: '/usr/bin/node', asElectron: false }
 const SECRET = 'sk-ant-test-credential-0123456789'
 
 function dirs (t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-skins-settings-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const root = tempDir(t, 'claude-skins-settings-')
   const d = { cfg: path.join(root, 'cfg'), repo: path.join(root, 'repo'), run: path.join(root, 'run'), root: path.join(root, 'root') }
   for (const k of Object.keys(d)) fs.mkdirSync(d[k])
   d.store = path.join(root, 'store')

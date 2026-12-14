@@ -5,9 +5,9 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('fs')
-const os = require('os')
 const path = require('path')
 const vm = require('vm')
+const { tempDir } = require('./helpers/common')
 
 const store = require('../app/go-store')
 const engine = require('../app/go-engine')
@@ -59,8 +59,7 @@ test('store: Elo moves 16 points for an even game, less for an expected result',
 })
 
 test('store: recorded games update the stats and read back newest first', t => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'go-store-test-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const d = tempDir(t, 'go-store-test-')
   assert.strictEqual(store.readStats(d).rating, 1000, 'a fresh record starts at 1000')
   assert.deepStrictEqual(store.readHistory(d), [])
   const game = (result, size, id) => ({ id, startedAt: 's', endedAt: 'e' + id, size, komi: 6.5, humanColor: 'B', engine: 'builtin', difficulty: store.difficultyForRating(1000), moves: ['D4', 'pass'], result, margin: 3.5 })
@@ -213,8 +212,7 @@ test('game: two passes end the game by the count and record it once', async () =
 })
 
 test('game: resign ends the game as a loss, recorded in the store', async t => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'go-game-test-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const d = tempDir(t, 'go-game-test-')
   const g = game({ onEnd: r => store.recordGame(d, r) })
   g.playHuman(2, 2)
   g.resign()
@@ -291,8 +289,7 @@ function answer (line) {
 `
 
 function fakeEngine (t, mode) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'go-fake-gtp-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const d = tempDir(t, 'go-fake-gtp-')
   const bin = path.join(d, 'gnugo')
   fs.writeFileSync(bin, FAKE, { mode: 0o755 })
   const log = path.join(d, 'log')

@@ -10,6 +10,7 @@ const assert = require('node:assert')
 const { Flock, rng } = require('../app/viz/flock')
 const core = require('../app/viz/flock')
 const { RULE, HOME, FLOCK, world, create } = require('../app/viz/murmuration')
+const { at, dist, mean, groups, away } = require('./helpers/common')
 
 // The flock as the mode starts it: a disc over the clearing, flying.
 function flock (seed) {
@@ -22,19 +23,6 @@ function flock (seed) {
   }
   f.step(8)
   return f
-}
-
-const at = (f, i) => [f.pos[3 * i], f.pos[3 * i + 1], f.pos[3 * i + 2]]
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-// The groups of birds linked by chains of steps shorter than link.
-function groups (f, link) {
-  const up = Array.from({ length: f.n }, (_, i) => i)
-  const root = i => (up[i] === i ? i : (up[i] = root(up[i])))
-  for (let i = 0; i < f.n; i++) for (let j = i + 1; j < f.n; j++) if (dist(at(f, i), at(f, j)) < link) up[root(i)] = root(j)
-  const size = new Map()
-  for (let i = 0; i < f.n; i++) size.set(root(i), (size.get(root(i)) || 0) + 1)
-  return [...size.values()].sort((a, b) => b - a)
 }
 
 test('murmuration: the flock holds together over the clearing with no falcon', () => {
@@ -69,16 +57,10 @@ test('murmuration: birds within a falcon\'s sight move away from it', () => {
     const c = f.centre()
     const spot = [c.x, c.y, c.z]
     if (falcon) f.hunter({ x: spot[0], y: spot[1], z: spot[2], speed: 0 })
-    const seen = []
-    for (let i = 0; i < f.n; i++) if (dist(at(f, i), spot) < RULE.sight) seen.push([f.id[i], dist(at(f, i), spot)])
-    f.step(0.6)
-    const now = new Map()
-    for (let i = 0; i < f.n; i++) now.set(f.id[i], dist(at(f, i), spot))
-    return seen.map(([id, d]) => now.get(id) - d)
+    return away(f, spot, RULE.sight, 0.6)
   }
   const fled = run(true)
   const calm = run(false)
-  const mean = a => a.reduce((s, v) => s + v, 0) / a.length
   assert.ok(fled.length >= 20, `only ${fled.length} birds in sight`)
   assert.ok(fled.filter(d => d > 0).length >= 0.9 * fled.length, `${fled.filter(d => d <= 0).length} of ${fled.length} in sight came no farther`)
   assert.ok(mean(fled) > mean(calm) + 2, `in sight, ${mean(fled).toFixed(1)} m farther in 0.6 s, ${mean(calm).toFixed(1)} with no falcon`)
