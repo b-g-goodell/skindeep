@@ -6,6 +6,7 @@
 const test = require('node:test')
 const assert = require('node:assert')
 const { Flock, DEFAULTS, rng } = require('../app/viz/flock')
+const { at, dist, mean, groups, away } = require('./helpers/common')
 
 const RULES = [{ by: 'distance', r: 14 }, { by: 'rank', k: 7, r: 30 }]
 
@@ -22,17 +23,6 @@ function herd (rule, seed, dim = 2, n = 120, R = 30) {
   return f
 }
 
-const at = (f, i) => [f.pos[3 * i], f.pos[3 * i + 1], f.pos[3 * i + 2]]
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-// The groups of prey linked by chains of steps shorter than link.
-function groups (f, link) {
-  const up = Array.from({ length: f.n }, (_, i) => i)
-  const root = i => (up[i] === i ? i : (up[i] = root(up[i])))
-  for (let i = 0; i < f.n; i++) for (let j = i + 1; j < f.n; j++) if (dist(at(f, i), at(f, j)) < link) up[root(i)] = root(j)
-  return new Set(up.map((_, i) => root(i))).size
-}
-
 for (const rule of RULES) {
   for (const dim of [2, 3]) {
     test(`flock: a group holds together with no predator, ${dim}D, by ${rule.by}`, () => {
@@ -40,7 +30,7 @@ for (const rule of RULES) {
       const r0 = f.centre().r
       for (let t = 0; t < 120; t += 10) {
         f.step(10)
-        assert.strictEqual(groups(f, 2 * DEFAULTS.sep + 4), 1, `split at ${t + 10} s`)
+        assert.strictEqual(groups(f, 2 * DEFAULTS.sep + 4).length, 1, `split at ${t + 10} s`)
         const c = f.centre()
         assert.ok(c.r < 1.5 * r0, `spread to ${c.r.toFixed(1)} from ${r0.toFixed(1)} at ${t + 10} s`)
         if (dim === 2) for (let i = 0; i < f.n; i++) assert.strictEqual(f.pos[3 * i + 2], 0)
@@ -61,17 +51,11 @@ for (const rule of RULES) {
       const c = f.centre()
       const spot = [c.x + c.r + 25, c.y, 0]
       if (with_) f.hunter({ x: spot[0], y: spot[1], speed: 0 })
-      const seen = []
-      for (let i = 0; i < f.n; i++) if (dist(at(f, i), spot) < DEFAULTS.sight) seen.push([f.id[i], dist(at(f, i), spot)])
-      f.step(3)
-      const now = new Map()
-      for (let i = 0; i < f.n; i++) now.set(f.id[i], dist(at(f, i), spot))
-      return seen.map(([id, d]) => now.get(id) - d)
+      return away(f, spot, DEFAULTS.sight, 3)
     }
     const fled = run(true)
     const calm = run(false)
     assert.ok(fled.length >= 10, `only ${fled.length} prey in sight`)
-    const mean = a => a.reduce((s, v) => s + v, 0) / a.length
     assert.ok(fled.every(d => d > 0), `${fled.filter(d => d <= 0).length} of ${fled.length} in sight came no farther`)
     assert.ok(mean(fled) > 10, `in sight, ${mean(fled).toFixed(1)} farther in 3 s`)
     assert.ok(Math.abs(mean(calm)) < 2, `with no predator, ${mean(calm).toFixed(1)} farther in 3 s`)
