@@ -1420,7 +1420,10 @@
       if (n < 2) return
       // The chunks' edges shift by a fixed fraction of a chunk per body,
       // and the alpha of each is the trail's ramp at its newer edge, so
-      // the contours of neighbouring trails fall apart.
+      // the contours of neighbouring trails fall apart. The oldest chunk,
+      // cut short by the shift, keeps the ramp's first step, 1 / CH, as
+      // an unshifted trail's does: under it the trace shows the stroke as
+      // specks, or not at all.
       const per = Math.ceil(n / CH)
       const start = tr.length / 3 - n
       const slide = Math.round(jit(b.id | 0) * per)
@@ -1433,7 +1436,7 @@
         // Shifted as the body's light was at the chunk's middle place.
         const tv = b.tv
         const g = tv.length === tr.length ? emit(tr[m], tr[m + 1], tr[m + 2], tv[m], tv[m + 1], tv[m + 2]) : b.g
-        put(P.d, { b, i0, i1, a: Math.min(CH, c + 1 - slide / per) / CH * 0.9 * dim, end: i1 === start + n - 1, g })
+        put(P.d, { b, i0, i1, a: Math.max(1, Math.min(CH, c + 1 - slide / per)) / CH * 0.9 * dim, end: i1 === start + n - 1, g })
       }
     }
 
