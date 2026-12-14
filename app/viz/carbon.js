@@ -35,6 +35,7 @@
 
 ;(function (root) {
   const D = typeof module === 'object' && module.exports ? require('./carbon-data') : root.CarbonData
+  const Fin = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
   // The event clock: every NIST rate divided by EVENT, one factor, so
   // the ratios between levels stay true. The light clock: light at
@@ -957,11 +958,7 @@
   // colour of the source's sign where each particle stands.
   // A fixed offset in [0, 1) per point, added to its alpha step before
   // the floor, so the steps of the faint outer cloud show as a stipple.
-  const JIT = Float32Array.from({ length: SLOT_AT[SLOTS] }, (_, i) => {
-    let h = Math.imul(i ^ (i >>> 16), 0x85ebca6b)
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-  })
+  const JIT = Float32Array.from({ length: SLOT_AT[SLOTS] }, (_, i) => Fin.jit(i))
   const Cloud = {
     N: SLOT_AT[SLOTS],
     SLOT_AT,
@@ -1808,9 +1805,7 @@
       diagC = cpu(diag.w, diag.h)
       const g = diagC.g
       // Unified subtle observatory panel gradient behind the Grotrian diagram
-      const dg = g.createLinearGradient(0, 0, 0, diag.h)
-      dg.addColorStop(0, '#070b15')
-      dg.addColorStop(1, '#04060d')
+      const dg = Fin.colorStops(g.createLinearGradient(0, 0, 0, diag.h), [[0, '#070b15'], [1, '#04060d']])
       g.fillStyle = dg
       g.fillRect(0, 0, diag.w, diag.h)
       g.fillStyle = 'rgba(130, 165, 220, 0.12)'
@@ -1908,9 +1903,7 @@
       const put = (t, x, y) => sayIf(g, t, x, y, s.x, s.y, still)
       const base = s.h - Math.round(14 * T)
       R.base = base
-      const sg = g.createLinearGradient(0, 0, 0, s.h)
-      sg.addColorStop(0, '#070c17')
-      sg.addColorStop(1, '#04070e')
+      const sg = Fin.colorStops(g.createLinearGradient(0, 0, 0, s.h), [[0, '#070c17'], [1, '#04070e']])
       g.fillStyle = sg
       g.fillRect(0, 0, s.w, s.h)
       g.fillStyle = 'rgba(130, 165, 220, 0.14)'
@@ -2008,35 +2001,9 @@
       drawBackdrop()
     }
 
-    // Squares batched by fill and alpha, one path a batch: on a canvas
-    // of the CPU a call costs more than its few pixels.
-    const batch = new Map()
-    function rect (fill, a, x, y, s, off = 0.5) {
-      const k = Math.min(20, Math.floor(a * 20 + off))
-      if (k <= 0) return
-      let bins = batch.get(fill)
-      if (!bins) {
-        bins = []
-        batch.set(fill, bins)
-      }
-      ;(bins[k] || (bins[k] = [])).push(x - s / 2, y - s / 2, s)
-    }
-    function flush (g) {
-      for (const [fill, bins] of batch) {
-        g.fillStyle = fill
-        for (let k = 1; k < bins.length; k++) {
-          const b = bins[k]
-          if (!b || !b.length) continue
-          g.globalAlpha = k / 20
-          g.beginPath()
-          for (let i = 0; i < b.length; i += 3) g.rect(b[i], b[i + 1], b[i + 2], b[i + 2])
-          g.fill()
-          b.length = 0
-        }
-      }
-      if (batch.size > 64) batch.clear()
-      g.globalAlpha = 1
-    }
+    // Squares batched by fill and alpha (finish.js).
+    const squares = new Fin.Squares(64)
+    const rect = (fill, a, x, y, s, off) => squares.add(fill, a, x, y, s, off)
     // The atom's frame on screen this frame. Its z axis is the axis M_L
     // and the fronts' components are taken about.
     const F = { cx: 0, cy: 0, k: 1, edge: 1, upZ: 1, project: null, turn: null }
@@ -2122,7 +2089,7 @@
         cg.globalAlpha = 1
       }
       rect('#ffffff', 1, c.x, c.y, 2.2)
-      flush(cg)
+      squares.flush(cg)
       cg.restore()
       g.globalCompositeOperation = 'lighter'
       g.drawImage(cloudC.c, a.x, a.y)
@@ -2140,7 +2107,7 @@
       Front.draw(g, fronts, F, now)
       dots = dots.filter(d => now - d.t < 0.6)
       for (const d of dots) rect(d.fill, 1 - (now - d.t) / 0.6, d.x, d.y, 2.5 + 1.5 * (0.5 + 0.5 * d.z))
-      flush(g)
+      squares.flush(g)
       g.restore()
       Warp.apply(g, fronts, F, a, now)
       warped = Warp.change

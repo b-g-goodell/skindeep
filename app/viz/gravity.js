@@ -114,8 +114,7 @@
     c.height = h
     const g = c.getContext('2d', { willReadFrequently: true })
     g.clearRect(0, 0, w, h)
-    let s = 42197
-    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+    const rnd = F.lcg(42197)
     // Soft diagonal galactic band
     g.save()
     g.translate(w * 0.5, h * 0.5)
@@ -155,10 +154,7 @@
       const rgb = specs[Math.floor(rnd() * specs.length)]
       const a = 0.16 + 0.58 * mag
       const r = 0.55 + 1.15 * mag
-      g.fillStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`
-      g.beginPath()
-      g.arc(x, y, r, 0, Math.PI * 2)
-      g.fill()
+      F.disc(g, x, y, r, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`)
       if (mag > 0.72) {
         const gr = g.createRadialGradient(x, y, 0, x, y, r * 4.2)
         gr.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${(a * 0.45).toFixed(3)})`)
@@ -172,10 +168,8 @@
   function create (canvas, env) {
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
-    const trails = document.createElement('canvas')
-    const tg = trails.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = F.cpuCanvas()
+    const [trails, tg] = F.cpuCanvas()
     const stars = document.createElement('canvas')
     const bloom = useCpu ? new F.Bloom(4) : null
     const mark = {}
@@ -192,15 +186,13 @@
     let owed = 0
     const field = new W.Field(C)
     const watch = new W.Watch(field, false)
-    const grid = document.createElement('canvas')
-    const gg = grid.getContext('2d', { willReadFrequently: true })
+    const [grid, gg] = F.cpuCanvas()
     let img = null
     let hs = null
     let vig = new Float32Array(0)
     let vs = null
     const hv = [0, 0]
-    const sgrid = document.createElement('canvas')
-    const sg = sgrid.getContext('2d', { willReadFrequently: true })
+    const [sgrid, sg] = F.cpuCanvas()
     let simg = null
     let sbuf = null
 
@@ -543,10 +535,7 @@
         g.strokeStyle = ig
         g.lineWidth = Math.max(2, b.r * s * 2.2)
         g.lineCap = 'round'
-        g.beginPath()
-        g.moveTo(b.sx, b.sy)
-        g.lineTo(b.sx + ux * tailLen, b.sy + uy * tailLen)
-        g.stroke()
+        F.stroke(g, b.sx, b.sy, b.sx + ux * tailLen, b.sy + uy * tailLen)
         // Curved warm dust tail lagging behind orbital velocity
         const dlen = tailLen * 0.78
         const mx = b.sx + ux * dlen * 0.55 - b.vx * s * 2.2
@@ -558,10 +547,7 @@
         dg.addColorStop(1, 'rgba(255, 190, 120, 0)')
         g.strokeStyle = dg
         g.lineWidth = Math.max(2.6, b.r * s * 3.0)
-        g.beginPath()
-        g.moveTo(b.sx, b.sy)
-        g.quadraticCurveTo(mx, my, ex, ey)
-        g.stroke()
+        F.stroke(g, b.sx, b.sy, ex, ey, mx, my)
       }
       g.restore()
     }
@@ -579,10 +565,7 @@
           g.drawImage(glowOf(b.hue), b.sx - sr, b.sy - sr, sr * 2, sr * 2)
           g.globalAlpha = 1
           g.globalCompositeOperation = 'source-over'
-          g.fillStyle = `hsl(${b.hue}, 100%, ${Math.round(92 * dim)}%)`
-          g.beginPath()
-          g.arc(b.sx, b.sy, r * 0.85, 0, Math.PI * 2)
-          g.fill()
+          F.disc(g, b.sx, b.sy, r * 0.85, `hsl(${b.hue}, 100%, ${Math.round(92 * dim)}%)`)
           continue
         }
         if (r >= 2.8 && b !== sn) {
@@ -594,10 +577,7 @@
           g.restore()
           continue
         }
-        g.fillStyle = `hsl(${b.hue}, ${b.comet ? 42 : 80}%, ${(b.comet ? 86 : 64) * dim}%)`
-        g.beginPath()
-        g.arc(b.sx, b.sy, r, 0, Math.PI * 2)
-        g.fill()
+        F.disc(g, b.sx, b.sy, r, `hsl(${b.hue}, ${b.comet ? 42 : 80}%, ${(b.comet ? 86 : 64) * dim}%)`)
       }
     }
 
@@ -627,10 +607,7 @@
       g.strokeStyle = 'rgba(255, 238, 185, 0.55)'
       g.lineWidth = 1.4
       g.setLineDash([4, 4])
-      g.beginPath()
-      g.moveTo(aim.x0, aim.y0)
-      g.lineTo(aim.x1, aim.y1)
-      g.stroke()
+      F.stroke(g, aim.x0, aim.y0, aim.x1, aim.y1)
       g.setLineDash([])
       // 24-step leapfrog ballistic preview curve in current gravity field
       g.beginPath()
@@ -705,10 +682,7 @@
             const boost = Math.min(1, spd / 6.5)
             tg.strokeStyle = `hsla(${b.hue}, ${b.comet ? 48 : 88}%, ${Math.round((b.comet ? 84 : 58) + 18 * boost)}%, ${Math.min(1, (0.72 + 0.28 * boost) * dim).toFixed(3)})`
             tg.lineWidth = Math.max(1.1, Math.min(3.2, b.r * s * (0.7 + 0.35 * boost)))
-            tg.beginPath()
-            tg.moveTo(b.sx, b.sy)
-            tg.lineTo(x, y)
-            tg.stroke()
+            F.stroke(tg, b.sx, b.sy, x, y)
           }
           b.sx = x
           b.sy = y

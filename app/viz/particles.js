@@ -14,6 +14,8 @@
   const RANGE2 = RANGE * RANGE
   const INV_RANGE = 1 / RANGE
   const wrap = (x, n) => ((x % n) + n) % n
+  // Canvas shorthands (finish.js).
+  const { cpuCanvas, disc } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const delta = (x, n) => x - Math.round(x / n) * n
   // A step across more than this share of the pane height has wrapped
   // across an edge of the torus.
@@ -311,9 +313,7 @@
       cellSpSize = S
       const c0 = S * 0.5
       cellSp = rgbList.map(([r, g, b]) => {
-        const c = document.createElement('canvas')
-        c.width = c.height = S
-        const k = cpu(c)
+        const [c, k] = cpuCanvas(S)
         // Outer translucent bioluminescent aura.
         const aura = k.createRadialGradient(c0, c0, 0, c0, c0, c0)
         aura.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.44)`)
@@ -334,10 +334,7 @@
         nuc.addColorStop(0, 'rgba(255, 255, 255, 0.94)')
         nuc.addColorStop(0.45, `rgba(${Math.min(255, r + 95)}, ${Math.min(255, g + 95)}, ${Math.min(255, b + 95)}, 0.78)`)
         nuc.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`)
-        k.fillStyle = nuc
-        k.beginPath()
-        k.arc(c0, c0, c0 * 0.26, 0, Math.PI * 2)
-        k.fill()
+        disc(k, c0, c0, c0 * 0.26, nuc)
         return c
       })
       return cellSp
@@ -349,9 +346,7 @@
       const S = 20
       const c0 = S * 0.5
       sparkSp = rgbList.map(([r, g, b]) => {
-        const c = document.createElement('canvas')
-        c.width = c.height = S
-        const k = cpu(c)
+        const [c, k] = cpuCanvas(S)
         const gr = k.createRadialGradient(c0, c0, 0, c0, c0, c0)
         gr.addColorStop(0, 'rgba(255, 255, 255, 0.95)')
         gr.addColorStop(0.24, `rgba(${Math.min(255, r + 90)}, ${Math.min(255, g + 90)}, ${Math.min(255, b + 90)}, 0.65)`)

@@ -794,15 +794,9 @@
     P.on = z0 >= NEAR
   }
 
-  // A seeded generator, so every pane shows the same sky.
-  function rng (s) {
-    return () => {
-      s = (s + 0x6d2b79f5) | 0
-      let t = Math.imul(s ^ (s >>> 15), 1 | s)
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-  }
+  // A seeded generator, so every pane shows the same sky, a hash of an
+  // integer to [0, 1), and canvas shorthands (finish.js).
+  const { mulberry32: rng, jit, cpuCanvas, colorStops } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
   // Two unit vectors normal to unit n and to each other.
   function basis (n) {
@@ -852,13 +846,6 @@
       haze.push({ n: onBand(t, 0.035 * gauss()), a: 0.035 + 0.07 * core * r(), size: 0.05 + 0.05 * r(), warm: r() < 0.2 + 0.6 * core })
     }
     return { stars, haze }
-  }
-
-  // A hash of an integer to [0, 1).
-  function jit (n) {
-    let h = Math.imul(n ^ (n >>> 16), 0x85ebca6b)
-    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
   }
 
   // A star's sprite: crisp pale core, soft spectral halo, and subtle 4-point
@@ -960,9 +947,7 @@
     for (const c of cubes) if (c.F === F) return c
     if (!SKY) SKY = sky(PITCH)
     const { stars, haze } = SKY
-    const can = document.createElement('canvas')
-    can.width = can.height = F
-    const g = can.getContext('2d', { willReadFrequently: true })
+    const [can, g] = cpuCanvas(F)
     const blue = sprite(224)
     const warm = sprite(34)
     const rose = sprite(338)
@@ -996,9 +981,7 @@
         const x = (p[0] + 1) * F / 2
         const y = (p[1] + 1) * F / 2
         if (x < -sz || y < -sz || x > F + sz || y > F + sz) continue
-        const dg = g.createRadialGradient(x, y, 0, x, y, sz)
-        dg.addColorStop(0, 'rgba(2, 2, 6, 0.32)')
-        dg.addColorStop(1, 'rgba(2, 2, 6, 0)')
+        const dg = colorStops(g.createRadialGradient(x, y, 0, x, y, sz), [[0, 'rgba(2, 2, 6, 0.32)'], [1, 'rgba(2, 2, 6, 0)']])
         g.globalAlpha = 1
         g.fillStyle = dg
         g.fillRect(x - sz, y - sz, 2 * sz, 2 * sz)
@@ -1037,8 +1020,7 @@
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d')
     // The traced frame, at the trace's scale.
-    const frame = document.createElement('canvas')
-    const fx = frame.getContext('2d', { willReadFrequently: true })
+    const [frame, fx] = cpuCanvas()
     let post = null
     let pg = null
     const bloom = useCpu ? new F.Bloom(4) : null
@@ -1392,37 +1374,11 @@
       if (z < L.lo || z >= L.hi) audit[cls][1]++
     }
 
-    // Squares of side s centred at (x, y) on slice L, a grain at depth
-    // z, batched by fill and alpha and filled one path a batch: on a
-    // canvas of the CPU a call costs more than its few pixels.
-    function rect (L, fill, a, x, y, s, z, off = 0.5) {
+    // A square of side s centred at (x, y) on slice L, a grain at depth
+    // z, batched (finish.js Squares).
+    function rect (L, fill, a, x, y, s, z, off) {
       paint('dust', L, z)
-      const k = Math.min(20, Math.floor(a * 20 + off))
-      if (k <= 0) return
-      let bins = L.batch.get(fill)
-      if (!bins) {
-        bins = []
-        L.batch.set(fill, bins)
-      }
-      ;(bins[k] || (bins[k] = [])).push(x - s / 2, y - s / 2, s)
-    }
-
-    function flush (L) {
-      const c = L.g
-      for (const [fill, bins] of L.batch) {
-        c.fillStyle = fill
-        for (let k = 1; k < bins.length; k++) {
-          const b = bins[k]
-          if (!b || !b.length) continue
-          c.globalAlpha = k / 20
-          c.beginPath()
-          for (let i = 0; i < b.length; i += 3) c.rect(b[i], b[i + 1], b[i + 2], b[i + 2])
-          c.fill()
-          b.length = 0
-        }
-      }
-      if (L.batch.size > 600) L.batch.clear()
-      c.globalAlpha = 1
+      L.batch.add(fill, a, x, y, s, off)
     }
 
     // The heat of a point at (x, y, z) from the holes: 0 far out, about
@@ -1888,7 +1844,7 @@
       for (const d of dust) if (d.on) far = Math.max(far, d.pd)
       const bs = bounds(far + 1)
       const ns = bs.length + 1
-      while (pool.length < ns) pool.push(Object.assign(layer(), { batch: new Map(), s: layer() }))
+      while (pool.length < ns) pool.push(Object.assign(layer(), { batch: new F.Squares(600), s: layer() }))
       for (let i = 0; i < ns; i++) {
         const L = pool[i]
         begin(L, tw, th)
@@ -1992,7 +1948,7 @@
         const c = L.g
         c.globalCompositeOperation = 'lighter'
         for (const d of L.dust) drawGrain(L, d, dim)
-        flush(L)
+        L.batch.flush(L.g)
         c.globalCompositeOperation = 'source-over'
         for (const b of L.bodies) drawBody(L, b, dim)
         for (const f of L.flares) {

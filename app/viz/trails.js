@@ -149,17 +149,8 @@
     }
   }
 
-  // mulberry32: the same seed gives the same sequence on every machine.
-  function rng (seed) {
-    let a = seed >>> 0
-    return () => {
-      a = (a + 0x6d2b79f5) >>> 0
-      let t = a
-      t = Math.imul(t ^ (t >>> 15), t | 1)
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-  }
+  // A seeded generator in [0, 1), and canvas shorthands (finish.js).
+  const { mulberry32: rng, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
   // Sine and cosine from one 1024 entry table. An angle in radians to a
   // table index: the scale, and an offset of whole turns that keeps the
@@ -1593,10 +1584,7 @@
           aura.addColorStop(0, jewelCss(palIdx, hue, 0.14 * env, 0))
           aura.addColorStop(1, 'rgba(0, 0, 0, 0)')
           g.globalCompositeOperation = 'lighter'
-          g.fillStyle = aura
-          g.beginPath()
-          g.arc(ptsX[midK], ptsY[midK], auraR, 0, TAU)
-          g.fill()
+          disc(g, ptsX[midK], ptsY[midK], auraR, aura)
 
           // Smoothly tapering stem (tapers gently at both root and tip so no
           // blunt stick end floats in space).
@@ -1605,10 +1593,7 @@
             const taper = Math.sin(frac * Math.PI * 0.92 + 0.12)
             g.strokeStyle = jewelCss(palIdx, hue + 0.06 * frac, 0.28 * env * taper, 16)
             g.lineWidth = Math.max(0.8, uMin * 0.0056 * p.scale * taper)
-            g.beginPath()
-            g.moveTo(ptsX[k - 1], ptsY[k - 1])
-            g.lineTo(ptsX[k], ptsY[k])
-            g.stroke()
+            stroke(g, ptsX[k - 1], ptsY[k - 1], ptsX[k], ptsY[k])
           }
 
           // Lush overlapping translucent veined leaf blades.
@@ -1641,10 +1626,7 @@
               // Delicate glowing central leaf vein.
               g.strokeStyle = jewelCss(palIdx, hue + 0.15 * frac, 0.24 * env, 24)
               g.lineWidth = Math.max(0.65, uMin * 0.0018)
-              g.beginPath()
-              g.moveTo(bx, by)
-              g.lineTo(bx + (lx - bx) * 0.78, by + (ly - by) * 0.78)
-              g.stroke()
+              stroke(g, bx, by, bx + (lx - bx) * 0.78, by + (ly - by) * 0.78)
             }
           }
           // Glowing fiddlehead spiral bud.
@@ -1654,10 +1636,7 @@
           const budG = g.createRadialGradient(tipX, tipY, 0, tipX, tipY, budR * 2.2)
           budG.addColorStop(0, jewelCss(palIdx, hue + 0.24, 0.48 * env, 35))
           budG.addColorStop(1, 'rgba(0, 0, 0, 0)')
-          g.fillStyle = budG
-          g.beginPath()
-          g.arc(tipX, tipY, budR * 2.2, 0, TAU)
-          g.fill()
+          disc(g, tipX, tipY, budR * 2.2, budG)
         } else {
           // Lush layered golden-angle Fibonacci phyllotaxis lotus / dahlia.
           const maxR = uMin * 0.115 * p.scale * grow * breathe
@@ -1667,10 +1646,7 @@
           baseG.addColorStop(0, jewelCss(palIdx, hue + 0.14, 0.18 * env, 10))
           baseG.addColorStop(0.6, jewelCss(palIdx, hue, 0.07 * env, 0))
           baseG.addColorStop(1, 'rgba(0, 0, 0, 0)')
-          g.fillStyle = baseG
-          g.beginPath()
-          g.arc(x0, y0, maxR * 1.1, 0, TAU)
-          g.fill()
+          disc(g, x0, y0, maxR * 1.1, baseG)
 
           for (let k = p.petals - 1; k >= 0; k--) {
             const frac = (k + 1) / p.petals
@@ -1708,10 +1684,7 @@
           const cg = g.createRadialGradient(x0, y0, 0, x0, y0, coreR)
           cg.addColorStop(0, jewelCss(palIdx, hue + 0.34, 0.52 * env, 38))
           cg.addColorStop(1, 'rgba(0, 0, 0, 0)')
-          g.fillStyle = cg
-          g.beginPath()
-          g.arc(x0, y0, coreR, 0, TAU)
-          g.fill()
+          disc(g, x0, y0, coreR, cg)
         }
       }
       g.restore()
@@ -2008,10 +1981,7 @@
         halo.addColorStop(0, jewelCss(palIdx, hue + 0.10, alpha * 0.40, 26))
         halo.addColorStop(0.5, jewelCss(palIdx, hue + 0.22, alpha * 0.15, 10))
         halo.addColorStop(1, 'rgba(0, 0, 0, 0)')
-        g.fillStyle = halo
-        g.beginPath()
-        g.arc(hcx, hcy, hRad * 1.45, 0, TAU)
-        g.fill()
+        disc(g, hcx, hcy, hRad * 1.45, halo)
 
         const petals = 10
         for (let k = 0; k < petals; k++) {
@@ -2483,10 +2453,7 @@
             gr.addColorStop(0, `rgba(${Math.round(col[0] * 255)}, ${Math.round(col[1] * 255)}, ${Math.round(col[2] * 255)}, 0.28)`)
             gr.addColorStop(1, 'rgba(0, 0, 0, 0)')
             lg.globalCompositeOperation = 'lighter'
-            lg.fillStyle = gr
-            lg.beginPath()
-            lg.arc(press.x, press.y, rad, 0, TAU)
-            lg.fill()
+            disc(lg, press.x, press.y, rad, gr)
             lg.globalCompositeOperation = 'source-over'
           }
 

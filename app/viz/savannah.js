@@ -20,6 +20,8 @@
 
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
+  // Canvas shorthands (finish.js).
+  const { cpuCanvas, colorStops, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The herd: its size at rest and its most, and the share of zebra.
@@ -52,9 +54,7 @@
   // sage scrub, pale dry grass, dark clay) at 600 m.
   let tiles = null
   function makeTiles (rnd) {
-    const grass = document.createElement('canvas')
-    grass.width = grass.height = 256
-    const g = grass.getContext('2d', { willReadFrequently: true })
+    const [grass, g] = cpuCanvas(256)
     g.fillStyle = '#be9e62'
     g.fillRect(0, 0, 256, 256)
     const blades = ['#d4b876', '#b89858', '#e2cc92', '#a8894e', '#8f7b46', '#9d9856', '#d8c284', '#c6a464']
@@ -69,10 +69,7 @@
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
           if (x + ox < -8 || x + ox > 264 || y + oy < -8 || y + oy > 264) continue
-          g.beginPath()
-          g.moveTo(x + ox, y + oy)
-          g.lineTo(x + ox + l * Math.cos(a), y + oy + l * Math.sin(a))
-          g.stroke()
+          stroke(g, x + ox, y + oy, x + ox + l * Math.cos(a), y + oy + l * Math.sin(a))
         }
       }
     }
@@ -81,9 +78,7 @@
     for (let k = 0; k < 360; k++) {
       g.fillRect(rnd() * 256, rnd() * 256, 1.3, 1.3)
     }
-    const patch = document.createElement('canvas')
-    patch.width = patch.height = 256
-    const p = patch.getContext('2d', { willReadFrequently: true })
+    const [patch, p] = cpuCanvas(256)
     p.clearRect(0, 0, 256, 256)
     const tints = [
       'rgba(238, 218, 166, 0.58)', // sunlit golden grass
@@ -99,21 +94,16 @@
       const c = tints[Math.floor(rnd() * tints.length)]
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
-          const gr = p.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r)
-          gr.addColorStop(0, c)
-          gr.addColorStop(1, c.replace(/[0-9.]+\)$/, '0)'))
+          const gr = colorStops(p.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r), [[0, c], [1, c.replace(/[0-9.]+\)$/, '0)')]])
           p.fillStyle = gr
           p.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r)
         }
       }
     }
-    const dust = document.createElement('canvas')
-    dust.width = dust.height = 64
-    const d = dust.getContext('2d', { willReadFrequently: true })
-    const gr = d.createRadialGradient(32, 32, 0, 32, 32, 32)
-    gr.addColorStop(0, 'rgba(245, 214, 158, 0.92)')
-    gr.addColorStop(0.45, 'rgba(228, 188, 132, 0.48)')
-    gr.addColorStop(1, 'rgba(210, 172, 118, 0)')
+    const [dust, d] = cpuCanvas(64)
+    const gr = colorStops(d.createRadialGradient(32, 32, 0, 32, 32, 32), [
+      [0, 'rgba(245, 214, 158, 0.92)'], [0.45, 'rgba(228, 188, 132, 0.48)'], [1, 'rgba(210, 172, 118, 0)']
+    ])
     d.fillStyle = gr
     d.fillRect(0, 0, 64, 64)
     return { grass, patch, dust }
@@ -143,13 +133,11 @@
     return t * t * (3 - 2 * t)
   }
 
-  // A small hash of an id to [0, 1).
-  const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
+  const hash = F.hash
 
   function create (canvas) {
     const out = canvas.getContext('2d')
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = cpuCanvas()
     const seed = (Math.random() * 4294967296) >>> 0
     const rnd = F.rng(seed)
     if (!tiles) tiles = makeTiles(F.rng(20261022))
@@ -159,13 +147,11 @@
     // when the view leaves it or its scale or the shadows change: its
     // world corner, scale and shadows' length. And the light over the
     // whole, painted again when the dusk changes.
-    const field = document.createElement('canvas')
-    const fg = field.getContext('2d', { willReadFrequently: true })
+    const [field, fg] = cpuCanvas()
     const grassFill = fg.createPattern(tiles.grass, 'repeat')
     const patchFill = fg.createPattern(tiles.patch, 'repeat')
     let laid = null
-    const light = document.createElement('canvas')
-    const lg = light.getContext('2d', { willReadFrequently: true })
+    const [light, lg] = cpuCanvas()
     let lit = null
     const mark = {}
     // The world: the herd's slow drift, the wind, the sun's bearing.
@@ -851,10 +837,7 @@
         // Sweeping counter-balance tail
         g.strokeStyle = q.kind === 'dog' ? '#3a2c1e' : K.body
         g.lineWidth = Math.max(0.65, 0.14 * s)
-        g.beginPath()
-        g.moveTo(x - ca * rx * 0.85, by - sa * rx * 0.85)
-        g.lineTo(x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s)
-        g.stroke()
+        stroke(g, x - ca * rx * 0.85, by - sa * rx * 0.85, x - ca * rx * 1.55, by - sa * rx * 1.55 - 0.15 * s)
         // Torso & head
         g.fillStyle = K.body
         g.strokeStyle = 'rgba(28, 18, 8, 0.85)'
@@ -922,10 +905,7 @@
           g.strokeStyle = '#3f2e1e'
           g.lineCap = 'round'
           g.lineWidth = Math.max(1.1, 0.38 * s)
-          g.beginPath()
-          g.moveTo(x, y)
-          g.lineTo(x, top + rr * 0.32)
-          g.stroke()
+          stroke(g, x, y, x, top + rr * 0.32)
           g.lineWidth = Math.max(0.8, 0.22 * s)
           g.beginPath()
           g.moveTo(x, top + rr * 0.42)
@@ -973,10 +953,10 @@
         lg.clearRect(0, 0, w, h)
         const sx0 = w * (0.5 + 0.65 * Math.cos(sunAz))
         const sy0 = h * (0.5 + 0.65 * Math.sin(sunAz))
-        const sunWash = lg.createRadialGradient(sx0, sy0, 0, sx0, sy0, Math.hypot(w, h) * 0.92)
-        sunWash.addColorStop(0, `rgba(255, 212, 134, ${(0.28 + 0.14 * calm).toFixed(3)})`)
-        sunWash.addColorStop(0.45, `rgba(255, 198, 120, ${(0.08 + 0.05 * calm).toFixed(3)})`)
-        sunWash.addColorStop(1, 'rgba(54, 34, 24, 0.14)')
+        const sunWash = colorStops(lg.createRadialGradient(sx0, sy0, 0, sx0, sy0, Math.hypot(w, h) * 0.92), [
+          [0, `rgba(255, 212, 134, ${(0.28 + 0.14 * calm).toFixed(3)})`], [0.45, `rgba(255, 198, 120, ${(0.08 + 0.05 * calm).toFixed(3)})`],
+          [1, 'rgba(54, 34, 24, 0.14)']
+        ])
         lg.fillStyle = sunWash
         lg.fillRect(0, 0, w, h)
         if (calm > 0.01) {

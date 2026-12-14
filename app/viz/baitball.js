@@ -21,6 +21,8 @@
 
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
+  // Canvas shorthands (finish.js).
+  const { cpuCanvas, colorStops, fillPoly, disc, stroke } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The school: its size at rest and its most, and the sardines drawn
@@ -113,8 +115,7 @@
     return [c[0] * light, c[1] * light, c[2] * light]
   }
 
-  // A small hash of an integer to [0, 1).
-  const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
+  const hash = F.hash
 
   // Each drawn sardine's place about its fish, in the fish's frame: along
   // its heading, to its side and up, a share of sep.
@@ -133,15 +134,7 @@
     // up faces, smoothed: up at rest, rolled into a turn.
     const prev = new Float32Array(3 * CAP)
     const back = new Float32Array(3 * CAP)
-    const remove = flock.remove.bind(flock)
-    flock.remove = i => {
-      const j = flock.n - 1
-      for (let c = 0; c < 3; c++) {
-        prev[3 * i + c] = prev[3 * j + c]
-        back[3 * i + c] = back[3 * j + c]
-      }
-      remove(i)
-    }
+    flock.rows.push(prev, back)
     let clock = 0
     const attacks = []
     const waves = []
@@ -172,26 +165,6 @@
     const centre = () => flock.centre()
     const any = () => flock.n ? Math.floor(rnd() * flock.n) : -1
     const at = i => [flock.pos[3 * i], flock.pos[3 * i + 1], flock.pos[3 * i + 2]]
-    function extent (o) {
-      let m = 0
-      const P = flock.pos
-      for (let i = 0; i < flock.n; i++) m = Math.max(m, Math.hypot(P[3 * i] - o[0], P[3 * i + 1] - o[1], P[3 * i + 2] - o[2]))
-      return m
-    }
-    function heading () {
-      let x = 0
-      let y = 0
-      let z = 0
-      const V = flock.vel
-      for (let i = 0; i < flock.n; i++) {
-        const s = Math.hypot(V[3 * i], V[3 * i + 1], V[3 * i + 2]) || 1
-        x += V[3 * i] / s
-        y += V[3 * i + 1] / s
-        z += V[3 * i + 2] / s
-      }
-      const l = Math.hypot(x, y, z) || 1
-      return [x / l, y / l, z / l]
-    }
 
     // A wave of turning from o: fish the front passes turn about axis,
     // by sign, each for band seconds, out to reach metres. hue: the tool
@@ -217,7 +190,7 @@
       if (i < 0) return
       const o = at(i)
       turned++
-      wave(o, tilt(0.6), rnd() < 0.5 ? -1 : 1, wide ? 1.2 : 0.6, 1.5, extent(o), i, hue)
+      wave(o, tilt(0.6), rnd() < 0.5 ? -1 : 1, wide ? 1.2 : 0.6, 1.5, flock.extent(o), i, hue)
     }
 
     // A place out in the blue, dist metres from c across the water,
@@ -356,7 +329,7 @@
       else if (e.kind === 6) {
         // The school balls up, and turns about from its leading edge.
         packUntil = clock + 12
-        const h = heading()
+        const h = flock.heading()
         let best = -1
         let s = -Infinity
         for (let i = 0; i < flock.n; i++) {
@@ -477,25 +450,7 @@
           waves.splice(k, 1)
           continue
         }
-        const [ax, ay, az] = w.axis
-        for (let i = 0; i < flock.n; i++) {
-          const j = 3 * i
-          const d = w.from.get(flock.id[i])
-          if (d === undefined || d > R || d < R - WAVE * w.band) continue
-          const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
-          const ux = V[j] / s
-          const uy = V[j + 1] / s
-          const uz = V[j + 2] / s
-          const tx = ay * uz - az * uy
-          const ty = az * ux - ax * uz
-          const tz = ax * uy - ay * ux
-          const tl = Math.hypot(tx, ty, tz)
-          if (tl < 0.1) continue
-          const m = w.sign * w.w / tl
-          U[j] += tx * m
-          U[j + 1] += ty * m
-          U[j + 2] += tz * m
-        }
+        flock.turn(w, R, WAVE * w.band)
       }
     }
 
@@ -568,29 +523,8 @@
       while (trail.length && clock - trail[0].t > 3) trail.shift()
       if (trail.length > 600) trail.splice(0, trail.length - 600)
       // Each fish's back: up, rolled by its acceleration across its
-      // heading, smoothed over 0.15 s.
-      const e = Math.min(1, h / 0.15)
-      for (let i = 0; i < flock.n; i++) {
-        const j = 3 * i
-        const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
-        const ux = V[j] / s
-        const uy = V[j + 1] / s
-        const uz = V[j + 2] / s
-        let ax = (V[j] - prev[j]) / h
-        let ay = (V[j + 1] - prev[j + 1]) / h
-        let az = (V[j + 2] - prev[j + 2]) / h + 3
-        const al = ax * ux + ay * uy + az * uz
-        ax -= al * ux
-        ay -= al * uy
-        az -= al * uz
-        const l = Math.hypot(ax, ay, az) || 1
-        back[j] += (ax / l - back[j]) * e
-        back[j + 1] += (ay / l - back[j + 1]) * e
-        back[j + 2] += (az / l - back[j + 2]) * e
-        prev[j] = V[j]
-        prev[j + 1] = V[j + 1]
-        prev[j + 2] = V[j + 2]
-      }
+      // heading.
+      flock.bank(prev, back, h, 3)
       // A thinned school is made up by small schools swimming in from
       // the blue while no predator dashes.
       if (flock.n < SCHOOL && clock > refill && !flock.predators.some(q => q.phase === 'dash' || q.phase === 'plunge')) {
@@ -669,21 +603,15 @@
   function create (canvas) {
     const Finish = root.VizFinish || null
     const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
-    const cpu = c => c.getContext('2d', { willReadFrequently: true })
-    const layer = document.createElement('canvas')
-    const main = cpu(layer)
+    const [layer, main] = cpuCanvas()
     let g = main
     // The far half of the water, drawn at half the pane's size and
     // scaled up, so far fish are softer than near ones. All offscreen
     // buffers use CPU backing so compositing never triggers GPU readback.
-    const far = document.createElement('canvas')
-    const gf = cpu(far)
+    const [far, gf] = cpuCanvas()
     // The water behind it all, smooth, drawn at half size too.
-    const bk = document.createElement('canvas')
-    const gb = cpu(bk)
-    const tex = document.createElement('canvas')
-    tex.width = tex.height = TEX
-    const gt = cpu(tex)
+    const [bk, gb] = cpuCanvas()
+    const [tex, gt] = cpuCanvas(TEX)
     const vignette = Finish ? new Finish.Vignette(0.36, 0.34, '2, 16, 36') : null
     const img = gt.createImageData(TEX, TEX)
     const field = new Float32Array(TEX * TEX)
@@ -784,15 +712,7 @@
       }
       for (const e of synth.since(mark)) W.react(e)
       const L = synth.level
-      // The clock: a little faster while busy, slowed nearly to a stop
-      // as the session idles.
-      const speed = (0.8 + 0.2 * Math.min(1, L.bass) + 0.2 * L.busy) * (1 - 0.8 * L.idle)
-      let left = Math.min(0.25, speed * dt)
-      while (left > 1e-9) {
-        const hh = Math.min(RULE.substep, left)
-        W.advance(hh, L)
-        left -= hh
-      }
+      F.tick(W, L, dt, RULE.substep)
       time += dt
       chop += dt * (0.5 + 1.5 * Math.min(1, L.treble))
       // The light: full while the session works, dimming toward dusk as
@@ -1014,13 +934,10 @@
       return c
     })()
     const glintSp = (() => {
-      const c = document.createElement('canvas')
-      c.width = c.height = 24
-      const gg = c.getContext('2d', { willReadFrequently: true })
-      const gr = gg.createRadialGradient(12, 12, 0, 12, 12, 11)
-      gr.addColorStop(0, 'rgba(255, 255, 255, 1)')
-      gr.addColorStop(0.28, 'rgba(218, 248, 255, 0.72)')
-      gr.addColorStop(1, 'rgba(155, 225, 255, 0)')
+      const [c, gg] = cpuCanvas(24)
+      const gr = colorStops(gg.createRadialGradient(12, 12, 0, 12, 12, 11), [
+        [0, 'rgba(255, 255, 255, 1)'], [0.28, 'rgba(218, 248, 255, 0.72)'], [1, 'rgba(155, 225, 255, 0)']
+      ])
       gg.fillStyle = gr
       gg.fillRect(0, 0, 24, 24)
       gg.strokeStyle = 'rgba(255, 255, 255, 0.85)'
@@ -1059,10 +976,7 @@
         g.fill()
         // Slender trailing manta whip tail
         g.lineWidth = Math.max(0.8, sc * 0.025)
-        g.beginPath()
-        g.moveTo(PX, PY + sc * 0.16)
-        g.quadraticCurveTo(PX + sc * 0.06 * Math.sin(time + m), PY + sc * 0.44, PX - sc * 0.05 * Math.sin(time + m), PY + sc * 0.68)
-        g.stroke()
+        stroke(g, PX, PY + sc * 0.16, PX - sc * 0.05 * Math.sin(time + m), PY + sc * 0.68, PX + sc * 0.06 * Math.sin(time + m), PY + sc * 0.44)
       }
 
       g.globalCompositeOperation = 'lighter'
@@ -1136,14 +1050,10 @@
         g.save()
         g.translate(PX, PY)
         g.scale(1.18, 0.72)
-        const sh = g.createRadialGradient(0, 0, 0, 0, 0, sr)
-        sh.addColorStop(0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`)
-        sh.addColorStop(0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`)
-        sh.addColorStop(1, 'rgba(6, 26, 48, 0)')
-        g.fillStyle = sh
-        g.beginPath()
-        g.arc(0, 0, sr, 0, TAU)
-        g.fill()
+        const sh = colorStops(g.createRadialGradient(0, 0, 0, 0, 0, sr), [
+          [0, `rgba(4, 18, 36, ${(0.17 * light).toFixed(3)})`], [0.55, `rgba(6, 26, 48, ${(0.07 * light).toFixed(3)})`], [1, 'rgba(6, 26, 48, 0)']
+        ])
+        disc(g, 0, 0, sr, sh)
         g.restore()
       }
       const P = flock.pos
@@ -1438,19 +1348,11 @@
       const b = pt(0.6, 0, N3, 0.08)
       let fill = rgb(mix(topC, belC, 0.5))
       if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 1.5) {
-        const gr = fg.createLinearGradient(a[0], a[1], b[0], b[1])
-        gr.addColorStop(0, rgb(topC))
-        gr.addColorStop(1, rgb(belC))
+        const gr = colorStops(fg.createLinearGradient(a[0], a[1], b[0], b[1]), [[0, rgb(topC)], [1, rgb(belC)]])
         fill = gr
       }
       fg.fillStyle = rgb(topC)
-      for (const f of fins) {
-        fg.beginPath()
-        fg.moveTo(f[0][0], f[0][1])
-        for (const v of f.slice(1)) fg.lineTo(v[0], v[1])
-        fg.closePath()
-        fg.fill()
-      }
+      for (const f of fins) fillPoly(fg, f)
       fg.fillStyle = fill
       fg.beginPath()
       fg.moveTo(top[0][0], top[0][1])
@@ -1468,10 +1370,7 @@
         fg.stroke()
         const eye = pt(0.84, 0.02, W3, 0.015)
         if (eye && d < 17) {
-          fg.fillStyle = `rgba(8, 16, 24, ${(0.85 * (1 - fog)).toFixed(3)})`
-          fg.beginPath()
-          fg.arc(eye[0], eye[1], Math.max(1.0, 0.014 * Ln * fo / d), 0, TAU)
-          fg.fill()
+          disc(fg, eye[0], eye[1], Math.max(1.0, 0.014 * Ln * fo / d), `rgba(8, 16, 24, ${(0.85 * (1 - fog)).toFixed(3)})`)
         }
       }
       if (q.kind === 'sailfish') {
@@ -1480,10 +1379,7 @@
         if (t && n) {
           fg.strokeStyle = rgb(topC)
           fg.lineWidth = Math.max(1, 0.012 * Ln * fo / d)
-          fg.beginPath()
-          fg.moveTo(t[0], t[1])
-          fg.lineTo(n[0], n[1])
-          fg.stroke()
+          stroke(fg, t[0], t[1], n[0], n[1])
           // Its bars, lit in the dash.
           if (q.sail > 0.3) {
             fg.strokeStyle = `rgba(120, 190, 255, ${0.5 * q.sail * (1 - fog)})`

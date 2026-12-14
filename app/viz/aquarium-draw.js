@@ -20,6 +20,7 @@
   const A = node ? require('./aquarium') : root.VizAquarium
   const F = node ? require('./flock') : root.VizFlock
   const E = node ? require('./aquarium-eco') : root.VizAquariumEco
+  const { colorStops } = node ? require('./finish') : root.VizFinish
   const TAU = Math.PI * 2
   const PAPER = '#f5eddb'
   const SEPIA = '#4a3322'
@@ -1069,8 +1070,8 @@
     g = mk[1]
     g.filter = blur(2.2); g.fillStyle = '#000'; g.beginPath(); sm(mp, true); g.fill(); g.filter = 'none'
     g.globalCompositeOperation = 'destination-out'
-    let gr = g.createLinearGradient(X0, 0, X0 + 100, 0); gr.addColorStop(0, 'rgba(0,0,0,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, X0 + 100, LH)
-    gr = g.createLinearGradient(LW - X0, 0, LW - X0 - 100, 0); gr.addColorStop(0, 'rgba(0,0,0,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(LW - X0 - 100, 0, X0 + 100, LH)
+    let gr = colorStops(g.createLinearGradient(X0, 0, X0 + 100, 0), [[0, 'rgba(0,0,0,0.8)'], [1, 'rgba(0,0,0,0)']]); g.fillStyle = gr; g.fillRect(0, 0, X0 + 100, LH)
+    gr = colorStops(g.createLinearGradient(LW - X0, 0, LW - X0 - 100, 0), [[0, 'rgba(0,0,0,0.8)'], [1, 'rgba(0,0,0,0)']]); g.fillStyle = gr; g.fillRect(LW - X0 - 100, 0, X0 + 100, LH)
     const applyMask = () => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.globalAlpha = 1; g.drawImage(mask, 0, 0); g.restore() }
     // the water's shape in one colour, for the stain and the haze
     const tintOf = col => { const k = pageCanvas(); g = k[1]; g.beginPath(); g.moveTo(0, WL); g.lineTo(LW, WL); for (let x = LW; x >= 0; x -= 8) g.lineTo(x, GB(x) + 1); g.closePath(); g.fillStyle = col; g.fill(); applyMask(); return k[0] }
@@ -1081,10 +1082,10 @@
     const lk = pageCanvas(), Lc = lk[0]
     g = lk[1]
     g.save(); g.beginPath(); g.moveTo(0, WL); g.lineTo(LW, WL); for (let x = LW; x >= 0; x -= 8) g.lineTo(x, GB(x) + 1); g.closePath(); g.clip()
-    gr = g.createLinearGradient(0, WL, 0, Z0 + 20); gr.addColorStop(0, '#e2f0e6'); gr.addColorStop(0.4, '#c2dfd6'); gr.addColorStop(1, '#86bab6'); g.fillStyle = gr; g.fillRect(0, 0, LW, LH)
+    gr = colorStops(g.createLinearGradient(0, WL, 0, Z0 + 20), [[0, '#e2f0e6'], [0.4, '#c2dfd6'], [1, '#86bab6']]); g.fillStyle = gr; g.fillRect(0, 0, LW, LH)
     for (let i = 0; i < 50; i++) {
       const x = R() * LW, y = WL + R() * (Z0 - WL), r = 40 + R() * 110, dark = R() < 0.55
-      const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, dark ? 'rgba(70,140,146,0.2)' : 'rgba(0,0,0,0.2)'); rg.addColorStop(1, dark ? 'rgba(70,140,146,0)' : 'rgba(0,0,0,0)')
+      const rg = colorStops(g.createRadialGradient(x, y, 0, x, y, r), [[0, dark ? 'rgba(70,140,146,0.2)' : 'rgba(0,0,0,0.2)'], [1, dark ? 'rgba(70,140,146,0)' : 'rgba(0,0,0,0)']])
       g.globalCompositeOperation = dark ? 'source-over' : 'destination-out'; g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r)
     }
     g.globalCompositeOperation = 'source-over'
@@ -1131,13 +1132,13 @@
     g.strokeStyle = 'rgba(204,180,126,0.6)'; g.beginPath(); for (let x = -10; x <= LW + 10; x += 10) g.lineTo(x, GB(x) + 6); g.stroke()
     g.strokeStyle = 'rgba(247,238,210,0.75)'; g.beginPath(); for (let x = -10; x <= LW + 10; x += 10) g.lineTo(x, GB(x) + BAND - 6); g.stroke()
     g.filter = 'none'
-    for (let i = 0; i < 26; i++) { const x = R() * LW, y = GB(x) + R() * BAND, r = 30 + R() * 60; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(170,130,80,0.2)'); rg.addColorStop(1, 'rgba(170,130,80,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
+    for (let i = 0; i < 26; i++) { const x = R() * LW, y = GB(x) + R() * BAND, r = 30 + R() * 60; const rg = colorStops(g.createRadialGradient(x, y, 0, x, y, r), [[0, 'rgba(170,130,80,0.2)'], [1, 'rgba(170,130,80,0)']]); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
     g.fillStyle = 'rgba(120,96,70,0.28)'; g.filter = blur(3); g.beginPath(); for (let x = 0; x <= LW; x += 6) g.lineTo(x, GB(x) + 2); for (let x = LW; x >= 0; x -= 6) g.lineTo(x, GB(x) - 8); g.fill(); g.filter = 'none'
     for (let i = 0; i < 2600; i++) { const x = R() * LW, y = GB(x) + BAND * Math.pow(R(), 1.2); dot(x, y, 0.25 + R() * 0.5, i % 5 ? '#7a5a34' : '#3a2c20', 0.2 + R() * 0.35) }
     for (let i = 0; i < 70; i++) { const x = R() * LW, y = GB(x) + 4 + (BAND - 8) * R(), b = blob(x, y, 1.2 + R() * 2, 0.8 + R() * 1.2, 7, R, 0.3); g.globalAlpha = 0.6; g.fillStyle = i % 3 ? '#cdb992' : '#b49a82'; g.beginPath(); sm(b, true); g.fill(); g.globalAlpha = 1; ink(b, 0.35, SEPIA, { closed: true, a: 0.5 }) }
     // mulm in the hollow where the cories sift
     const mx0 = X(36), mx1 = X(54), my = x => floorAt(x, 7)
-    for (let i = 0; i < 9; i++) { const x = lerp(mx0, mx1, R()), y = my(x) + (R() - 0.5) * 18, r = 10 + R() * 18; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(96,66,36,0.28)'); rg.addColorStop(1, 'rgba(96,66,36,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
+    for (let i = 0; i < 9; i++) { const x = lerp(mx0, mx1, R()), y = my(x) + (R() - 0.5) * 18, r = 10 + R() * 18; const rg = colorStops(g.createRadialGradient(x, y, 0, x, y, r), [[0, 'rgba(96,66,36,0.28)'], [1, 'rgba(96,66,36,0)']]); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
     for (let i = 0; i < 260; i++) { const x = lerp(mx0, mx1, R()); dot(x, my(x) + (R() + R() - 1) * 13, 0.4 + R() * 1.1, i % 3 ? '#6a4626' : '#3a2616', 0.3 + R() * 0.3) }
     g.strokeStyle = '#5a3a20'; g.lineWidth = pen(0.4); g.globalAlpha = 0.5; g.beginPath(); for (let i = 0; i < 40; i++) { const x = lerp(mx0, mx1, R()), y = my(x) + (R() - 0.5) * 20; g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 6, y + (R() - 0.5) * 3) } g.stroke(); g.globalAlpha = 1
     g.restore()
@@ -1149,9 +1150,9 @@
     g.fillStyle = PAPER; g.fillRect(0, 0, cw, ch)
     g.setTransform(sc, 0, 0, sc, ox, oy)
     const lx = -ox / sc, ly = -oy / sc, lwid = cw / sc, lhei = ch / sc
-    for (let i = 0; i < 30; i++) { const x = lx + R() * lwid, y = ly + R() * lhei, r = 80 + R() * 200; const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, i % 2 ? 'rgba(214,190,150,0.10)' : 'rgba(255,252,240,0.25)'); rg.addColorStop(1, i % 2 ? 'rgba(214,190,150,0)' : 'rgba(255,252,240,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
+    for (let i = 0; i < 30; i++) { const x = lx + R() * lwid, y = ly + R() * lhei, r = 80 + R() * 200; const rg = colorStops(g.createRadialGradient(x, y, 0, x, y, r), [[0, i % 2 ? 'rgba(214,190,150,0.10)' : 'rgba(255,252,240,0.25)'], [1, i % 2 ? 'rgba(214,190,150,0)' : 'rgba(255,252,240,0)']]); g.fillStyle = rg; g.fillRect(x - r, y - r, 2 * r, 2 * r) }
     g.globalCompositeOperation = 'multiply'
-    const rg = g.createRadialGradient(LIGHT.x, LIGHT.y + 10, 10, LIGHT.x, LIGHT.y + 10, 360); rg.addColorStop(0, 'rgba(250,210,120,0.6)'); rg.addColorStop(0.3, 'rgba(250,222,156,0.22)'); rg.addColorStop(1, 'rgba(250,222,156,0)'); g.fillStyle = rg; g.fillRect(lx, ly, lwid, 330 - ly)
+    const rg = colorStops(g.createRadialGradient(LIGHT.x, LIGHT.y + 10, 10, LIGHT.x, LIGHT.y + 10, 360), [[0, 'rgba(250,210,120,0.6)'], [0.3, 'rgba(250,222,156,0.22)'], [1, 'rgba(250,222,156,0)']]); g.fillStyle = rg; g.fillRect(lx, ly, lwid, 330 - ly)
     g.globalCompositeOperation = 'source-over'
     // the tank: rim, glass edges, floor
     const Rk = rng(8), xl = X0 - 4, xr = LW - X0 + 4
@@ -1183,7 +1184,7 @@
     g.beginPath(); g.moveTo(0, GF(0)); for (let x = 0; x <= LW; x += 6) g.lineTo(x, GF(x)); g.lineTo(LW, yb); g.lineTo(0, yb); g.closePath(); g.fillStyle = '#ead9ae'; g.fill()
     for (let i = 0; i < 800; i++) { const x = Rx() * LW; dot(x, GF(x) + 1 + Rx() * (cap(x) + 1), 0.3 + Rx() * 0.5, i % 4 ? '#8a6a3e' : '#4a382a', 0.25 + Rx() * 0.3) }
     g.beginPath(); g.moveTo(0, ys(0)); for (let x = 0; x <= LW; x += 4) g.lineTo(x, ys(x) + (Rx() - 0.5) * 1.6); g.lineTo(LW, yb); g.lineTo(0, yb); g.closePath()
-    gr = g.createLinearGradient(0, GF(X(12)), 0, yb); gr.addColorStop(0, '#6a5238'); gr.addColorStop(1, '#3c2c20'); g.fillStyle = gr; g.fill()
+    gr = colorStops(g.createLinearGradient(0, GF(X(12)), 0, yb), [[0, '#6a5238'], [1, '#3c2c20']]); g.fillStyle = gr; g.fill()
     g.save(); g.clip()
     const deep = x => lerp(ys(x), yb, Rx())
     for (let i = 0; i < 70; i++) { const x = Rx() * LW, b = blob(x, deep(x), 8 + Rx() * 22, 3 + Rx() * 7, 9, Rx, 0.5); g.globalAlpha = 0.3; g.fillStyle = i % 2 ? '#2a1c14' : '#86623c'; g.beginPath(); sm(b, true); g.fill() }
@@ -1558,8 +1559,7 @@
       g.globalAlpha = 1
       g.fillStyle = PAPER
       g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill()
-      const rg = g.createRadialGradient(cx - 14, cy - 10, 6, cx, cy, r)
-      rg.addColorStop(0, 'rgba(176,214,202,0.5)'); rg.addColorStop(0.7, 'rgba(150,200,192,0.28)'); rg.addColorStop(1, 'rgba(150,200,192,0)')
+      const rg = colorStops(g.createRadialGradient(cx - 14, cy - 10, 6, cx, cy, r), [[0, 'rgba(176,214,202,0.5)'], [0.7, 'rgba(150,200,192,0.28)'], [1, 'rgba(150,200,192,0)']])
       g.fillStyle = rg
       g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill()
       g.save()
@@ -1660,15 +1660,7 @@
       const now = new Date()
       night = Math.max(clamp(S.idle, 0, 1), (1 - E.lamp(now.getHours() + now.getMinutes() / 60)) * (1 - 0.7 * clamp(S.busy, 0, 1)))
       const L = { bass: S.bass, treble: S.treble, busy: S.busy, idle: S.idle, night }
-      // The clock, as Bait ball's: a little faster while busy, slowed
-      // nearly to a stop as the session idles.
-      const speed = (0.8 + 0.2 * Math.min(1, L.bass) + 0.2 * L.busy) * (1 - 0.8 * S.idle)
-      let left = Math.min(0.25, speed * dt)
-      while (left > 1e-9) {
-        const hh = Math.min(A.RULE.substep, left)
-        W.advance(hh, L)
-        left -= hh
-      }
+      const speed = F.tick(W, L, dt, A.RULE.substep)
       time += dt
       // A press held still is a finger at the glass.
       if (press && !press.held && time - press.t0 > 0.3) {
@@ -2007,10 +1999,9 @@
       const dusk = clamp(night, 0, 1)
       if (dusk > 0.01) {
         const r = 300
-        const rg = g.createRadialGradient(LIGHT.x, LIGHT.y + 10, 10, LIGHT.x, LIGHT.y + 10, r)
-        rg.addColorStop(0, 'rgba(236,232,222,' + (0.9 * dusk) + ')')
-        rg.addColorStop(0.45, 'rgba(236,232,222,' + (0.5 * dusk) + ')')
-        rg.addColorStop(1, 'rgba(236,232,222,0)')
+        const rg = colorStops(g.createRadialGradient(LIGHT.x, LIGHT.y + 10, 10, LIGHT.x, LIGHT.y + 10, r), [
+          [0, 'rgba(236,232,222,' + (0.9 * dusk) + ')'], [0.45, 'rgba(236,232,222,' + (0.5 * dusk) + ')'], [1, 'rgba(236,232,222,0)']
+        ])
         g.fillStyle = rg
         g.fillRect(LIGHT.x - r, LIGHT.y - r, 2 * r, 2 * r + 20)
       }

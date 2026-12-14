@@ -311,17 +311,8 @@
     }
   }
 
-  // A seeded generator in [0, 1): mulberry32.
-  function rng (seed) {
-    let a = seed >>> 0
-    return () => {
-      a = (a + 0x6D2B79F5) >>> 0
-      let t = a
-      t = Math.imul(t ^ (t >>> 15), t | 1)
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-  }
+  // A seeded generator in [0, 1) (finish.js).
+  const rng = (typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish).mulberry32
 
   const FAMILIES = ['slits', 'grating', 'discs', 'cavity', 'blocks', 'wells']
 
@@ -446,8 +437,7 @@
     const F = root.VizFinish
     const useCpu = !!(F && F.hasDoc())
     const out = canvas.getContext('2d', useCpu ? { alpha: false } : undefined)
-    const layer = document.createElement('canvas')
-    const g = layer.getContext('2d', { willReadFrequently: true })
+    const [layer, g] = F.cpuCanvas()
     // 2x zero-padded spectral FFT upsampling (128x64 -> 256x128) for razor-sharp
     // quantum interference fringes with zero staircase pixelation.
     const UX = NX * 2
@@ -465,8 +455,7 @@
     const planX2 = plan(UX)
     const planY2 = plan(UY)
     // Cached pane-resolution optical glass barriers & glowing amethyst wells
-    const wallCan = document.createElement('canvas')
-    const wallG = wallCan.getContext('2d', { willReadFrequently: true })
+    const [wallCan, wallG] = F.cpuCanvas()
     let wallKey = ''
     const bloom = useCpu ? new F.Bloom(4) : null
     const sparkHot = useCpu ? F.radialGlow(24, 210, 255, 232, true) : null
@@ -885,9 +874,7 @@
 
         // Refined dark-slate optical bench surround
         g.setTransform(1, 0, 0, 1, 0, 0)
-        const bench = g.createLinearGradient(0, 0, 0, h)
-        bench.addColorStop(0, '#070b14')
-        bench.addColorStop(1, '#04060c')
+        const bench = F.colorStops(g.createLinearGradient(0, 0, 0, h), [[0, '#070b14'], [1, '#04060c']])
         g.fillStyle = bench
         g.fillRect(0, 0, w, h)
 
@@ -945,9 +932,7 @@
         }
         g.lineTo(SCREEN, NY)
         g.closePath()
-        const hGrad = g.createLinearGradient(SCREEN, 0, NX, 0)
-        hGrad.addColorStop(0, 'rgba(72, 215, 175, 0.16)')
-        hGrad.addColorStop(1, 'rgba(165, 255, 224, 0.68)')
+        const hGrad = F.colorStops(g.createLinearGradient(SCREEN, 0, NX, 0), [[0, 'rgba(72, 215, 175, 0.16)'], [1, 'rgba(165, 255, 224, 0.68)']])
         g.fillStyle = hGrad
         g.fill()
         g.strokeStyle = 'rgba(195, 255, 232, 0.85)'

@@ -176,8 +176,7 @@
 
   function create (canvas) {
     const out = canvas.getContext('2d', { alpha: false })
-    const buf = document.createElement('canvas')
-    const bg = buf.getContext('2d', { willReadFrequently: true })
+    const [buf, bg] = F.cpuCanvas()
     let layer = null
     let mistFar = null
     let mistNear = null
