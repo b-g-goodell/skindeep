@@ -1584,6 +1584,43 @@
       }
     }
 
+    // Grain d on slice L: a streak along its motion on screen when it is
+    // hot and moving, else a square of the batch.
+    function drawGrain (L, d, dim) {
+      const c = L.g
+      const heat = d.heat
+      const [hue, sat, light] = hot(d.hue, 70, 75, Math.floor(heat * 12 + d.off) / 12)
+      const fog = Math.max(0.5, Math.min(1.1, 1.3 - 0.5 * d.pd / V.D))
+      const a = (0.55 + 0.45 * heat) * dim * fog * d.lum
+      const s = 1.2 + 1.3 * heat
+      const col = style(shift(hue, d.g), sat, light, 1)
+      // Relativistic velocity-aligned orbital streaks for hot accretion grains (skipped when staged)
+      if (!staged && heat > 0.16) {
+        const svx = (d.vx * V.r[0] + d.vy * V.r[1] + d.vz * V.r[2]) * d.pk
+        const svy = -(d.vx * V.u[0] + d.vy * V.u[1] + d.vz * V.u[2]) * d.pk
+        const sl = Math.hypot(svx, svy)
+        if (sl > 0.35) {
+          const span = Math.min(7.5, sl * (0.42 + 0.55 * heat))
+          const ux = (svx / sl) * span
+          const uy = (svy / sl) * span
+          paint('dust', L, d.pd)
+          c.strokeStyle = col
+          c.globalAlpha = Math.min(1, a * 0.72)
+          c.lineWidth = Math.max(0.9, s * 0.78)
+          c.lineCap = 'round'
+          c.beginPath()
+          c.moveTo(d.px - ux, d.py - uy)
+          c.lineTo(d.px + ux * 0.5, d.py + uy * 0.5)
+          c.stroke()
+          c.globalAlpha = 1
+          mark(L, d.px - Math.abs(ux) - s, d.py - Math.abs(uy) - s, d.px + Math.abs(ux) + s, d.py + Math.abs(uy) + s)
+          return
+        }
+      }
+      rect(L, col, a, d.px, d.py, s, d.pd, (d.off + 0.618034) % 1)
+      mark(L, d.px - s, d.py - s, d.px + s, d.py + s)
+    }
+
     // The glow's and the disc's radius of body b on screen.
     function reach (b) {
       const r = Math.max(1.5, b.r * b.pk * (b.star ? 1 : 1.4))
@@ -1954,39 +1991,7 @@
         if (!L.ws) continue
         const c = L.g
         c.globalCompositeOperation = 'lighter'
-        for (const d of L.dust) {
-          const heat = d.heat
-          const [hue, sat, light] = hot(d.hue, 70, 75, Math.floor(heat * 12 + d.off) / 12)
-          const fog = Math.max(0.5, Math.min(1.1, 1.3 - 0.5 * d.pd / V.D))
-          const a = (0.55 + 0.45 * heat) * dim * fog * d.lum
-          const s = 1.2 + 1.3 * heat
-          const col = style(shift(hue, d.g), sat, light, 1)
-          // Relativistic velocity-aligned orbital streaks for hot accretion grains (skipped when staged)
-          if (!staged && heat > 0.16) {
-            const svx = (d.vx * V.r[0] + d.vy * V.r[1] + d.vz * V.r[2]) * d.pk
-            const svy = -(d.vx * V.u[0] + d.vy * V.u[1] + d.vz * V.u[2]) * d.pk
-            const sl = Math.hypot(svx, svy)
-            if (sl > 0.35) {
-              const span = Math.min(7.5, sl * (0.42 + 0.55 * heat))
-              const ux = (svx / sl) * span
-              const uy = (svy / sl) * span
-              paint('dust', L, d.pd)
-              c.strokeStyle = col
-              c.globalAlpha = Math.min(1, a * 0.72)
-              c.lineWidth = Math.max(0.9, s * 0.78)
-              c.lineCap = 'round'
-              c.beginPath()
-              c.moveTo(d.px - ux, d.py - uy)
-              c.lineTo(d.px + ux * 0.5, d.py + uy * 0.5)
-              c.stroke()
-              c.globalAlpha = 1
-              mark(L, d.px - Math.abs(ux) - s, d.py - Math.abs(uy) - s, d.px + Math.abs(ux) + s, d.py + Math.abs(uy) + s)
-              continue
-            }
-          }
-          rect(L, col, a, d.px, d.py, s, d.pd, (d.off + 0.618034) % 1)
-          mark(L, d.px - s, d.py - s, d.px + s, d.py + s)
-        }
+        for (const d of L.dust) drawGrain(L, d, dim)
         flush(L)
         c.globalCompositeOperation = 'source-over'
         for (const b of L.bodies) drawBody(L, b, dim)
@@ -2065,6 +2070,15 @@
     // to the pane, under the pane's label. When presenting live (un-staged)
     // to the pane, add optical bloom and subtle anti-banding grain.
     function present (c, img, kt) {
+      // Context d reset and the frame drawn on it, kt of the frame's
+      // pixels to one of the pane's.
+      const upscale = d => {
+        d.setTransform(1, 0, 0, 1, 0, 0)
+        d.globalCompositeOperation = 'source-over'
+        d.globalAlpha = 1
+        d.imageSmoothingEnabled = true
+        d.drawImage(frame, 0, 0, img.width, img.height, 0, 0, img.width / kt, img.height / kt)
+      }
       if (frame.width !== img.width || frame.height !== img.height) {
         frame.width = img.width
         frame.height = img.height
@@ -2082,11 +2096,7 @@
           post.width = w
           post.height = h
         }
-        pg.setTransform(1, 0, 0, 1, 0, 0)
-        pg.globalCompositeOperation = 'source-over'
-        pg.globalAlpha = 1
-        pg.imageSmoothingEnabled = true
-        pg.drawImage(frame, 0, 0, img.width, img.height, 0, 0, img.width / kt, img.height / kt)
+        upscale(pg)
         if (!staged) {
           const isSmoke = env && env.waves && env.waves() === 'smoke'
           bloom.apply(pg, frame, w, h, { threshold: 1, strength: isSmoke ? 0.24 : 0.46, tight: 0.45, wide: 0.65 })
@@ -2099,11 +2109,7 @@
         c.drawImage(post, 0, 0)
         return
       }
-      c.setTransform(1, 0, 0, 1, 0, 0)
-      c.globalCompositeOperation = 'source-over'
-      c.globalAlpha = 1
-      c.imageSmoothingEnabled = true
-      c.drawImage(frame, 0, 0, img.width, img.height, 0, 0, img.width / kt, img.height / kt)
+      upscale(c)
       W.label(c, canvas.width, env && env.text ? env.text() : 1, gk)
     }
 
@@ -2326,6 +2332,103 @@
       return { apart: most, adv }
     }
 
+    // The simulation a frame on: the events evs, the holes' evaporation
+    // by synth's quiet seconds and their spin by its activity, then the
+    // steps of the frame's dt s, and the mergers, swallowings and losses
+    // they bring. A staged scene stands still.
+    function advance (synth, evs, dt) {
+      const L = synth.level
+      // Too few bodies: the seed again, but not while idle, when the
+      // holes evaporate and none may come back until the session acts.
+      if (bodies.length < 2 && !staged && (evs.length || L.idle < 0.5)) seed()
+      for (const e of evs) if (!staged) react(e)
+      // The holes evaporate by the idle seconds since the last frame,
+      // counted from the spell's start, so a frame stalled or a window
+      // closed loses none of them.
+      if (!staged) {
+        const e = quietTime(synth.quiet || 0)
+        shrink(e >= spent ? e - spent : e)
+        spent = e
+      }
+      if (!staged) up = spinStep(up, activity(L), dt)
+      for (const b of bodies) if (b.hole) spin(b, up)
+      // Simulation time per second: the clock, as in the Gravity mode.
+      const speed = (6 + 30 * Math.min(1, L.bass) + 14 * L.busy + 10 * L.treble) * (1 - 0.9 * L.idle)
+      let left = staged ? 0 : Math.min(speed * dt, 60 * H)
+      adv = left
+      const bursts = []
+      const eaten = []
+      while (left > 0) {
+        const hh = Math.min(H, left)
+        const r = step(bodies, hh)
+        for (const m of r.merged) bursts.push(m)
+        for (const m of r.swallowed) eaten.push(m)
+        for (const [o, n] of fall(dust, bodies, hh)) {
+          o.flash = Math.min(1, o.flash + 0.03 * n)
+          swallowed += n
+        }
+        feed(hh)
+        left -= hh
+        clock += hh
+        const c0 = anchor(bodies) || REST
+        for (const b of bodies) track(b, clock, c0)
+        // After the step: a body merged or swallowed in it carries its
+        // last acceleration for one sample, and the pair's end leaves
+        // as a front.
+        watch.sample(clock, field.sample(clock, bodies))
+      }
+      for (const m of bursts) flares.push({ x: m.x, y: m.y, z: m.z, t: clock, r: 6 + 2 * Math.cbrt(m.m) })
+      if (bursts.length || eaten.length) recentre()
+      for (const m of eaten) {
+        m.hole.flash = 1
+        swallowed++
+      }
+      bodies = bodies.filter(b => b.star || b.hole || len(b.x, b.y, b.z) < VIEW * 4)
+      dust = dust.filter(d => !d.gone && len(d.x, d.y, d.z) < VIEW * 2 && bodies.every(b => b.hole || (b.x - d.x) ** 2 + (b.y - d.y) ** 2 + (b.z - d.z) ** 2 > b.r * b.r))
+      for (const b of bodies) b.flash *= Math.exp(-dt / 0.6)
+    }
+
+    // The holes, for the heat, and the bodies and grains on screen this
+    // frame: their places, depths and scales, unlensed, as the trace
+    // reads them, their heat and the shift of their light.
+    function locate () {
+      const holes = []
+      for (const b of bodies) if (b.hole) holes.push({ b, s: rs(b.m) })
+      // The shift's frame: the view's centre's, which carries the
+      // camera (decision 0015, 2026-10-18).
+      const c1 = anchor(bodies)
+      for (let i = 0; i < 3; i++) eye[i] = V.o[i] + V.D * V.e[i]
+      vo[0] = c1 ? c1.vx : 0
+      vo[1] = c1 ? c1.vy : 0
+      vo[2] = c1 ? c1.vz : 0
+      near = holes
+      for (const b of bodies) {
+        project(b.x, b.y, b.z)
+        b.pd = P.d
+        b.on = P.on
+        b.pk = P.k
+        b.px = P.x
+        b.py = P.y
+        b.heat = b.hole ? 0 : heatAt(holes.filter(o => o.b !== b), b.x, b.y, b.z)
+        b.g = b.hole ? 1 : emit(b.x, b.y, b.z, b.vx - vo[0], b.vy - vo[1], b.vz - vo[2])
+      }
+      for (const d of dust) {
+        project(d.x, d.y, d.z)
+        d.pd = P.d
+        d.on = P.on
+        d.px = P.x
+        d.py = P.y
+        d.heat = heatAt(holes, d.x, d.y, d.z)
+        // The shift, in steps of QLN in ln g, so grains of near shifts
+        // share a fill, and the beaming, g^3. A hole's flash brightens
+        // the hot matter about it.
+        const g = emit(d.x, d.y, d.z, d.vx - vo[0], d.vy - vo[1], d.vz - vo[2])
+        d.g = g > 0 ? Math.exp(QLN * Math.round(Math.log(g) / QLN)) : 0
+        const o = hotHole
+        d.lum = d.g * d.g * d.g * (1 + (o ? 1.5 * o.flash * d.heat : 0))
+      }
+    }
+
     seed()
     return {
       draw (synth, dt) {
@@ -2333,56 +2436,7 @@
         const h = canvas.height
         if (w < 4 || h < 4) return
         const L = synth.level
-        const evs = synth.since(since)
-        // Too few bodies: the seed again, but not while idle, when the
-        // holes evaporate and none may come back until the session acts.
-        if (bodies.length < 2 && !staged && (evs.length || L.idle < 0.5)) seed()
-        for (const e of evs) if (!staged) react(e)
-        // The holes evaporate by the idle seconds since the last frame,
-        // counted from the spell's start, so a frame stalled or a window
-        // closed loses none of them.
-        if (!staged) {
-          const e = quietTime(synth.quiet || 0)
-          shrink(e >= spent ? e - spent : e)
-          spent = e
-        }
-        if (!staged) up = spinStep(up, activity(L), dt)
-        for (const b of bodies) if (b.hole) spin(b, up)
-        // Simulation time per second: the clock, as in the Gravity mode.
-        const speed = (6 + 30 * Math.min(1, L.bass) + 14 * L.busy + 10 * L.treble) * (1 - 0.9 * L.idle)
-        let left = staged ? 0 : Math.min(speed * dt, 60 * H)
-        adv = left
-        const bursts = []
-        const eaten = []
-        while (left > 0) {
-          const hh = Math.min(H, left)
-          const r = step(bodies, hh)
-          for (const m of r.merged) bursts.push(m)
-          for (const m of r.swallowed) eaten.push(m)
-          for (const [o, n] of fall(dust, bodies, hh)) {
-            o.flash = Math.min(1, o.flash + 0.03 * n)
-            swallowed += n
-          }
-          feed(hh)
-          left -= hh
-          clock += hh
-          const c0 = anchor(bodies) || REST
-          for (const b of bodies) track(b, clock, c0)
-          // After the step: a body merged or swallowed in it carries its
-          // last acceleration for one sample, and the pair's end leaves
-          // as a front.
-          watch.sample(clock, field.sample(clock, bodies))
-        }
-        for (const m of bursts) flares.push({ x: m.x, y: m.y, z: m.z, t: clock, r: 6 + 2 * Math.cbrt(m.m) })
-        if (bursts.length || eaten.length) recentre()
-        for (const m of eaten) {
-          m.hole.flash = 1
-          swallowed++
-        }
-        bodies = bodies.filter(b => b.star || b.hole || len(b.x, b.y, b.z) < VIEW * 4)
-        dust = dust.filter(d => !d.gone && len(d.x, d.y, d.z) < VIEW * 2 && bodies.every(b => b.hole || (b.x - d.x) ** 2 + (b.y - d.y) ** 2 + (b.z - d.z) ** 2 > b.r * b.r))
-        for (const b of bodies) b.flash *= Math.exp(-dt / 0.6)
-
+        advance(synth, synth.since(since), dt)
         // The camera turns slowly by itself, unless the pointer turned
         // it in the last 4 s.
         const now = synth.t
@@ -2392,44 +2446,7 @@
         // Trails: long while busy, gone while idle, when time all but
         // stops.
         const keep = staged ? 1 : 1 - 0.85 * L.idle
-        // The holes, for the heat, and the bodies and grains on screen:
-        // their places, depths and scales, unlensed, as the trace reads
-        // them.
-        const holes = []
-        for (const b of bodies) if (b.hole) holes.push({ b, s: rs(b.m) })
-        // The shift's frame: the view's centre's, which carries the
-        // camera (decision 0015, 2026-10-18).
-        const c1 = anchor(bodies)
-        for (let i = 0; i < 3; i++) eye[i] = V.o[i] + V.D * V.e[i]
-        vo[0] = c1 ? c1.vx : 0
-        vo[1] = c1 ? c1.vy : 0
-        vo[2] = c1 ? c1.vz : 0
-        near = holes
-        for (const b of bodies) {
-          project(b.x, b.y, b.z)
-          b.pd = P.d
-          b.on = P.on
-          b.pk = P.k
-          b.px = P.x
-          b.py = P.y
-          b.heat = b.hole ? 0 : heatAt(holes.filter(o => o.b !== b), b.x, b.y, b.z)
-          b.g = b.hole ? 1 : emit(b.x, b.y, b.z, b.vx - vo[0], b.vy - vo[1], b.vz - vo[2])
-        }
-        for (const d of dust) {
-          project(d.x, d.y, d.z)
-          d.pd = P.d
-          d.on = P.on
-          d.px = P.x
-          d.py = P.y
-          d.heat = heatAt(holes, d.x, d.y, d.z)
-          // The shift, in steps of QLN in ln g, so grains of near shifts
-          // share a fill, and the beaming, g^3. A hole's flash brightens
-          // the hot matter about it.
-          const g = emit(d.x, d.y, d.z, d.vx - vo[0], d.vy - vo[1], d.vz - vo[2])
-          d.g = g > 0 ? Math.exp(QLN * Math.round(Math.log(g) / QLN)) : 0
-          const o = hotHole
-          d.lum = d.g * d.g * d.g * (1 + (o ? 1.5 * o.flash * d.heat : 0))
-        }
+        locate()
         flares = flares.filter(f => clock - f.t < 18)
         // The trace's scale: the pixels traced bounded a pane, and a
         // window however it is split.
