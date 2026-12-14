@@ -794,15 +794,8 @@
     P.on = z0 >= NEAR
   }
 
-  // A seeded generator, so every pane shows the same sky.
-  function rng (s) {
-    return () => {
-      s = (s + 0x6d2b79f5) | 0
-      let t = Math.imul(s ^ (s >>> 15), 1 | s)
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-  }
+  // A seeded generator (finish.js), so every pane shows the same sky.
+  const rng = (typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish).mulberry32
 
   // Two unit vectors normal to unit n and to each other.
   function basis (n) {

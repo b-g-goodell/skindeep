@@ -39,6 +39,19 @@
     }
   }
 
+  // A seeded generator of numbers in [0, 1), mulberry32: the same seed
+  // gives the same sequence on every machine.
+  function mulberry32 (seed) {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0
+      let t = a
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
   // Ghost-free stepped exponential fade: accumulates dt until the step
   // exceeds minStep (default 0.045), preventing 8-bit colour rounding
   // stalls while staying frame-rate invariant.
@@ -313,6 +326,7 @@
     makeCanvas,
     ensureCanvas,
     lcg,
+    mulberry32,
     fadeAlpha,
     Bloom,
     Vignette,

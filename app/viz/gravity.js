@@ -114,8 +114,7 @@
     c.height = h
     const g = c.getContext('2d', { willReadFrequently: true })
     g.clearRect(0, 0, w, h)
-    let s = 42197
-    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+    const rnd = F.lcg(42197)
     // Soft diagonal galactic band
     g.save()
     g.translate(w * 0.5, h * 0.5)

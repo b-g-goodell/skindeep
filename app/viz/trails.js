@@ -149,17 +149,8 @@
     }
   }
 
-  // mulberry32: the same seed gives the same sequence on every machine.
-  function rng (seed) {
-    let a = seed >>> 0
-    return () => {
-      a = (a + 0x6d2b79f5) >>> 0
-      let t = a
-      t = Math.imul(t ^ (t >>> 15), t | 1)
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-    }
-  }
+  // A seeded generator in [0, 1) (finish.js).
+  const rng = (typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish).mulberry32
 
   // Sine and cosine from one 1024 entry table. An angle in radians to a
   // table index: the scale, and an offset of whole turns that keeps the
