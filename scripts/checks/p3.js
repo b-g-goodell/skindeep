@@ -1,7 +1,7 @@
 'use strict'
 // Phase 3 live checks. Run under xvfb-run:
 //   node scripts/checks/p3.js OUT widgets|hostile|menu|switching|reload|collision|button|openskin|keys|remember
-const { launch, childPid, openMenu, shot, sleep } = require('../drive.js')
+const { launch, childPid, openMenu, shot, sleep, end } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -11,13 +11,6 @@ const root = path.join(__dirname, '..', '..')
 const fixtures = path.join(root, 'test', 'fixtures', 'skins')
 const fake = path.join(root, 'scripts', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
-
-async function end (app) {
-  const pid = await childPid(app)
-  try { process.kill(-pid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
-}
 
 async function widgets () {
   const { app, win } = await launch([fake], { appArgs: ['--skin', path.join(fixtures, 'all-widgets')], env: { SKINNED_GL: 'swiftshader' } })

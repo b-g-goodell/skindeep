@@ -3,7 +3,7 @@
 // under xvfb-run:
 //   node scripts/checks/reopen.js OUT claude|plain|codex
 // Fakes only: scripts/fake comes first on PATH.
-const { launch, probe, openMenu, chordTab, sleep } = require('../drive.js')
+const { launch, probe, openMenu, chordTab, sleep, check, poll, end, alive } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -19,33 +19,10 @@ const bytesDir = path.join(out, 'bytes')
 for (const d of [codexHome, bytesDir]) fs.mkdirSync(d, { recursive: true })
 const env = { SKINNED_GL: 'swiftshader', PATH: `${fakes}:${process.env.PATH}`, CODEX_HOME: codexHome, SKINNED_CHECK_OUT: bytesDir }
 
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
-
-// get() once ok(value) holds, else after ms the last value seen.
-async function until (get, ok, ms, step = 500) {
-  const t0 = Date.now()
-  let v = await get()
-  while (!ok(v) && Date.now() - t0 < ms) {
-    await sleep(step)
-    v = await get()
-  }
-  return v
-}
-
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
-
 async function start (cmd) {
   const r = await launch(cmd, { appArgs: ['--skin', 'deck', '--no-viz'], env })
   await sleep(3000)
   return r
-}
-
-async function end (app) {
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 const entries = async win => {
@@ -156,27 +133,27 @@ async function codex () {
   const seen = t => t && { argv: t.argv.slice(1), session: session(t), rollout: roll(t), replaying: t.following.replaying, in: t.snapshot['tokens.in'], tools: t.snapshot['tools.total'], alive: alive(t.childPid) }
   const { app, win } = await start([codexFake])
   await chordTab(win)
-  let t = await until(() => tabs(app), t => t.length === 2 && live(t[1]), 30000)
+  let t = await poll(() => tabs(app), t => t.length === 2 && live(t[1]), 30000, 500)
   const b = t[1]
   check(t.length === 2 && live(b), 'want the second codex tab following its rollout', t.map(seen))
   await win.keyboard.press('Control+Shift+W')
-  t = await until(() => tabs(app), t => t.length === 1, 10000)
+  t = await poll(() => tabs(app), t => t.length === 1, 10000, 500)
   check(t.length === 1, 'want the second tab closed', t.map(seen))
   await menu(win, /^Reopen closed tab$/)
-  t = await until(() => tabs(app), t => t.length === 2 && live(t[1]) && !t[1].following.replaying, 30000)
+  t = await poll(() => tabs(app), t => t.length === 2 && live(t[1]) && !t[1].following.replaying, 30000, 500)
   check(t.length === 2 && live(t[1]), 'want the closed tab back, following its rollout', t.map(seen))
   const c = t[1]
   console.log('reopened', JSON.stringify({ argv: c.argv.slice(1), rollout: roll(c), was: roll(b).target }))
   check(c.argv.slice(1).join(' ') === `resume ${session(b)}` && session(c) === session(b) && roll(c).how === 'argv' && roll(c).target === roll(b).target, 'want codex resume <id> on the same rollout', t.map(seen))
   const cFork = (await tabs(app))[1]
   await menu(win, /^Duplicate tab$/)
-  t = await until(() => tabs(app), t => t.length === 3 && live(t[2]) && !t[2].following.replaying, 30000)
+  t = await poll(() => tabs(app), t => t.length === 3 && live(t[2]) && !t[2].following.replaying, 30000, 500)
   check(t.length === 3 && live(t[2]), 'want the duplicate beside the reopened tab, following its rollout', t.map(seen))
   const d = t[2]
   console.log('duplicate', JSON.stringify({ argv: d.argv.slice(1), rollout: roll(d), session: session(d) }))
   check(d.argv.slice(1).join(' ') === `fork ${session(b)}` && roll(d).how === 'forked' && session(d) !== session(b) && roll(d).target !== roll(b).target, 'want codex fork <id> on a new thread\'s rollout', t.map(seen))
   const ended = t => t.length === 3 && t[1].snapshot['tokens.in'] === FINAL && t[2].snapshot['tokens.in'] === FINAL
-  t = await until(() => tabs(app), ended, 90000)
+  t = await poll(() => tabs(app), ended, 90000, 500)
   console.log('replays ended', JSON.stringify({ final: FINAL, tools: TOOLS, before: seen(cFork).tools, original: seen(t[1]), fork: seen(t[2]) }))
   check(ended(t), `want both replays ended at the fixture's last total ${FINAL}`, t.map(seen))
   check(t[2].snapshot['tools.total'] >= cFork.snapshot['tools.total'] + TOOLS && alive(c.childPid), `want the fork's tools to count the history it references plus its own ${TOOLS}, the original running`, { before: seen(cFork), original: seen(t[1]), fork: seen(t[2]) })

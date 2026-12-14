@@ -21,7 +21,7 @@
 // it, and at eight tabs. The window goes to OUT/<skin>-<tag>.png, the
 // strip to OUT/<skin>-<tag>-strip.png and three times as large to
 // OUT/<skin>-<tag>-strip3.png, to look at.
-const { launch, probe, shot, sleep, openDefaultTab } = require('../drive.js')
+const { launch, probe, shot, sleep, openDefaultTab, check, end } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -39,12 +39,6 @@ async function vizOf (app) {
     await sleep(250)
   }
   throw new Error('no viz window')
-}
-
-async function end (app) {
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 // The main renderer's frames and timer lag, and the viz window's frames,
@@ -163,10 +157,6 @@ async function cost (roots) {
 }
 
 const TILE = [960, 1048 / 2 - 37]
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 // Each tab canvas's share of lit pixels off its middle rows, where the
 // done line runs, and on them.

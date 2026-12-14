@@ -2,7 +2,7 @@
 // Phase 5 live check under xvfb-run: node scripts/checks/p5.js OUT [skin] [-- CMD]
 // Frame sequences of the viz window in each mode while CMD (default the
 // replay fake) produces events.
-const { launch, childPid, sleep } = require('../drive.js')
+const { launch, childPid, sleep, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -14,11 +14,7 @@ fs.mkdirSync(out, { recursive: true })
 
 ;(async () => {
   const { app, win } = await launch(cmd, { appArgs: ['--skin', skin], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app)
   if (!viz) throw new Error('no viz window')
   await sleep(3000)
   const focused = await app.evaluate(({ BrowserWindow }) => { const f = BrowserWindow.getFocusedWindow(); return f ? f.getTitle() : null })

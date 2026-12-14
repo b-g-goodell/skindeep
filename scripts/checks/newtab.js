@@ -3,7 +3,7 @@
 //   node scripts/checks/newtab.js OUT profiles|codex|snapshot|antigravity|codemode
 // Fakes only: scripts/fake comes first on PATH, so a bare claude, codex
 // or agy in the chooser runs a fake, never a real CLI.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, shot, sleep, check, end } = require('../drive.js')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -21,10 +21,6 @@ for (const d of [state, lab, work, codexLab]) fs.mkdirSync(d, { recursive: true 
 fs.writeFileSync(path.join(work, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'echo work-line' } }))
 const env = { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state, CLAUDE_CONFIG_DIR: lab, PATH: `${fakes}:${process.env.PATH}` }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
 // A child's own variables, from /proc: this check's children only.
 function environ (pid) {
   const e = {}
@@ -39,12 +35,6 @@ async function start () {
   const r = await launch([claudeFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
   await sleep(2500)
   return r
-}
-
-async function end (app) {
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 // The next folder dialog answers dir.

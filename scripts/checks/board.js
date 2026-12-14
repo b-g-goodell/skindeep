@@ -7,7 +7,7 @@
 // named by a test GIT_CONFIG_GLOBAL, and the sessions are fake claudes
 // this check spawns in its own repositories and ends by their recorded
 // pids. The dashboard also lists the user's real sessions, read only.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, shot, sleep, check, until, end, alive } = require('../drive.js')
 const fs = require('fs')
 const http = require('http')
 const path = require('path')
@@ -27,10 +27,6 @@ const TOKEN = 'test-token-7f3a91c0'
 const DAY = 86400000
 const now = Date.now()
 const iso = t => new Date(t).toISOString()
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 // The fake Gitea of repo a: 60 issues over 20 days, in pages of 50, and
 // every request it got. That of repo c has no login and must get none.
@@ -73,7 +69,6 @@ const wantB = want(ghIssues['gho/ghr'].map(i => ({ closed: i.closedAt && Date.pa
 
 const foreign = []
 let launched = null
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
 
 // A fake claude started outside the app in folder.
 function elsewhere (folder) {
@@ -101,15 +96,6 @@ function holders (dir) {
   }
   walk(dir)
   return hits
-}
-
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
 }
 
 async function menu (win, re) {
@@ -220,9 +206,7 @@ async function main () {
 main().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const y of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (y.childPid) try { process.kill(-y.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 }).finally(() => {
   for (const s of foreign) stop(s)
   setTimeout(() => process.exit(), 500).unref()

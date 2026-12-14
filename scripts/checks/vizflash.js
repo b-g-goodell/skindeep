@@ -47,7 +47,7 @@
 // count: a measurement, which asserts nothing. Frames go to
 // OUT/flash-<scene>.png, where the cells flashed to
 // OUT/flash-<scene>-heat.png, the counts to OUT/flash.json. Fakes only.
-const { launch, sleep } = require('../drive.js')
+const { launch, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -70,10 +70,6 @@ const sets = argv.map((a, i) => a === '--set' ? argv[i + 1].split('=') : null).f
 const measuring = !!(event || light || sets.length || win !== 0.1)
 fs.mkdirSync(out, { recursive: true })
 const errors = []
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 // The mode's source, its clock factors replaced for a measurement.
 function carbonSource () {
@@ -122,14 +118,8 @@ const scenes = [
 
 ;(async () => {
   const { app } = await launch([path.join(__dirname, '..', 'fake', 'claude')], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
   await viz.waitForFunction(() => typeof window.vizState === 'function' && window.VizCanvas && window.VizCanvas.carbon, null, { timeout: 30000 })
   // The counter, and for a measurement the mode with its factors
   // replaced, evaluated in the page as its scripts are.

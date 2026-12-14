@@ -6,7 +6,7 @@
 // ends by their recorded pids, with transcripts it writes where Claude
 // Code keeps them. The menu also lists the user's real sessions: the
 // check reads their rows and opens none of them.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, shot, sleep, check, until, end, alive, exited } = require('../drive.js')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -29,11 +29,6 @@ const env = { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state, CLAUDE_CONFIG_DI
 const history = fs.readFileSync(path.join(root, 'test', 'fixtures', 'claude', 'transcript-read.jsonl'))
 const tilde = p => p.startsWith(os.homedir() + '/') ? '~' + p.slice(os.homedir().length) : p
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
 const foreign = []
 let launched = null
 
@@ -76,20 +71,11 @@ async function rows (win) {
 
 const rowOf = (list, s) => list.find(r => r.folder === tilde(s.cwd))
 
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
-
 async function main () {
   const f1 = elsewhere('one')
   await sleep(1500)
   const { app, win } = launched = await launch([keysFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
-  const status = new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
+  const status = exited(app)
   await sleep(2500)
 
   await openMenu(win)
@@ -186,9 +172,7 @@ async function main () {
 main().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const t of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (t.childPid) try { process.kill(-t.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 }).finally(() => {
   for (const s of foreign) stop(s)
 })

@@ -6,7 +6,7 @@
 // so the last-skin records, the settings and the logs of all of them
 // land in one place, and the runtime root is the real one. The launch
 // dialog of decision 0022 is stubbed: a launch that asks fails the check.
-const { launch, childPid, sleep } = require('../drive.js')
+const { launch, childPid, sleep, check, exited } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const last = require('../../app/skins/last')
@@ -23,16 +23,12 @@ fs.rmSync(asked, { force: true })
 fs.mkdirSync(state, { recursive: true })
 const env = { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state, SKINNED_SKIN: '', SKINNED_CHECK_DIALOG: asked, SKINNED_CHECK_ANSWER: '0' }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
 const open = []
 
 async function start (name, appArgs) {
   const l = await launch([fake], { appArgs, env, require: path.join(__dirname, 'stub-dialog.js') })
   l.name = name
-  l.exit = new Promise(resolve => l.app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
+  l.exit = exited(l.app)
   open.push(l)
   return l
 }

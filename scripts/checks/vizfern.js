@@ -10,7 +10,7 @@
 // the fronds unroll, and no step between two neighbouring frames changes
 // the picture much more than the steps around it, so a sprout, a stop or
 // a withering shows no jump. No page or console error. Fakes only.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -19,10 +19,6 @@ const fake = path.join(__dirname, '..', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
 const errors = []
 const FRAMES = 60
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 // The first pane's shown canvas: a PNG, and its colour over a 64 by 64
 // grid.
@@ -47,15 +43,8 @@ const median = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]
 
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const tabs = async () => (await win.evaluate(() => window.skinned.tabs())).tabs
   async function until (f, msg) {

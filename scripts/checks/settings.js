@@ -4,7 +4,7 @@
 // A font size picked from the menu reaches every tab at once, survives
 // a skin switch and a relaunch, and Skin default returns to the
 // manifest's size.
-const { launch, childPid, openMenu, probe, chordTab, shot, sleep } = require('../drive.js')
+const { launch, openMenu, chordTab, shot, sleep, check, end } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -15,10 +15,6 @@ const root = path.join(__dirname, '..', '..')
 const claudeFake = path.join(root, 'scripts', 'fake', 'claude')
 const env = { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
 const terms = win => win.evaluate(() => window.skinnedPage().panes.filter(p => !p.dashboard).map(p => ({ fontSize: p.fontSize, cols: p.cols })))
 const manifest = name => JSON.parse(fs.readFileSync(path.join(root, 'skins', name, 'skin.json'), 'utf8')).terminal.fontSize
 
@@ -28,13 +24,6 @@ async function pick (win, label) {
   await sleep(200)
   await win.locator('#menu .submenu', { hasText: 'Terminal font size' }).locator('.sub .item', { hasText: label }).click()
   await sleep(800)
-}
-
-async function end (app) {
-  try { process.kill(-(await childPid(app)), 'SIGHUP') } catch (e) {}
-  for (const t of (await probe(app)).tabs) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
-  await sleep(1500)
-  await app.close().catch(() => {})
 }
 
 ;(async () => {

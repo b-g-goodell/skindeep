@@ -47,7 +47,7 @@
 // zoomed fully in and fully out by the wheel, and its holes aged by
 // idle until they shrink and then until none is left, the frames to
 // OUT/gravity3d-<zoom-in|zoom-out|shrunk|evaporated>-<size>.png.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const { MODES } = require('../../app/viz/modes')
@@ -294,11 +294,7 @@ function centred (probe, where) {
   fs.rmSync(pause, { force: true })
   const env = { SKINNED_GL: 'swiftshader', PATH: `${fakes}:${process.env.PATH}`, FAKE_CLAUDE_PAUSE: pause }
   const { app, win } = await launch([path.join(fakes, 'claude')], { appArgs: ['--skin', 'deck'], env })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app)
   check(viz, 'no viz window')
   const state = () => viz.evaluate(() => window.vizState())
   const tabs = async () => (await win.evaluate(() => window.skinned.tabs())).tabs

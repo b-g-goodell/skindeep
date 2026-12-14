@@ -10,7 +10,7 @@
 // camera and throws nothing, and a click in a pane of a split window
 // leaves every pane's mode as it was. No page or console error. Frames
 // go to OUT/quantum-*.png. Fakes only.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, poll, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const { MODES } = require('../../app/viz/modes')
@@ -20,37 +20,15 @@ const fake = path.join(__dirname, '..', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
 const errors = []
 
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
-
-// get() once ok(value) holds, else after ms the last value seen.
-async function until (get, ok, ms, step = 100) {
-  const t0 = Date.now()
-  let v = await get()
-  while (!ok(v) && Date.now() - t0 < ms) {
-    await sleep(step)
-    v = await get()
-  }
-  return v
-}
-
 ;(async () => {
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader' } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const pane = async () => (await state()).panes[0]
   async function show (id) {
     check((await win.evaluate(m => window.skinned.selectViz(m), id)).ok, `the menu refused ${id}`)
-    const p = await until(pane, p => p && p.mode === id, 30000)
+    const p = await poll(pane, p => p && p.mode === id, 30000)
     check(p.mode === id, `want ${id} shown`, p)
     await sleep(600)
     return p
@@ -124,7 +102,7 @@ async function until (get, ok, ms, step = 100) {
   console.log('quantum after 5 s', JSON.stringify(later))
   check(later.barrier > 0 && later.barrier < 0.5 * done.barrier, 'want the barrier fading', later)
   await viz.screenshot({ path: path.join(out, 'quantum-fading.png') })
-  const gone = await until(async () => (await pane()).probe, q => q.barrier === 0, 20000, 500)
+  const gone = await poll(async () => (await pane()).probe, q => q.barrier === 0, 20000, 500)
   console.log('quantum later', JSON.stringify(gone))
   check(gone.barrier === 0 && gone.cells === 0, 'want the barrier gone', gone)
 
@@ -153,7 +131,7 @@ async function until (get, ok, ms, step = 100) {
 
   // A split window: a click in pane 2 steps no pane.
   for (let i = 0; i < 2; i++) await openDefaultTab(win)
-  let s = await until(state, s => s.panes.length === 3 && s.panes.every(q => q.mode), 30000)
+  let s = await poll(state, s => s.panes.length === 3 && s.panes.every(q => q.mode), 30000)
   check(s.panes.length === 3, 'want three panes', s.panes)
   await sleep(1000)
   s = await state()

@@ -12,7 +12,7 @@
 // meters fill the widget's rect, so an absent limit leaves no hole.
 // Writes OUT/<skin>-<session>.png at the initial size and
 // OUT/<skin>-<session>-quarter.png in a quarter tile.
-const { launch, childPid, shot, sleep } = require('../drive.js')
+const { launch, childPid, shot, sleep, check, until, resize, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -34,24 +34,7 @@ const SESSIONS = {
   codex: { cmd: 'codex', env: {}, keys: ['codex.7d', 'codex_bengalfox.5h', 'codex_bengalfox.7d'] }
 }
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const page = win => win.evaluate(() => window.skinnedPage())
 const limitsOf = p => p.widgets.find(w => w.type === 'limits')
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
-
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
 
 // The meters of the limits widget against the keys sent: one each, in
 // order, labelled, with a reset, inside the widget, and spanning it.

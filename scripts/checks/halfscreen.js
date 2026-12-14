@@ -3,7 +3,7 @@
 // every widget inside the window at both. Run under xvfb-run:
 //   node scripts/checks/halfscreen.js OUT
 // Writes OUT/<skin>-960.png and OUT/<skin>-floor.png to look at.
-const { launch, childPid, shot, sleep } = require('../drive.js')
+const { launch, childPid, shot, sleep, check, resize } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -13,13 +13,6 @@ const root = path.join(__dirname, '..', '..')
 const claudeFake = path.join(root, 'scripts', 'fake', 'claude')
 const SKINS = ['deck', 'phosphor', 'coffee', 'library']
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
 const size = app => app.evaluate(({ BrowserWindow }) => {
   const x = BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization'))
   return { content: x.getContentSize(), min: x.getMinimumSize() }

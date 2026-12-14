@@ -10,17 +10,13 @@
 // a node process that starts late under host load, and the fake's tone
 // fades to silence every 2 s, so one read at a fixed time can land
 // before the first sample or in the fade.
-const { launch, sleep, openDefaultTab } = require('../drive.js')
+const { launch, sleep, openDefaultTab, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
 const out = path.resolve(process.argv[2])
 const fakes = path.join(__dirname, '..', 'fake')
 fs.mkdirSync(out, { recursive: true })
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 // get() once ok(value) holds, else after ms the last value seen, with
 // the time waited.
@@ -56,13 +52,8 @@ async function run (fail) {
   const env = { SKINNED_GL: 'swiftshader', PATH: `${fakes}:${process.env.PATH}` }
   if (fail) env.SKINNED_FAKE_PAREC = 'fail'
   const { app, win, pids } = await launch([path.join(fakes, 'claude')], { appArgs: ['--skin', 'deck'], env })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app)
   check(viz, 'no viz window')
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const caption = () => viz.evaluate(() => [...document.querySelectorAll('.pane .mode')].map(e => e.textContent))
   const kids = () => recorders(pids.electron)

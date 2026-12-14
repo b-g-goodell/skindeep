@@ -3,7 +3,7 @@
 //   node scripts/checks/sounds.js OUT play|mute|start|skins|coffee
 // scripts/drive.js mutes Chromium's output and gives it no sound server,
 // so these read the page's player state, never the speakers.
-const { launch, openMenu, sleep } = require('../drive.js')
+const { launch, openMenu, sleep, check } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -14,10 +14,6 @@ const keysFake = path.join(root, 'scripts', 'fake', 'keys')
 const fixture = path.join(root, 'test', 'fixtures', 'skins', 'sounds')
 fs.mkdirSync(out, { recursive: true })
 const env = { SKINNED_GL: 'swiftshader', SKINNED_CHECK_OUT: out }
-
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
 
 const sounds = win => win.evaluate(() => window.skinnedPage().sounds)
 

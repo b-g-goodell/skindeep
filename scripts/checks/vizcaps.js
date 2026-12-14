@@ -23,7 +23,7 @@
 // presets hold near steady. Every setting goes through the main
 // window's settings api, as the menu's pick does. No page or console
 // error. Fakes only. Frames go to OUT/caps-<case>.png.
-const { launch, shot, sleep } = require('../drive.js')
+const { launch, shot, sleep, check, vizWindow } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -31,10 +31,6 @@ const out = path.resolve(process.argv[2])
 const fake = path.join(__dirname, '..', 'fake', 'claude')
 fs.mkdirSync(out, { recursive: true })
 const errors = []
-
-function check (ok, msg, seen) {
-  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
-}
 
 // The span each rate is read over, in ms, the cap, and the display
 // frames a second, over the cap, at which the cap binds.
@@ -52,15 +48,8 @@ const ZOOM_TOL = 0.15
   const pause = path.join(out, 'pause')
   fs.writeFileSync(pause, '')
   const { app, win } = await launch([fake], { appArgs: ['--skin', 'deck'], env: { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: path.join(out, 'state'), FAKE_CLAUDE_PAUSE: pause } })
-  let viz = null
-  for (let i = 0; i < 40 && !viz; i++) {
-    await sleep(250)
-    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
-  }
+  const viz = await vizWindow(app, errors)
   check(viz, 'no viz window')
-  viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
-  viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
-  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
   const state = () => viz.evaluate(() => window.vizState())
   const set = async (id, v) => check((await win.evaluate(([id, v]) => window.skinned.setSetting(id, v), [id, v])).ok, `the settings refused ${id} ${v}`)
   async function mode (id) {

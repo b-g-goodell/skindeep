@@ -110,4 +110,74 @@ async function chordTab (win, line) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-module.exports = { launch, probe, childPid, openMenu, openDefaultTab, chordTab, shot, sleep }
+// A failed assertion: throws msg, with what was seen when given.
+function check (ok, msg, seen) {
+  if (!ok) throw new Error(seen === undefined ? msg : `${msg}, saw ${JSON.stringify(seen)}`)
+}
+
+// fn()'s first truthy value, read every step ms, else its value after
+// ms of steps. A slow fn stretches the wait: it counts reads, not time.
+async function until (fn, ms, step = 500) {
+  for (let t = 0; t < ms; t += step) {
+    const v = await fn()
+    if (v) return v
+    await sleep(step)
+  }
+  return fn()
+}
+
+// get() once ok(value) holds, read every step ms, else the last value
+// read once ms have passed.
+async function poll (get, ok, ms, step = 100) {
+  const t0 = Date.now()
+  let v = await get()
+  while (!ok(v) && Date.now() - t0 < ms) {
+    await sleep(step)
+    v = await get()
+  }
+  return v
+}
+
+// Ends a launch: SIGHUP to each tab's process group, ms for the CLIs
+// to go, then the app closed. An app already gone is closed all the
+// same, so a failure's cleanup can call it too.
+async function end (app, ms = 1500) {
+  const tabs = (await probe(app).catch(() => ({ tabs: [] }))).tabs
+  for (const t of tabs) if (t.childPid > 0) try { process.kill(-t.childPid, 'SIGHUP') } catch (e) {}
+  await sleep(ms)
+  await app.close().catch(() => {})
+}
+
+const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
+
+// The app's exit status, or 'signal NAME', once it has exited.
+function exited (app) {
+  return new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
+}
+
+// The page's probe for the live checks (window.skinnedPage).
+const page = win => win.evaluate(() => window.skinnedPage())
+
+// The main window's content size, as a user's drag would set it.
+const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
+  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
+}, [w, h])
+
+// The visualization window once its page has drawn, or null if none
+// opens within 10 s. Its page and console errors go to errors, if given.
+async function vizWindow (app, errors) {
+  let viz = null
+  for (let i = 0; i < 40 && !viz; i++) {
+    await sleep(250)
+    for (const w of app.windows()) if (w.url().includes('/viz/')) viz = w
+  }
+  if (!viz) return null
+  if (errors) {
+    viz.on('pageerror', e => errors.push(`pageerror: ${e.message}`))
+    viz.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+  }
+  await viz.waitForFunction(() => typeof window.vizState === 'function', null, { timeout: 30000 })
+  return viz
+}
+
+module.exports = { launch, probe, childPid, openMenu, openDefaultTab, chordTab, shot, sleep, check, until, poll, end, alive, exited, page, resize, vizWindow }

@@ -6,7 +6,7 @@
 // ends by their recorded pids, with transcripts it writes where Claude
 // Code keeps them. The dashboard also reads the user's real sessions,
 // read only: the check opens none of them.
-const { launch, probe, openMenu, shot, sleep } = require('../drive.js')
+const { launch, probe, openMenu, shot, sleep, check, until, end, alive, exited } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
@@ -27,11 +27,6 @@ profiles.record(profiles.dir({ XDG_STATE_HOME: state }), 'claude', lab)
 const env = { SKINNED_GL: 'swiftshader', XDG_STATE_HOME: state, CLAUDE_CONFIG_DIR: lab, PATH: `${fakes}:${process.env.PATH}`, SKINNED_CHECK_OUT: bytesDir }
 const history = fs.readFileSync(path.join(root, 'test', 'fixtures', 'claude', 'transcript-read.jsonl'))
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return false } }
 const foreign = []
 let launched = null
 
@@ -70,15 +65,6 @@ const dash = async win => {
 const rowOf = (d, s) => d && d.rows.find(r => r.key.startsWith(keyFor(s)))
 const dashTab = async app => (await probe(app)).tabs.find(t => t.dashboard)
 
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
-
 async function menu (win, re, name) {
   await openMenu(win, name)
   await win.locator('#menu .item').filter({ hasText: re }).click()
@@ -89,7 +75,7 @@ async function main () {
   const f2 = elsewhere('two')
   await sleep(1500)
   const { app, win } = launched = await launch([keysFake], { appArgs: ['--skin', 'deck', '--no-viz'], env })
-  const status = new Promise(resolve => app.process().once('exit', (code, sig) => resolve(sig ? `signal ${sig}` : code)))
+  const status = exited(app)
   await sleep(2500)
   await menu(win, /^New tab\.\.\.Ctrl\+Shift\+T$/)
   await sleep(600)
@@ -179,9 +165,7 @@ async function main () {
 main().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const x of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (x.childPid) try { process.kill(-x.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 }).finally(() => {
   for (const s of foreign) stop(s)
 })

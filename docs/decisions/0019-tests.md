@@ -1,9 +1,8 @@
 # 0019 Tests and dev tools
 
 Status: accepted 2026-10-11. Revised 2026-10-15: the live check suite
-and its pass record. Revised 2026-11-17: the suite runs in chunks and logs
-every outcome. Revised 2026-12-14: the gate of a publish is the smoke
-set, not every job.
+and its pass record. Revised 2026-12-14: the gate of a publish is one
+run's pass of the smoke set, not every job.
 
 ## Context
 
@@ -53,11 +52,11 @@ Tests only where they pay.
   `scripts/clean-env xvfb-run` with `scripts/fake` first on PATH, a
   few at once, and names each failure with its error line. The checks
   that need a real agent or only measure are listed in it as excluded,
-  with the reason. A job that fails runs once more, alone, after the
-  others: a loaded host fails the checks that time real frames, and a
-  defect fails both times. A job that passes alone counts as passed,
-  and the summary and the record name it (issue #217). A pass of the
-  smoke set on a clean tree records the tree's hash, and whether every
+  with the reason. A job that fails runs once more at once: a loaded
+  host fails the checks that time real frames, and a defect fails both
+  times. A job that passes on its retry counts as passed, and the
+  summary and the record name it (issue #217). A run that passes every
+  smoke job on a clean tree records the tree's hash, and whether every
   job passed or the smoke set alone,
   under the checkout's git directory (`scripts/checks/passrecord.js`),
   and publishing refuses a branch whose tree has none, since `npm
@@ -65,20 +64,9 @@ Tests only where they pay.
   minutes on 2026-12-14, too long a gate for a desktop shell: the smoke
   set tells whether the app still starts, draws and takes a tab, and
   the full run is for a change that wants it.
-- The suite runs in chunks on a loaded host: `--chunk K/N` runs the
-  Kth of N equal runs of the job list. On a clean tree each job's pass
-  is recorded against the tree, and a later run carries a job that
-  passed on it instead of running it again (`--rerun-passed` runs it
-  all the same). The full record is written once every job has a pass
-  on the tree, by one run or by chunks, and it names the jobs that
-  passed only alone. A check that lists several subjects takes one as
-  an argument, so a long one runs as several jobs (`menus` by skin).
-- Since a carried pass lets a flaky check pass by repetition, every
-  outcome of every job, a failure or a timeout too, is appended to
-  `checks-outcomes.jsonl` beside the records, with the tree, the load
-  and the jobs beside it at the start. `scripts/checks/flaky.js` reads
-  it into a failure rate per job over clean runs, for one tree or all,
-  to find the checks to run N times against a pass threshold.
+- A check that lists several subjects takes one as an argument, so a
+  long one runs as several jobs (`menus` by skin), and `--only` runs
+  the jobs named.
 - `scripts/fake/claude`: a replay fake named `claude`, so the app injects
   its settings. It plays a synthetic scenario (coloured output bursts,
   tool calls of several types, a subagent, turns) through the real

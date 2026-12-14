@@ -12,7 +12,7 @@
 // the list's option shows the list again. At a quarter tile (decision
 // 0006) the toggle overlaps no widget shown, either way. Writes
 // OUT/<skin>-*.png. The fake is ended by its recorded pid.
-const { launch, probe, childPid, shot, sleep } = require('../drive.js')
+const { launch, probe, childPid, shot, sleep, check, until, end, resize, page } = require('../drive.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -22,25 +22,8 @@ const TILE = [960, 1048 / 2 - 37]
 // The readout each skin's list replaces, clicked for its dial.
 const SKINS = [['deck', 'pl-0', true], ['coffee', 'tools', false]]
 
-function check (ok, msg) {
-  if (!ok) throw new Error(msg)
-}
-
-const page = win => win.evaluate(() => window.skinnedPage())
 const widget = (p, id) => p.widgets.find(w => w.id === id)
 const center = b => [b.x + b.width / 2, b.y + b.height / 2]
-const resize = (app, w, h) => app.evaluate(({ BrowserWindow }, [w, h]) => {
-  BrowserWindow.getAllWindows().find(x => !x.getTitle().startsWith('visualization')).setContentSize(w, h)
-}, [w, h])
-
-async function until (fn, ms, step = 500) {
-  for (let t = 0; t < ms; t += step) {
-    const v = await fn()
-    if (v) return v
-    await sleep(step)
-  }
-  return fn()
-}
 
 // Which region shows: the list over hidden readouts, or the readouts.
 function region (p, readout) {
@@ -164,7 +147,5 @@ async function one (skin, readout, cycle) {
 })().then(() => console.log('done'), async e => {
   console.error(e)
   process.exitCode = 1
-  if (!launched) return
-  for (const x of (await probe(launched.app).catch(() => ({ tabs: [] }))).tabs) if (x.childPid) try { process.kill(-x.childPid, 'SIGHUP') } catch (err) {}
-  await launched.app.close().catch(() => {})
+  if (launched) await end(launched.app, 0)
 })
