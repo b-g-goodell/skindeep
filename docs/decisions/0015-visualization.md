@@ -2945,9 +2945,10 @@ colour was shifted.
   the planets at 175, 215 and 245 at $\beta$ 0.21, 0.19 and 0.18, $D$
   1.24 to 0.81 at most, so the shift reads as it is.
 - Trails: each trail place keeps the body's velocity there, relative
-  to the view's centre (`tv`), and each of a trail's six pieces takes
-  the shift of its middle place, so a trail shows where the body came
-  toward the camera and where it went away.
+  to the view's centre (`tv`), and each of a trail's pieces, six or
+  seven as the body's offset cuts it (`trails`), takes the shift of
+  its middle place, so a trail shows where the body came toward the
+  camera and where it went away.
 - The dust's batching stands: a grain's shift is taken in steps of
   0.02 in $\ln g$, so grains of near shifts and one heat share a
   fill, and each fill and alpha is one path. A draw of a pane of 400

@@ -66,6 +66,7 @@
 // slice that holds its depth, counted where it is painted, and the
 // staged frames paint each class. No page or console error. Fakes only.
 const { launch, sleep, check, vizWindow } = require('../drive.js')
+const { jit } = require('../../app/viz/finish.js')
 const fs = require('fs')
 const path = require('path')
 
@@ -103,6 +104,17 @@ const HOLES = [[0.06, 0], [0.12, 120], [0.18, 240]]
 // hole, the matter staged beside the trail, and with it the most pieces.
 const HOLE2 = { kind: 'hole', m: 300, X: 70, Y: 8, Z: 80 }
 const TRAILS = [[28, 'far', []], [14, 'far', []], [3, 'near', []], [1, 'near', []], [14, 'two', [HOLE2], 3], [6, 'two', [HOLE2], 3], [1, 'two', [HOLE2], 2]]
+// The pieces Gravity 3D (trails) cuts a staged trail of 64 places into,
+// for the body numbered id: chunks of 11 places, their edges moved back
+// by the body's offset s = round(11 jit(id)) and clipped to the trail.
+// Six, or seven where the offset leaves part of a chunk at each end, s
+// from 4 to 10.
+function trailPieces (id) {
+  const s = Math.round(jit(id) * 11)
+  let k = 0
+  for (let c = 0; c <= 6; c++) if (Math.min(63, 11 * (c + 1) - s) > Math.max(0, 11 * c - s)) k++
+  return k
+}
 
 // The probe's state when a staged frame is not judged.
 function state (probe, rec) {
@@ -322,7 +334,7 @@ function slices (probe, where) {
       await sleep(1500)
       const p = await pane()
       slices(p.probe, where)
-      check(p.probe.trace.slices.trails[2] === (trail.length ? 6 : 0), `${where}: the trail's pieces were not drawn`, p.probe.trace.slices)
+      check(p.probe.trace.slices.trails[2] === (trail.length ? trailPieces(ids[0]) : 0), `${where}: the trail's pieces were not drawn`, { id: ids[0], want: trail.length ? trailPieces(ids[0]) : 0, slices: p.probe.trace.slices })
       check(p.probe.held, `${where}: no view's centre`, p.probe)
       return viz.evaluate(trailImages, [keep, p.probe.held.x, p.probe.held.y])
     }
