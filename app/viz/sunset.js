@@ -25,7 +25,6 @@
 
 ;(function (root) {
   const DEG = Math.PI / 180
-  const CLASS_HUE = [200, 120, 40, 0, 280, 320]
   // The view: its horizontal field, the horizon's height in the pane.
   const HFOV = 76 * DEG
   const HORIZON = 0.76
@@ -323,8 +322,9 @@
 
     // Lay a small painting cleanly at the pane's size; the paper tooth
     // is multiplied once over the full composition in draw().
-    function lay (o, y0, h) {
+    function lay (o) {
       const F = o.full
+      const h = Math.ceil(o.G.h / o.G.k)
       if (F.width !== W || F.height !== h) {
         F.width = W
         F.height = h
@@ -368,7 +368,6 @@
       windSign = rnd() < 0.5 ? -1 : 1
       start = clock - (initial ? (0.15 + 0.3 * rnd()) * CYCLE : 0)
       sky.el = land.el = null
-      sky.at = land.at = -1
       clouds = []
       job = null
       sunsets++
@@ -483,7 +482,7 @@
       // Henyey-Greenstein, forward and back, against the isotropic.
       const hg = g => (1 - g * g) / Math.pow(1 + g * g - 2 * g * cos, 1.5)
       const phase = 0.6 * hg(0.45) + 0.4 * hg(-0.15)
-      job = { c, B, nb, v, sun, w, h: hgt, mpp, ox: x0 - mpp, oy: y1 + mpp, row: 0, el, scale: s, shape: c.shape, f, phase, SP, Ls: new Float32Array(w * hgt), La: new Float32Array(w * hgt), Lg: new Float32Array(w * hgt), Al: new Float32Array(w * hgt), use: new Int32Array(nb) }
+      job = { c, B, nb, v, sun, w, h: hgt, mpp, ox: x0 - mpp, oy: y1 + mpp, row: 0, el, scale: s, shape: c.shape, f, phase, Ls: new Float32Array(w * hgt), La: new Float32Array(w * hgt), Lg: new Float32Array(w * hgt), Al: new Float32Array(w * hgt), use: new Int32Array(nb) }
     }
 
     // March rows of the job until the time t1, a row at least.
@@ -763,7 +762,7 @@
       const bottom = Math.min(H, cy + 0.04 * H)
       const h = Math.max(8, Math.round(bottom * k))
       const n = w * h
-      const G = { w, h, k, bottom, sinA: new Float32Array(n), cosA: new Float32Array(n), cosD: new Float32Array(n), t: new Float32Array(n), near: new Float32Array(n), dd: new Float32Array(n), blue: new Float32Array(n), cirrus: new Float32Array(n) }
+      const G = { w, h, k, sinA: new Float32Array(n), cosA: new Float32Array(n), cosD: new Float32Array(n), t: new Float32Array(n), near: new Float32Array(n), dd: new Float32Array(n), blue: new Float32Array(n), cirrus: new Float32Array(n) }
       for (let y = 0; y < h; y++) {
         const Y = (y + 0.5) / k
         const yFrac = Y / Math.max(1, cy)
@@ -796,18 +795,28 @@
       return G
     }
 
-    // Paint the sky in the present light.
-    function paintSky () {
-      const G = sky.G
-      const { w, h } = G
-      const c = sky.c
-      if (c.width !== w || c.height !== h) {
-        c.width = w
-        c.height = h
+    // Paint the cached painting o, the sky or the land, in the present
+    // light: pixels(G, d) writes its pixels d from its geometry G, and
+    // the painting is laid at the pane's size.
+    function wash (o, pixels) {
+      const G = o.G
+      const c = o.c
+      if (c.width !== G.w || c.height !== G.h) {
+        c.width = G.w
+        c.height = G.h
       }
       const g = cpu(c)
-      const img = g.createImageData(w, h)
-      const d = img.data
+      const img = g.createImageData(G.w, G.h)
+      pixels(G, img.data)
+      g.putImageData(img, 0, 0)
+      lay(o)
+      o.el = el
+      o.at = clock
+    }
+
+    // The sky's pixels in the present light.
+    function skyPixels (G, d) {
+      const { w, h } = G
       const p = pal
       const sS = Math.sin(el * DEG)
       const cS = Math.cos(el * DEG)
@@ -839,10 +848,6 @@
         d[o + 2] = 255 * clamp(dens(b, dd), 0, 1)
         d[o + 3] = 255
       }
-      g.putImageData(img, 0, 0)
-      lay(sky, 0, Math.ceil(G.h / G.k))
-      sky.el = el
-      sky.at = clock
     }
 
     // The land's top edges, far to near, screen y at screen x.
@@ -889,29 +894,23 @@
         const az = Math.atan2((x + 0.5) / k - cx, f)
         G.near[x] = Math.exp(-Math.pow((az - sunAz) / 0.8, 2))
       }
+      // The nearest band from band from back whose edge is above the
+      // texel (x, Y), or -1.
+      const e = 0.5 / k
+      const under = (from, x, Y) => {
+        for (let l = from; l >= 0; l--) if (Y >= tops[l][x] - e) return l
+        return -1
+      }
       for (let y = 0; y < h; y++) {
         const Y = top + (y + 0.5) / k
         for (let x = 0; x < w; x++) {
           const i = y * w + x
           // The nearest band whose edge is above the texel, the band
           // behind it, and the share of the texel the nearer covers.
-          const e = 0.5 / k
-          let b = -1
-          for (let l = tops.length - 1; l >= 0; l--) {
-            if (Y >= tops[l][x] - e) {
-              b = l
-              break
-            }
-          }
+          const b = under(tops.length - 1, x, Y)
           G.band[i] = b
           if (b < 0) continue
-          let bk = -1
-          for (let l = b - 1; l >= 0; l--) {
-            if (Y >= tops[l][x] - e) {
-              bk = l
-              break
-            }
-          }
+          const bk = under(b - 1, x, Y)
           G.back[i] = bk
           G.cov[i] = clamp((Y - tops[b][x]) * k + 0.5, 0, 1)
           const below = Math.max(0, Y - tops[b][x]) / H
@@ -927,17 +926,9 @@
       return G
     }
 
-    function paintLand () {
-      const G = land.G
+    // The land's pixels in the present light.
+    function landPixels (G, d) {
       const { w, h } = G
-      const c = land.c
-      if (c.width !== w || c.height !== h) {
-        c.width = w
-        c.height = h
-      }
-      const g = cpu(c)
-      const img = g.createImageData(w, h)
-      const d = img.data
       const p = pal
       const lit = p.I * sstep((el + 1.5) / 3)
       for (let y = 0; y < h; y++) {
@@ -965,10 +956,6 @@
           d[o + 3] = bk >= 0 ? 255 : 255 * cov
         }
       }
-      g.putImageData(img, 0, 0)
-      lay(land, G.top, Math.ceil(G.h / G.k))
-      land.el = el
-      land.at = clock
     }
 
     // The session's events (decision 0015's table).
@@ -986,7 +973,7 @@
         const b = c ? bbox(c) : [0.2 * W, 0.2 * H, 0.8 * W, 0.6 * H]
         const r = clamp(0.3 * Math.min(b[2] - b[0], b[3] - b[1]), 0.04 * W, 0.08 * W)
         const cls = e.cls >= 0 && e.cls < DROP_PIGMENT.length ? e.cls | 0 : 0
-        drops.push({ x: mix(b[0], b[2], 0.25 + 0.5 * rnd()), y: mix(b[1], b[3], 0.3 + 0.5 * rnd()), r, t: clock, hue: CLASS_HUE[cls] ?? 200, cls, rot: rnd() * Math.PI * 2, life: 7, seed: drops.length + 17 * (e.cls | 0) })
+        drops.push({ x: mix(b[0], b[2], 0.25 + 0.5 * rnd()), y: mix(b[1], b[3], 0.3 + 0.5 * rnd()), r, t: clock, cls, rot: rnd() * Math.PI * 2, life: 7 })
       } else if (e.kind === 4) {
         // The sun's rays break through.
         rays = { t: clock, a: rnd() * 10 }
@@ -1139,8 +1126,8 @@
       }
       el = Math.max(-11, EL0 + (EL1 - EL0) * p - IDLE_DIP * L.idle)
       pal = palette(el)
-      if (sky.el === null || (Math.abs(sky.el - el) > 0.12 && clock - sky.at > 0.3)) paintSky()
-      if (land.el === null || (Math.abs(land.el - el) > 0.12 && clock - land.at > 0.3)) paintLand()
+      if (sky.el === null || (Math.abs(sky.el - el) > 0.12 && clock - sky.at > 0.3)) wash(sky, skyPixels)
+      if (land.el === null || (Math.abs(land.el - el) > 0.12 && clock - land.at > 0.3)) wash(land, landPixels)
       work(first ? 60 : BUDGET)
       first = false
 
