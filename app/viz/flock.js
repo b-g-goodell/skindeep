@@ -137,6 +137,9 @@
       this.tick = 0
       this.moved = true
       this.ids = 0
+      // Arrays of three a prey that a mode keeps beside these, moved
+      // with each prey when another takes its index (remove).
+      this.rows = []
       this.predators = []
       this.clock = 0
       // The grid: a hashed table of chains, each prey's cell.
@@ -195,6 +198,7 @@
         this.vel[3 * i + c] = this.vel[3 * j + c]
         this.wan[3 * i + c] = this.wan[3 * j + c]
         this.push[3 * i + c] = this.push[3 * j + c]
+        for (const A of this.rows) A[3 * i + c] = A[3 * j + c]
       }
       this.fear[i] = this.fear[j]
       this.lone[i] = this.lone[j]
@@ -239,6 +243,88 @@
         if (!near || (P[k] - x) ** 2 + (P[k + 1] - y) ** 2 + (P[k + 2] - z) ** 2 <= range * range) s += d2
       }
       return { x: sx, y: sy, z: sz, r: Math.sqrt(s / m), n: m }
+    }
+
+    // The prey's mean heading, a unit vector.
+    heading () {
+      let x = 0
+      let y = 0
+      let z = 0
+      const V = this.vel
+      for (let i = 0; i < this.n; i++) {
+        const s = Math.hypot(V[3 * i], V[3 * i + 1], V[3 * i + 2]) || 1
+        x += V[3 * i] / s
+        y += V[3 * i + 1] / s
+        z += V[3 * i + 2] / s
+      }
+      const l = Math.hypot(x, y, z) || 1
+      return [x / l, y / l, z / l]
+    }
+
+    // The farthest any prey is from o, [x, y, z].
+    extent (o) {
+      let m = 0
+      const P = this.pos
+      for (let i = 0; i < this.n; i++) m = Math.max(m, Math.hypot(P[3 * i] - o[0], P[3 * i + 1] - o[1], P[3 * i + 2] - o[2]))
+      return m
+    }
+
+    // A wave of turning w whose front has run R: each prey it reached
+    // within span behind the front, w.from holding the distance at
+    // which it stood by its id, adds to its push the turn of its heading
+    // about w.axis, by w.sign, of weight w.w.
+    turn (w, R, span) {
+      const V = this.vel
+      const U = this.push
+      const [ax, ay, az] = w.axis
+      for (let i = 0; i < this.n; i++) {
+        const j = 3 * i
+        const d = w.from.get(this.id[i])
+        if (d === undefined || d > R || d < R - span) continue
+        const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
+        const ux = V[j] / s
+        const uy = V[j + 1] / s
+        const uz = V[j + 2] / s
+        // axis x heading: the heading's turn about the axis.
+        const tx = ay * uz - az * uy
+        const ty = az * ux - ax * uz
+        const tz = ax * uy - ay * ux
+        const tl = Math.hypot(tx, ty, tz)
+        if (tl < 0.1) continue
+        const m = w.sign * w.w / tl
+        U[j] += tx * m
+        U[j + 1] += ty * m
+        U[j + 2] += tz * m
+      }
+    }
+
+    // Each prey's up, in up: g up, plus its acceleration across its
+    // heading since its velocity in prev a substep h ago, smoothed over
+    // 0.15 s. prev takes the velocity now.
+    bank (prev, up, h, g) {
+      const V = this.vel
+      const e = Math.min(1, h / 0.15)
+      for (let i = 0; i < this.n; i++) {
+        const j = 3 * i
+        const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
+        const ux = V[j] / s
+        const uy = V[j + 1] / s
+        const uz = V[j + 2] / s
+        let ax = (V[j] - prev[j]) / h
+        let ay = (V[j + 1] - prev[j + 1]) / h
+        let az = (V[j + 2] - prev[j + 2]) / h + g
+        const al = ax * ux + ay * uy + az * uz
+        ax -= al * ux
+        ay -= al * uy
+        az -= al * uz
+        const l = Math.hypot(ax, ay, az) || 1
+        up[j] += (ax / l - up[j]) * e
+        up[j + 1] += (ay / l - up[j + 1]) * e
+        up[j + 2] += (az / l - up[j + 2]) * e
+        prev[j] = V[j]
+        prev[j + 1] = V[j + 1]
+        prev[j + 2] = V[j + 2]
+      }
     }
 
     // Predator q picks its target by how: 'straggler', the prey most
@@ -671,7 +757,24 @@
     }
   }
 
-  const api = { Flock, DEFAULTS, H, rng }
+  // A mode's world w advanced by the session's clock over dt s, in
+  // substeps of at most sub: a little faster while busy, slowed nearly
+  // to a stop as the session idles. Returns the clock's rate.
+  function tick (w, L, dt, sub) {
+    const speed = (0.8 + 0.2 * Math.min(1, L.bass) + 0.2 * L.busy) * (1 - 0.8 * L.idle)
+    let left = Math.min(0.25, speed * dt)
+    while (left > 1e-9) {
+      const hh = Math.min(sub, left)
+      w.advance(hh, L)
+      left -= hh
+    }
+    return speed
+  }
+
+  // A small hash of an integer to [0, 1).
+  const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
+
+  const api = { Flock, DEFAULTS, H, rng, tick, hash }
   if (typeof module === 'object' && module.exports) module.exports = api
   else root.VizFlock = api
 })(this)

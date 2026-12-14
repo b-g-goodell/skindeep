@@ -143,8 +143,7 @@
     return t * t * (3 - 2 * t)
   }
 
-  // A small hash of an id to [0, 1).
-  const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
+  const hash = F.hash
 
   function create (canvas) {
     const out = canvas.getContext('2d')

@@ -278,8 +278,7 @@
     }
   }
 
-  // A small hash of an integer to [0, 1).
-  const hash = id => (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 4294967296
+  const hash = F.hash
 
   // Each speck's place about its bird, in the bird's frame: along its
   // heading, to its side and up, a share of sep. A triangular distribution
@@ -301,15 +300,7 @@
     // faces, smoothed: up at rest, tilted into a turn.
     const prev = new Float32Array(3 * CAP)
     const lift = new Float32Array(3 * CAP)
-    const remove = flock.remove.bind(flock)
-    flock.remove = i => {
-      const j = flock.n - 1
-      for (let c = 0; c < 3; c++) {
-        prev[3 * i + c] = prev[3 * j + c]
-        lift[3 * i + c] = lift[3 * j + c]
-      }
-      remove(i)
-    }
+    flock.rows.push(prev, lift)
     let clock = 0
     // Attacks, waves, marks, feathers from a catch, the lure on the
     // pointer, counts for the probe.
@@ -341,22 +332,6 @@
 
     const centre = () => flock.centre()
 
-    // The flock's mean heading, a unit vector.
-    function heading () {
-      let x = 0
-      let y = 0
-      let z = 0
-      const V = flock.vel
-      for (let i = 0; i < flock.n; i++) {
-        const s = Math.hypot(V[3 * i], V[3 * i + 1], V[3 * i + 2]) || 1
-        x += V[3 * i] / s
-        y += V[3 * i + 1] / s
-        z += V[3 * i + 2] / s
-      }
-      const l = Math.hypot(x, y, z) || 1
-      return [x / l, y / l, z / l]
-    }
-
     // A wave of turning from (x, y, z): birds the front passes turn about
     // axis, by sign, each for band seconds, out to reach metres. The
     // front reaches each bird when it has run as far as the bird stood
@@ -383,13 +358,6 @@
     // A bird at random, or -1.
     const any = () => flock.n ? Math.floor(rnd() * flock.n) : -1
     const at = i => [flock.pos[3 * i], flock.pos[3 * i + 1], flock.pos[3 * i + 2]]
-    // The farthest any bird is from o.
-    function extent (o) {
-      let m = 0
-      const P = flock.pos
-      for (let i = 0; i < flock.n; i++) m = Math.max(m, Math.hypot(P[3 * i] - o[0], P[3 * i + 1] - o[1], P[3 * i + 2] - o[2]))
-      return m
-    }
     // An axis near the vertical, tilted a little at random, so a turn
     // rolls and pitches the flock as it wheels.
     const tilt = s => [(rnd() - 0.5) * s, (rnd() - 0.5) * s, 1]
@@ -410,7 +378,7 @@
     function sweep (i, axis, sign, band, w, hue = null, cls = null) {
       const o = at(i)
       turned++
-      wave(o, axis, sign, band, w, extent(o), i, hue, cls)
+      wave(o, axis, sign, band, w, flock.extent(o), i, hue, cls)
     }
 
     // The whole flock turns, from bird i, by about a quarter turn, or a
@@ -526,7 +494,7 @@
       else if (e.kind === 5) join()
       else if (e.kind === 6) {
         // The flock turns about, from its leading edge.
-        const h = heading()
+        const h = flock.heading()
         const best = edgeBird(h[0], h[1])
         turn(best, null, true)
       } else {
@@ -544,7 +512,7 @@
       if (clock < nextFigure || clock < home || L.idle >= 0.45 || waves.length > 0 || !flock.n) return
       const c = centre()
       if (Math.hypot(c.x - HOME.x, c.y - HOME.y) > TURN) return
-      const hd = heading()
+      const hd = flock.heading()
       const i = edgeBird(hd[0], hd[1])
       if (i < 0) return
       const kind = figureKind++ % 3
@@ -587,7 +555,7 @@
           // Near, the flock turns away from it, a wave from its target.
           if (!q.waved && d < 22 && i >= 0) {
             q.waved = true
-            const hd = heading()
+            const hd = flock.heading()
             const side = hd[0] * (q.y - c.y) - hd[1] * (q.x - c.x)
             sweep(i, tilt(0.6), side > 0 ? -1 : 1, 0.9, 1.8)
           }
@@ -626,7 +594,6 @@
     // The waves' turns, and the hold on the flock's height, as each
     // bird's push in the core.
     function steer () {
-      const V = flock.vel
       const U = flock.push
       U.fill(0, 0, 3 * flock.n)
       const rise = clamp((flock.p.bounds.z - centre().z) / 20, -1, 1) * 0.5
@@ -640,26 +607,7 @@
           waves.splice(k, 1)
           continue
         }
-        const [ax, ay, az] = w.axis
-        for (let i = 0; i < flock.n; i++) {
-          const j = 3 * i
-          const d = w.from.get(flock.id[i])
-          if (d === undefined || d > R || d < R - WAVE * w.band) continue
-          const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
-          const ux = V[j] / s
-          const uy = V[j + 1] / s
-          const uz = V[j + 2] / s
-          // axis x heading: the heading's turn about the axis.
-          const tx = ay * uz - az * uy
-          const ty = az * ux - ax * uz
-          const tz = ax * uy - ay * ux
-          const tl = Math.hypot(tx, ty, tz)
-          if (tl < 0.1) continue
-          const m = w.sign * w.w / tl
-          U[j] += tx * m
-          U[j + 1] += ty * m
-          U[j + 2] += tz * m
-        }
+        flock.turn(w, R, WAVE * w.band)
       }
     }
 
@@ -672,7 +620,7 @@
       const oy = c.y - HOME.y
       const od = Math.hypot(ox, oy)
       if (od < TURN) return
-      const hd = heading()
+      const hd = flock.heading()
       if ((hd[0] * ox + hd[1] * oy) / od < 0.2) return
       const best = edgeBird(hd[0], hd[1])
       if (best < 0) return
@@ -745,31 +693,8 @@
         lure.vz -= lure.vz * e
       }
       // Each bird's lift: up, tilted by its acceleration across its
-      // heading, smoothed over 0.15 s.
-      const V = flock.vel
-      const Lf = lift
-      const e = Math.min(1, h / 0.15)
-      for (let i = 0; i < flock.n; i++) {
-        const j = 3 * i
-        const s = Math.hypot(V[j], V[j + 1], V[j + 2]) || 1
-        const ux = V[j] / s
-        const uy = V[j + 1] / s
-        const uz = V[j + 2] / s
-        let ax = (V[j] - prev[j]) / h
-        let ay = (V[j + 1] - prev[j + 1]) / h
-        let az = (V[j + 2] - prev[j + 2]) / h + 9.8
-        const al = ax * ux + ay * uy + az * uz
-        ax -= al * ux
-        ay -= al * uy
-        az -= al * uz
-        const l = Math.hypot(ax, ay, az) || 1
-        Lf[j] += (ax / l - Lf[j]) * e
-        Lf[j + 1] += (ay / l - Lf[j + 1]) * e
-        Lf[j + 2] += (az / l - Lf[j + 2]) * e
-        prev[j] = V[j]
-        prev[j + 1] = V[j + 1]
-        prev[j + 2] = V[j + 2]
-      }
+      // heading.
+      flock.bank(prev, lift, h, 9.8)
       // Starlings fly in from the trees to a thinned flock while no
       // falcon dives.
       if (flock.n < FLOCK && clock > refill && !flock.predators.some(q => q.phase === 'dive')) {
@@ -1352,15 +1277,7 @@
       }
       for (const e of synth.since(mark)) W.react(e)
       const L = synth.level
-      // The clock: a little faster while busy, slowed nearly to a stop
-      // as the session idles.
-      const speed = (0.8 + 0.2 * Math.min(1, L.bass) + 0.2 * L.busy) * (1 - 0.8 * L.idle)
-      let left = Math.min(0.25, speed * dt)
-      while (left > 1e-9) {
-        const hh = Math.min(RULE.substep, left)
-        W.advance(hh, L)
-        left -= hh
-      }
+      F.tick(W, L, dt, RULE.substep)
       wind += dt * (0.6 + 1.6 * Math.min(1, L.treble))
 
       // The sky by the local hour, darker as the session idles.

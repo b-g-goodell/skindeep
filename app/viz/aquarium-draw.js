@@ -1660,15 +1660,7 @@
       const now = new Date()
       night = Math.max(clamp(S.idle, 0, 1), (1 - E.lamp(now.getHours() + now.getMinutes() / 60)) * (1 - 0.7 * clamp(S.busy, 0, 1)))
       const L = { bass: S.bass, treble: S.treble, busy: S.busy, idle: S.idle, night }
-      // The clock, as Bait ball's: a little faster while busy, slowed
-      // nearly to a stop as the session idles.
-      const speed = (0.8 + 0.2 * Math.min(1, L.bass) + 0.2 * L.busy) * (1 - 0.8 * S.idle)
-      let left = Math.min(0.25, speed * dt)
-      while (left > 1e-9) {
-        const hh = Math.min(A.RULE.substep, left)
-        W.advance(hh, L)
-        left -= hh
-      }
+      const speed = F.tick(W, L, dt, A.RULE.substep)
       time += dt
       // A press held still is a finger at the glass.
       if (press && !press.held && time - press.t0 > 0.3) {
