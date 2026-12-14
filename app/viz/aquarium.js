@@ -16,7 +16,6 @@
 ;(function (root) {
   const F = typeof module === 'object' && module.exports ? require('./flock') : root.VizFlock
   const E = typeof module === 'object' && module.exports ? require('./aquarium-eco') : root.VizAquariumEco
-  const TAU = Math.PI * 2
   // The tank: 90 by 35 by 40 cm of water over the bed.
   const TANK = { w: 90, d: 35, h: 40 }
   // The bed's top at x: soil capped with sand, banked up to the left, a
@@ -192,7 +191,7 @@
     const tall = { sword: 'amazon-sword', lotus: 'tiger-lotus' }
     ANCHOR.forEach((a, i) => {
       const g = tall[a.kind] && eco.plants[tall[a.kind]]
-      if (g === undefined || !g) return
+      if (!g) return
       const lo = bed(a.x) + 2
       a.z = Math.min(TANK.h - 3, lo + (PERCH[i] - lo) * Math.max(0.3, Math.min(1.25, g)))
     })
