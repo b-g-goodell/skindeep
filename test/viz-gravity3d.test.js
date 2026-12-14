@@ -152,11 +152,6 @@ test('gravity3d: an inclined circular binary\'s Iddot oscillates at 2 Omega with
   }
 })
 
-test('gravity3d: a lone body moving uniformly has no Iddot', () => {
-  const Q = g.quadrupole([{ m: 900, x: 40, y: -10, z: 5, vx: 0.5, vy: 0.2, vz: -1, ax: 0, ay: 0, az: 0 }])
-  assert.ok(Q.every(v => Math.abs(v) < 1e-12), JSON.stringify(Q))
-})
-
 // Along the orbit's axis both polarizations, each 4 m1 m2 / (c^4 a r);
 // in its plane h_x vanishes and h_+ halves. Far out, where the near
 // zone's fade is under a percent.

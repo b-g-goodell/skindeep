@@ -1,9 +1,10 @@
 'use strict'
 // The Gravity mode's waves (decision 0015, issue #163): the Iddot of a
 // circular binary in the plane oscillates at twice its orbital frequency
-// with amplitude 2 mu a^2 Omega^2, a lone body moving uniformly gives
-// none, and a pair stepped by the mode radiates at twice its orbital
-// frequency, h_x nothing in its plane and h_+ there 2 m1 m2 / (c^4 a r).
+// with amplitude 2 mu a^2 Omega^2, and a pair stepped by the mode
+// radiates at twice its orbital frequency, h_x nothing in its plane and
+// h_+ there 2 m1 m2 / (c^4 a r). viz-waves.test.js checks, on the same
+// quadrupole, that a lone body moving uniformly gives none.
 const test = require('node:test')
 const assert = require('node:assert')
 const g = require('../app/viz/gravity')
@@ -39,13 +40,6 @@ test('gravity: a circular binary\'s Iddot oscillates at 2 Omega with amplitude 2
       const want = [-A * Math.cos(p), A * Math.cos(p), 0, -A * Math.sin(p), 0, 0]
       Q.forEach((q, i) => assert.ok(Math.abs(q - want[i]) < 1e-9 * A, `${m1}+${m2} at ${a}, t ${t}, component ${i}: ${q}, want ${want[i]}`))
     }
-  }
-})
-
-test('gravity: a lone body moving uniformly has no Iddot', () => {
-  for (const b of [{ m: 900, x: 0, y: 0, vx: 0, vy: 0 }, { m: 3, x: 120, y: -40, vx: 1.7, vy: 0.3 }]) {
-    const Q = g.quadrupole([{ ...b, ax: 0, ay: 0 }])
-    assert.ok(Q.every(q => Math.abs(q) < 1e-12), JSON.stringify(Q))
   }
 })
 
