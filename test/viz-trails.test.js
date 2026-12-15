@@ -356,3 +356,108 @@ test('trails: mode climbs in trippiness under sustained activity and falls back 
   const r3 = run(22, { bass: 0, treble: 0, busy: 0, idle: 1 }, { kind: 4, cls: 0 })
   assert.ok(r3.trip < 0.05, `comedown trip ${r3.trip}`)
 })
+
+test('trails: overdrive stages, 2D medium axes and fields stay bounded and visually distinct', () => {
+  const s1 = T.stages(1.0)
+  const sOver = T.stages(2.2)
+  assert.equal(s1.overdrive, 0)
+  assert.ok(sOver.overdrive > 0.8 && sOver.overdrive <= 1, `overdrive weight ${sOver.overdrive}`)
+  assert.equal(T.stages(9.0).trip, T.MAX_TRIP)
+
+  const w = T.world({ seed: 31, n: 1200 })
+  w.trip = 2.2
+  w.force = 2
+  w.gain = 2
+  for (let k = 0; k < 180; k++) {
+    if (k % 20 === 0) w.event(1 + (k / 20) % 6, (k / 20) % COHORTS)
+    w.step()
+  }
+  bounded(w, 'overdrive')
+  for (let i = 0; i < w.cu.length; i++) {
+    assert.ok(Number.isFinite(w.cu[i]) && Math.abs(w.cu[i]) < 1.6, `cu[${i}] ${w.cu[i]}`)
+    assert.ok(Number.isFinite(w.cv[i]) && Math.abs(w.cv[i]) < 1.6, `cv[${i}] ${w.cv[i]}`)
+    assert.ok(Number.isFinite(w.psiRe[i]) && Number.isFinite(w.psiIm[i]), `psi[${i}]`)
+    assert.ok(Number.isFinite(w.embryoM[i]) && Math.abs(w.embryoM[i]) <= 1.3, `embryoM[${i}] ${w.embryoM[i]}`)
+  }
+
+  // Cortical-dominant (1.9, 0.15) vs Clifford-dominant (0.15, 1.9) produce distinct non-clipped frames.
+  const pixC = new Uint32Array(W * H)
+  const pixB = new Uint32Array(W * H)
+  w.tripCortical = 1.9
+  w.tripClifford = 0.15
+  w.tripMorphogen = 0.0
+  T.paintCortical(w, pixC, W, H, 1.0)
+  w.tripCortical = 0.15
+  w.tripClifford = 1.9
+  w.tripMorphogen = 0.0
+  T.paintCortical(w, pixB, W, H, 1.0)
+  let diff = 0
+  let minB = 255
+  let maxB = 0
+  for (let i = 0; i < pixC.length; i++) {
+    if (pixC[i] !== pixB[i]) diff++
+    const p = pixB[i]
+    const hi = Math.max(p & 255, (p >>> 8) & 255, (p >>> 16) & 255)
+    if (hi < minB) minB = hi
+    if (hi > maxB) maxB = hi
+  }
+  assert.ok(diff > pixC.length * 0.6, `2D axis frames barely differed: ${diff}/${pixC.length}`)
+  assert.ok(minB < 45 && maxB > 180, `Clifford overdrive dynamic range min=${minB} max=${maxB}`)
+})
+
+test('trails: zero-body 3D and 4D Bragg shimmers fire strictly inside critical angle and inject medium shocks', () => {
+  const w = T.world({ seed: 41, n: 600 })
+  w.trip = 1.4
+  w.triggerWave(96, 54, false)
+  w.triggerRepulsor(96, 54)
+  for (let k = 0; k < 60; k++) w.step()
+
+  // Strictly zero output when critical cosine threshold >= 1.0 (zero ambient body leak).
+  assert.equal(T.collectGlints4D(w, 1280, 720, 1.4, 1.0).length, 0)
+  assert.equal(T.collectGlints3D(w, 1280, 720, 1.4, 1.0).length, 0)
+
+  // Non-zero Bragg flashes during active waves under normal reflection cone.
+  let seen4 = 0
+  let seen3 = 0
+  for (let k = 0; k < 24; k++) {
+    w.step()
+    seen4 += T.collectGlints4D(w, 1280, 720, 1.4).length
+    seen3 += T.collectGlints3D(w, 1280, 720, 1.4).length
+  }
+  assert.ok(seen4 > 0, `expected 4D ghost Bragg glints, got ${seen4}`)
+  assert.ok(seen3 > 0, `expected 3D ghost bait-ball Bragg glints, got ${seen3}`)
+
+  // Shimmer-to-medium wake shockwaves perturb cu/cv and increment shocks.
+  const before = w.cu[54 * W + 96]
+  const shocks0 = w.shocks
+  w.injectShock(96, 54, 0.9, 0)
+  assert.equal(w.shocks, shocks0 + 1)
+  assert.ok(Math.abs(w.cu[54 * W + 96] - before) > 0.05, 'injectShock did not perturb cortical field')
+})
+
+test('trails: equiluminant V4 DKL vectors are Rec.709 isoluminant', () => {
+  const yLM = 0.2126 * T.DKL_LM[0] + 0.7152 * T.DKL_LM[1] + 0.0722 * T.DKL_LM[2]
+  const yS = 0.2126 * T.DKL_S[0] + 0.7152 * T.DKL_S[1] + 0.0722 * T.DKL_S[2]
+  assert.ok(Math.abs(yLM) < 1e-3, `DKL_LM luminance leak ${yLM}`)
+  assert.ok(Math.abs(yS) < 1e-3, `DKL_S luminance leak ${yS}`)
+})
+
+test('trails: pointer hover updates foveal gaze without picks and wheel steers 2D overdrive', () => {
+  const canvas = { width: 640, height: 360, getContext: () => ({}) }
+  const mode = T.create(canvas)
+  const p0 = mode.probe()
+  mode.pointer('move', 40, 40, false)
+  mode.pointer('move', 580, 320, false)
+  const p1 = mode.probe()
+  assert.equal(p1.presses, p0.presses)
+  assert.equal(p1.strokes, p0.strokes)
+  assert.equal(p1.picks, p0.picks)
+  assert.ok(mode.world.saccadePulse > 0.5, `expected saccade collapse pulse on large hover jump, got ${mode.world.saccadePulse}`)
+
+  // Wheel toward user (negative delta) boosts overdrive and tilts 2D axes.
+  for (let k = 0; k < 6; k++) mode.pointer('wheel', 540, 60, false, -1)
+  mode.draw({ level: { bass: 0.6, treble: 0.6, busy: 0.6, idle: 0 }, since: () => [] }, 1 / 30)
+  const p2 = mode.probe()
+  assert.ok(p2.wheelBoost > 0.7, `expected positive wheelBoost, got ${p2.wheelBoost}`)
+  assert.ok(p2.tripClifford > 0 || p2.tripCortical > 0, `expected steered 2D axes ${JSON.stringify(p2)}`)
+})

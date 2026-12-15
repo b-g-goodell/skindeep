@@ -1,17 +1,20 @@
 'use strict'
 // Trails (decision 0015): Fluoddity's sensorimotor flow-trail simulation on
-// the CPU, bidirectionally coupled to a V1 retinocortical Turing-Hopf neural
-// field and a multi-scale self-warping emergent renderer:
+// the CPU, unified with a multi-dimensional overdrive closed-eye psychedelic
+// synthesizer:
 //   Rest (trip ~ 0): low-contrast behind-the-eyes eigengrau and sub-threshold
 //     drifting phosphenes
 //   Low activity: domain-warped marbled fluids and travelling excitable waves
-//   Moderate activity: spontaneous isotropic Turing-Hopf morphogenesis
-//     (curved labyrinths, alveolar pores, dendritic ridges and vortex ocelli)
-//   High activity: torus-seamless nested live-field folding, per-pixel 3D
-//     thin-film relief and HDR chromatic palinopsia echoes
-//   Peak activity: constructive interhemispheric callosal synchronization
-//     across the cortical meridian forming dynamic bilateral vaults and
-//     pareidolic forms
+//   Moderate activity: isotropic Turing-Hopf morphogenesis coupled optically
+//     to a 4D T^2 x T^2 hyper-flock level set and SO(4) Clifford Moire slab
+//   High activity: NDSU Virtual Morphogenesis hormone lobes and resorption
+//     voids, 3-octave Double-Drift and Rec.709-isoluminant V4 DKL Gabor
+//     refractive warps, foveated saccade-collapse metamers, bilateral callosal
+//     vaults with fleeting pareidolic contrast dipoles, and dual 3D/4D
+//     invisible-body Bragg specular shimmers with wake shockwaves
+//   Overdrive (trip 1.00..2.40): 3rd torus-seamless 4x cortical octave,
+//     higher-harmonic SO(4) Clifford vortex lattices, conformal log-polar
+//     tunnel advection, and wide prismatic HDR palinopsia echoes
 //
 // Entities have no pair force. Each leaves a trail that is a flow field,
 // reads the field at two sensors left and right of its heading, and an 80
@@ -27,6 +30,8 @@
   const GRID_W = 192
   const GRID_H = 108
   const CELLS = GRID_W * GRID_H
+  const HALF_W = GRID_W * 0.5
+  const HALF_H = GRID_H * 0.5
   const HI_W = 240
   const HI_H = 135
   const COHORTS = 6
@@ -36,6 +41,13 @@
   const SUB = COHORTS
   const SUB_N = 600
   const TAU = Math.PI * 2
+  const PI = Math.PI
+  const MAX_TRIP = 2.4
+
+  // Exact Rec.709-isoluminant DKL opponent axes (0.2126*r + 0.7152*g + 0.0722*b ~ 0)
+  // for V4 chromatic flutter wavepackets that detach from luminance motion.
+  const DKL_LM = [1.0, -0.3270, 0.2939]
+  const DKL_S = [0.2200, -0.1664, 1.0000]
 
   const DEFAULTS = {
     N: 6000,
@@ -95,46 +107,61 @@
     BRUSH_R: 2.5
   }
 
-  // Cortical excitability ascent/descent envelope parameters (seconds).
-  // Fast wake lifts out of eigengrau into fluids. Sustained work climbs
-  // smoothly through Turing-Hopf morphogenesis, multi-scale folding and
-  // callosal synchronization. Rest dissolves back to eigengrau.
+  // Cortical excitability ascent, overdrive reservoir, and descent envelope
+  // parameters (seconds). Fast wake lifts out of eigengrau into fluids.
+  // Sustained work climbs across Turing-Hopf morphogenesis, Clifford Moire,
+  // multi-scale folding, callosal synchronization, and overdrive.
   const TRIP_DEFAULTS = {
     ATTACK_S: 2.2,
-    BUILD_S: 16.0,
+    BUILD_S: 14.0,
     DECAY_S: 6.0,
     IDLE_DECAY_S: 4.0,
-    BURST_DECAY_S: 4.8
+    BURST_DECAY_S: 4.8,
+    OVER_BUILD_S: 11.0,
+    OVER_DECAY_S: 4.0
   }
 
   // Curated rich jewel palettes (Inigo Quilez cosine-palette parameters):
-  // deep ultraviolet/emerald/gold, sapphire/magenta/amber, orchid/jade/coral.
+  // deep ultraviolet/emerald/gold, sapphire/magenta/amber, orchid/jade/coral,
+  // obsidian-crimson/turquoise/saffron.
   const JEWEL_PALETTES = [
     { a: [0.46, 0.38, 0.52], b: [0.44, 0.38, 0.42], c: [1.0, 1.0, 1.0], d: [0.04, 0.28, 0.56] },
-    { a: [0.48, 0.42, 0.48], b: [0.46, 0.40, 0.44], c: [1.0, 1.0, 0.85], d: [0.82, 0.16, 0.46] },
-    { a: [0.44, 0.46, 0.48], b: [0.44, 0.40, 0.44], c: [1.0, 0.9, 1.0], d: [0.32, 0.58, 0.18] }
+    { a: [0.48, 0.40, 0.48], b: [0.46, 0.40, 0.44], c: [1.0, 1.0, 0.85], d: [0.82, 0.16, 0.46] },
+    { a: [0.44, 0.46, 0.48], b: [0.44, 0.40, 0.44], c: [1.0, 0.90, 1.0], d: [0.32, 0.58, 0.18] },
+    { a: [0.47, 0.35, 0.44], b: [0.45, 0.40, 0.44], c: [1.0, 0.95, 0.90], d: [0.92, 0.22, 0.54] }
   ]
 
   const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v)
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
   const clampTo = (v, m) => (v < -m ? -m : v > m ? m : v)
+  const clampTrip = v => (v < 0 ? 0 : v > MAX_TRIP ? MAX_TRIP : v)
   function smoothstep (a, b, x) {
     const t = clamp01((x - a) / (b - a))
     return t * t * (3 - 2 * t)
   }
+  function wrapAngle (a) {
+    let d = a
+    if (d > PI) d -= TAU
+    else if (d < -PI) d += TAU
+    return d
+  }
 
   // Smooth dynamical regime weights from continuous cortical excitability
-  // trip in [0, 1]. Every weight drives field physics or multi-scale optical
-  // feedback, never top-down overlays.
+  // trip in [0, MAX_TRIP]. Values in [0, 1] drive core regimes identically,
+  // while trip > 1.0 ramps overdrive into 4x cortical folding, higher-harmonic
+  // SO(4) Clifford lattices, and conformal log-polar tunnel breathing.
   function stages (trip) {
-    const t = clamp01(trip)
+    const raw = clampTrip(trip)
+    const t = clamp01(raw)
     return {
-      trip: t,
+      trip: raw,
       eigengrau: 1 - smoothstep(0.0, 0.24, t),
       fluid: smoothstep(0.05, 0.34, t),
       turing: smoothstep(0.24, 0.60, t),
       multiscale: smoothstep(0.46, 0.82, t),
       callosal: smoothstep(0.64, 0.94, t),
-      palinopsia: smoothstep(0.34, 0.92, t)
+      palinopsia: smoothstep(0.34, 0.92, t),
+      overdrive: smoothstep(1.0, MAX_TRIP, raw)
     }
   }
 
@@ -142,11 +169,11 @@
   // across the central visual field, C-infinity everywhere on the torus.
   const CALLOSAL_ENV = new Float32Array(CELLS)
   for (let y = 0; y < GRID_H; y++) {
-    const sy = Math.sin(Math.PI * (y + 0.5) / GRID_H)
+    const sy = Math.sin(PI * (y + 0.5) / GRID_H)
     const ey = 0.25 + 0.75 * sy * sy
     const row = y * GRID_W
     for (let x = 0; x < GRID_W; x++) {
-      const sx = Math.sin(Math.PI * (x + 0.5) / GRID_W)
+      const sx = Math.sin(PI * (x + 0.5) / GRID_W)
       const sx2 = sx * sx
       CALLOSAL_ENV[row + x] = 0.12 + 0.88 * sx2 * sx2 * ey
     }
@@ -203,6 +230,48 @@
     }
   }
 
+  // Guarded toroidal bilinear sample over GRID_W x GRID_H.
+  function sampleGrid (field, fx, fy) {
+    let sx = fx % GRID_W
+    if (sx < 0) sx += GRID_W
+    if (sx >= GRID_W) sx -= GRID_W
+    let sy = fy % GRID_H
+    if (sy < 0) sy += GRID_H
+    if (sy >= GRID_H) sy -= GRID_H
+    let x0 = sx | 0
+    let y0 = sy | 0
+    if (x0 >= GRID_W) x0 = 0
+    if (y0 >= GRID_H) y0 = 0
+    const x1 = x0 + 1 < GRID_W ? x0 + 1 : 0
+    const y1 = y0 + 1 < GRID_H ? y0 + 1 : 0
+    const tx = sx - x0
+    const ty = sy - y0
+    const r0 = y0 * GRID_W
+    const r1 = y1 * GRID_W
+    const a = field[r0 + x0] + (field[r0 + x1] - field[r0 + x0]) * tx
+    const b = field[r1 + x0] + (field[r1 + x1] - field[r1 + x0]) * tx
+    return a + (b - a) * ty
+  }
+
+  // Guarded bilinear sample over arbitrary W x H buffer (clamped at border).
+  function sampleBuf (field, W, H, fx, fy) {
+    let sx = fx
+    let sy = fy
+    if (sx < 0) sx = 0
+    else if (sx > W - 1.001) sx = W - 1.001
+    if (sy < 0) sy = 0
+    else if (sy > H - 1.001) sy = H - 1.001
+    const x0 = sx | 0
+    const y0 = sy | 0
+    const tx = sx - x0
+    const ty = sy - y0
+    const r0 = y0 * W
+    const r1 = r0 + W
+    const a = field[r0 + x0] + (field[r0 + x0 + 1] - field[r0 + x0]) * tx
+    const b = field[r1 + x0] + (field[r1 + x0 + 1] - field[r1 + x0]) * tx
+    return a + (b - a) * ty
+  }
+
   // A seeded generator in [0, 1), and canvas shorthands (finish.js).
   const { mulberry32: rng, disc } = typeof module === 'object' && module.exports ? require('./finish') : root.VizFinish
 
@@ -246,9 +315,28 @@
       const r = ax / (ay + 1e-9)
       ang = 1.570796 - r * (0.785398 + 0.273 * (1 - r))
     }
-    if (fx < 0) ang = Math.PI - ang
+    if (fx < 0) ang = PI - ang
     if (fy < 0) ang = TAU - ang
     return ((ang * (HUES / TAU)) | 0) & (HUES - 1)
+  }
+
+  // Resolve the 2D+1D medium drives (Cortical, Clifford Moire, Morphogen)
+  // from w.trip or explicit per-axis overrides on w. At trip = 0 with no
+  // overrides, every axis returns 0 so rest remains pure scotopic eigengrau.
+  function resolveAxes (w, tripOverride) {
+    const hasOverride = tripOverride !== undefined
+    const t = clampTrip(hasOverride ? tripOverride : (w.trip || 0))
+    const time = w.time || 0
+    const lissC = 1 + 0.18 * fastSin(time * 0.17 + 0.4) * smoothstep(0.45, 1.2, t)
+    const lissB = 0.88 + 0.34 * fastCos(time * 0.13 + 1.1) * smoothstep(0.35, 1.2, t)
+    const explicitC = !hasOverride && w.tripCortical !== null && w.tripCortical !== undefined
+    const explicitB = !hasOverride && w.tripClifford !== null && w.tripClifford !== undefined
+    const explicitF = !hasOverride && w.tripMorphogen !== null && w.tripMorphogen !== undefined
+    const tripCortical = explicitC ? clampTrip(w.tripCortical) : clampTrip(t * lissC)
+    const tripClifford = explicitB ? clampTrip(w.tripClifford) : clampTrip(smoothstep(0.16, 0.55, t) * t * lissB)
+    const tripMorphogen = explicitF ? clampTrip(w.tripMorphogen) : clampTrip(smoothstep(0.34, 1.15, t) * t * (0.58 + 0.42 * fastSin(time * 0.09 + 1.9)))
+    const maxTrip = Math.max(t, tripCortical, tripClifford, tripMorphogen)
+    return { trip: t, tripCortical, tripClifford, tripMorphogen, maxTrip }
   }
 
   // The centre's phase offsets o, one a centre, fixed.
@@ -363,8 +451,789 @@
     return rgb ? rgb.map(v => v / 255) : FALLBACK[c]
   })
 
+  // 4D T^2 x T^2 Hyper-Flock level-set engine (N4 = 2400).
+  // Drives the sweeping 4D level-set manifolds, SO(4) Clifford Moire phasors,
+  // 56 Double-Drift / Equiluminant V4 DKL Gabor wavepacket leaders, and the
+  // zero-body 4D Ghost Hyper-Swarm Bragg specular glints.
+  function createHyperFlock4D (seed) {
+    const rand = rng((seed ^ 0x517cc1b7) >>> 0)
+    const N = 2400
+    const px = new Float32Array(N)
+    const py = new Float32Array(N)
+    const pz = new Float32Array(N)
+    const pw = new Float32Array(N)
+    const vx = new Float32Array(N)
+    const vy = new Float32Array(N)
+    const vz = new Float32Array(N)
+    const vw = new Float32Array(N)
+    const nx4 = new Float32Array(N)
+    const ny4 = new Float32Array(N)
+    const nz4 = new Float32Array(N)
+    const nw4 = new Float32Array(N)
+    const bank = new Float32Array(N)
+    const fear = new Float32Array(N)
+    const cohort = new Uint8Array(N)
+
+    const POD_N = 5
+    const pods = Array.from({ length: POD_N }, (_, k) => {
+      const a = TAU * rand()
+      return {
+        x: ((k + 0.5) / POD_N + (rand() - 0.5) * 0.14) * GRID_W,
+        y: (0.20 + 0.60 * ((k * 0.618 + rand() * 0.25) % 1)) * GRID_H,
+        z: (k * TAU / POD_N + rand() * 0.5) % TAU,
+        w: (k * 1.9 + rand() * 0.7) % TAU,
+        vx: 9.5 * Math.cos(a),
+        vy: 7.8 * Math.sin(a),
+        vz: k % 2 ? 0.30 : -0.26,
+        vw: k % 2 ? -0.22 : 0.28,
+        rxy: 15 + 16 * rand(),
+        rzw: 0.65 + 0.55 * rand(),
+        dirXY: k % 2 ? -1 : 1,
+        dirZW: k % 2 ? 1 : -1,
+        ph: TAU * rand()
+      }
+    })
+
+    for (let i = 0; i < N; i++) {
+      if (i % 3 === 0) {
+        const p = pods[i % POD_N]
+        const a1 = TAU * rand()
+        const a2 = TAU * rand()
+        const r1 = p.rxy * (0.35 + 1.45 * Math.sqrt(rand()))
+        const r2 = p.rzw * (0.35 + 1.15 * rand())
+        px[i] = ((p.x + r1 * Math.cos(a1)) % GRID_W + GRID_W) % GRID_W
+        py[i] = ((p.y + r1 * Math.sin(a1)) % GRID_H + GRID_H) % GRID_H
+        pz[i] = ((p.z + r2 * Math.cos(a2)) % TAU + TAU) % TAU
+        pw[i] = ((p.w + r2 * Math.sin(a2)) % TAU + TAU) % TAU
+      } else {
+        px[i] = rand() * GRID_W
+        py[i] = rand() * GRID_H
+        pz[i] = rand() * TAU
+        pw[i] = rand() * TAU
+      }
+      const a0 = TAU * rand()
+      const b0 = TAU * rand()
+      vx[i] = 18 * Math.cos(a0)
+      vy[i] = 18 * Math.sin(a0)
+      vz[i] = 1.05 * Math.cos(b0)
+      vw[i] = 1.05 * Math.sin(b0)
+      nx4[i] = -Math.sin(a0) * 0.7
+      ny4[i] = Math.cos(a0) * 0.7
+      nz4[i] = Math.cos(b0) * 0.5
+      nw4[i] = Math.sin(b0) * 0.5
+      cohort[i] = i % COHORTS
+    }
+
+    // 56 multi-octave Double-Drift Gabor wavepackets locked onto 4D leaders.
+    // Every 3rd packet is tagged gIso = 1 for pure Rec.709-isoluminant V4
+    // chromatic flutter at 3.6..4.8 Hz.
+    const N_GABOR = 56
+    const gPhi = new Float32Array(N_GABOR)
+    const gOmega = new Float32Array(N_GABOR)
+    const gPsi = new Float32Array(N_GABOR)
+    const gOct = new Uint8Array(N_GABOR)
+    const gTilt = new Float32Array(N_GABOR)
+    const gIso = new Uint8Array(N_GABOR)
+    for (let k = 0; k < N_GABOR; k++) {
+      gOct[k] = k < 14 ? 0 : (k < 36 ? 1 : 2)
+      gPhi[k] = rand() * TAU
+      gIso[k] = (k % 3 === 0) ? 1 : 0
+      gOmega[k] = gIso[k]
+        ? (3.6 + 1.2 * rand()) * TAU * (rand() < 0.5 ? 1 : -1)
+        : (gOct[k] === 0 ? 2.1 : (gOct[k] === 1 ? 3.5 : 5.2)) * (0.75 + 0.5 * rand()) * (rand() < 0.5 ? 1 : -1)
+      gPsi[k] = rand() * TAU
+      gTilt[k] = (0.45 + 0.75 * rand()) * (rand() < 0.5 ? 1 : -1)
+    }
+
+    const waves = []
+    const repulsors = []
+
+    const h4 = {
+      N,
+      N_GABOR,
+      px,
+      py,
+      pz,
+      pw,
+      vx,
+      vy,
+      vz,
+      vw,
+      nx4,
+      ny4,
+      nz4,
+      nw4,
+      bank,
+      fear,
+      cohort,
+      gPhi,
+      gOmega,
+      gPsi,
+      gOct,
+      gTilt,
+      gIso,
+      pods,
+      waves,
+      repulsors,
+      time: 0,
+      z0: pods[0].z,
+      w0: pods[0].w,
+      tiltX: 0,
+      tiltY: 0,
+      pack: 0.5,
+      packUntil: 0,
+      rand
+    }
+
+    h4.triggerWave = function (ox, oy, offSlice) {
+      if (waves.length >= 4) waves.shift()
+      const p = pods[Math.floor(rand() * POD_N)]
+      const x = ox !== undefined ? ((ox % GRID_W) + GRID_W) % GRID_W : p.x
+      const y = oy !== undefined ? ((oy % GRID_H) + GRID_H) % GRID_H : p.y
+      const dz = offSlice ? (rand() < 0.5 ? 0.52 : -0.52) : 0
+      const dw = offSlice ? (rand() - 0.5) * 0.42 : 0
+      waves.push({
+        x,
+        y,
+        z: ((h4.z0 + dz) % TAU + TAU) % TAU,
+        w: ((h4.w0 + dw) % TAU + TAU) % TAU,
+        t0: h4.time,
+        band: 15,
+        strength: 1.65,
+        reach: 135,
+        sign: rand() < 0.5 ? 1 : -1
+      })
+    }
+
+    h4.triggerRepulsor = function (tx, ty) {
+      if (repulsors.length >= 4) repulsors.shift()
+      const p = pods[Math.floor(rand() * POD_N)]
+      const gx = tx !== undefined ? ((tx % GRID_W) + GRID_W) % GRID_W : p.x
+      const gy = ty !== undefined ? ((ty % GRID_H) + GRID_H) % GRID_H : p.y
+      const a = TAU * rand()
+      const dist = 28
+      repulsors.push({
+        x: ((gx - Math.cos(a) * dist) % GRID_W + GRID_W) % GRID_W,
+        y: ((gy - Math.sin(a) * dist) % GRID_H + GRID_H) % GRID_H,
+        z: ((h4.z0 - 0.6) % TAU + TAU) % TAU,
+        w: ((h4.w0 + (rand() - 0.5) * 0.5) % TAU + TAU) % TAU,
+        vx: Math.cos(a) * 46,
+        vy: Math.sin(a) * 46,
+        vz: 1.05,
+        vw: (rand() - 0.5) * 0.5,
+        ux: Math.cos(a),
+        uy: Math.sin(a),
+        age: 0,
+        life: 2.2
+      })
+      h4.packUntil = Math.max(h4.packUntil, h4.time + 5.2)
+    }
+
+    h4.triggerPack = function () {
+      h4.packUntil = h4.time + 7.0
+      h4.triggerWave(pods[0].x, pods[0].y, false)
+    }
+
+    h4.step = function (dt, tripDrive, txField, tyField, cuField) {
+      const h = Math.min(0.05, Math.max(0.002, dt))
+      h4.time += h
+      const tNorm = clampTrip(tripDrive)
+      const act = smoothstep(0.02, 0.45, tNorm)
+      const over = smoothstep(1.0, MAX_TRIP, tNorm)
+      const packGoal = (h4.time < h4.packUntil ? 0.96 : 0.24 + 0.58 * Math.min(1.2, tNorm) + 0.16 * repulsors.length) * act
+      h4.pack += (clamp01(packGoal) - h4.pack) * (1 - Math.exp(-h / 0.9))
+
+      h4.z0 = ((h4.z0 + h * (0.14 + 0.22 * Math.min(1.2, tNorm) + 0.24 * over)) % TAU + TAU) % TAU
+      h4.w0 = ((h4.w0 + h * (0.09 + 0.15 * Math.min(1.2, tNorm) + 0.18 * over)) % TAU + TAU) % TAU
+      const tiltEase = Math.exp(-h * 0.9)
+      h4.tiltX *= tiltEase
+      h4.tiltY *= tiltEase
+
+      for (let k = 0; k < POD_N; k++) {
+        const p = pods[k]
+        p.ph += h * (0.45 + 0.42 * Math.min(1.8, tNorm))
+        p.vx += fastCos(p.ph) * 3.8 * h
+        p.vy += fastSin(p.ph * 0.83) * 3.8 * h
+        for (let m = 0; m < POD_N; m++) {
+          if (m === k) continue
+          let dx = p.x - pods[m].x
+          let dy = p.y - pods[m].y
+          if (dx > HALF_W) dx -= GRID_W
+          else if (dx < -HALF_W) dx += GRID_W
+          if (dy > HALF_H) dy -= GRID_H
+          else if (dy < -HALF_H) dy += GRID_H
+          const d = Math.sqrt(dx * dx + dy * dy) || 1
+          if (d < 52) {
+            const push = (52 - d) / 52 * 14 * h
+            p.vx += (dx / d) * push
+            p.vy += (dy / d) * push
+          }
+        }
+        const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy)
+        const pMax = 12 + 6 * over
+        if (sp > pMax) {
+          p.vx *= pMax / sp
+          p.vy *= pMax / sp
+        }
+        p.x = (p.x + p.vx * h * (0.3 + 0.7 * act) + GRID_W) % GRID_W
+        p.y = (p.y + p.vy * h * (0.3 + 0.7 * act) + GRID_H) % GRID_H
+        p.z = ((p.z + p.vz * h * (0.3 + 0.7 * act)) % TAU + TAU) % TAU
+        p.w = ((p.w + p.vw * h * (0.3 + 0.7 * act)) % TAU + TAU) % TAU
+      }
+
+      const WAVE_SPD = 62 + 16 * over
+      for (let k = waves.length - 1; k >= 0; k--) {
+        if (WAVE_SPD * (h4.time - waves[k].t0) - waves[k].band > waves[k].reach) waves.splice(k, 1)
+      }
+      for (let k = repulsors.length - 1; k >= 0; k--) {
+        const q = repulsors[k]
+        q.age += h
+        if (q.age >= q.life) {
+          repulsors.splice(k, 1)
+          continue
+        }
+        q.x = (q.x + q.vx * h + GRID_W) % GRID_W
+        q.y = (q.y + q.vy * h + GRID_H) % GRID_H
+        q.z = ((q.z + q.vz * h) % TAU + TAU) % TAU
+        q.w = ((q.w + q.vw * h) % TAU + TAU) % TAU
+      }
+
+      const dragXY = Math.exp(-h * (2.5 - 1.15 * act))
+      const dragZW = Math.exp(-h * (2.2 - 0.9 * act))
+      const millXY = 22 + 18 * Math.min(1.2, tNorm) + 14 * over
+      const millZW = 1.4 + 1.3 * Math.min(1.2, tNorm) + 1.0 * over
+      const packW = h4.pack
+      const nWaves = waves.length
+      const nReps = repulsors.length
+      const hasCort = !!cuField && tNorm > 0.20
+      const zBase = h4.z0
+      const wBase = h4.w0
+      const tX = h4.tiltX
+      const tY = h4.tiltY
+      const vmaxXY = 56 + 12 * over
+      const vmaxZW = 3.4 + 0.8 * over
+      const nEase = Math.min(1, h * 7.0)
+
+      for (let i = 0; i < N; i++) {
+        let x = px[i]
+        let y = py[i]
+        let z = pz[i]
+        let wv = pw[i]
+        const prevVx = vx[i]
+        const prevVy = vy[i]
+        const prevVz = vz[i]
+        const prevVw = vw[i]
+        let ux = prevVx * dragXY
+        let uy = prevVy * dragXY
+        let uz = prevVz * dragZW
+        let uw = prevVw * dragZW
+
+        let xi0 = x | 0
+        let yi0 = y | 0
+        if (xi0 >= GRID_W) xi0 = 0
+        if (yi0 >= GRID_H) yi0 = 0
+        const ci = yi0 * GRID_W + xi0
+        ux += txField[ci] * 24 * h
+        uy += tyField[ci] * 24 * h
+
+        const sx1 = x * (TAU / GRID_W)
+        const sy1 = y * (TAU / GRID_H)
+        const tC = h4.time * (0.42 + 0.24 * over)
+        const curlX = fastCos(sy1 * 2 + z + tC) * 15 + fastSin(sy1 * 3 - wv - tC * 0.7) * 10
+        const curlY = -fastSin(sx1 * 2 - wv + tC * 0.8) * 15 + fastCos(sx1 * 3 + z - tC * 0.6) * 10
+        const curlZ = fastSin(sx1 * 2 + sy1 - tC * 0.5) * 0.85
+        const curlW = fastCos(sx1 - sy1 * 2 + tC * 0.6) * 0.85
+        const streamW = (i % 3 === 0 ? 0.55 : 1.15) * (0.4 + 0.6 * act)
+        ux += (curlX - ux) * 1.05 * streamW * h
+        uy += (curlY - uy) * 1.05 * streamW * h
+        uz += (curlZ - uz) * 0.85 * streamW * h
+        uw += (curlW - uw) * 0.85 * streamW * h
+
+        let bestK = 0
+        let bestD4 = 1e9
+        let bDx = 0
+        let bDy = 0
+        let bDz = 0
+        let bDw = 0
+        for (let k = 0; k < POD_N; k++) {
+          const p = pods[k]
+          let dx = x - p.x
+          let dy = y - p.y
+          if (dx > HALF_W) dx -= GRID_W
+          else if (dx < -HALF_W) dx += GRID_W
+          if (dy > HALF_H) dy -= GRID_H
+          else if (dy < -HALF_H) dy += GRID_H
+          const dz = wrapAngle(z - p.z)
+          const dw = wrapAngle(wv - p.w)
+          const d4 = dx * dx + dy * dy + 160 * (dz * dz + dw * dw)
+          if (d4 < bestD4) {
+            bestD4 = d4
+            bestK = k
+            bDx = dx
+            bDy = dy
+            bDz = dz
+            bDw = dw
+          }
+        }
+        const pod = pods[bestK]
+        const rxy = Math.sqrt(bDx * bDx + bDy * bDy) || 1e-4
+        const rzw = Math.sqrt(bDz * bDz + bDw * bDw) || 1e-4
+        const env = Math.exp(-rxy / (pod.rxy * 1.85))
+        const podShare = i % 3 === 0 ? 1.0 : 0.45
+        const pullXY = (pod.rxy - rxy) * 0.72 * packW * env * podShare
+        const pullZW = (pod.rzw - rzw) * 1.15 * packW * env * podShare
+        const txXY = -bDy / rxy * pod.dirXY * millXY
+        const tyXY = bDx / rxy * pod.dirXY * millXY
+        const tzZW = -bDw / rzw * pod.dirZW * millZW
+        const twZW = bDz / rzw * pod.dirZW * millZW
+        const kMill = (1.1 + 1.8 * packW) * env * podShare * h
+        ux += ((bDx / rxy) * pullXY + (txXY - ux) * 0.55) * kMill
+        uy += ((bDy / rxy) * pullXY + (tyXY - uy) * 0.55) * kMill
+        uz += ((bDz / rzw) * pullZW + (tzZW - uz) * 0.60) * kMill
+        uw += ((bDw / rzw) * pullZW + (twZW - uw) * 0.60) * kMill
+
+        if (hasCort) {
+          const uC = cuField[ci]
+          if (uC > 0.05) {
+            const zS = zBase + tX * (x / GRID_W - 0.5)
+            const wS = wBase + tY * (y / GRID_H - 0.5)
+            uz -= wrapAngle(z - zS) * uC * 2.5 * h
+            uw -= wrapAngle(wv - wS) * uC * 1.9 * h
+          }
+        }
+
+        let fr = fear[i] * Math.exp(-h * 1.5)
+        let bkSpike = 0
+
+        for (let k = 0; k < nWaves; k++) {
+          const wObj = waves[k]
+          const R = WAVE_SPD * (h4.time - wObj.t0)
+          const Rmin = R - wObj.band
+          let dx = x - wObj.x
+          let dy = y - wObj.y
+          if (dx > HALF_W) dx -= GRID_W
+          else if (dx < -HALF_W) dx += GRID_W
+          if (dy > HALF_H) dy -= GRID_H
+          else if (dy < -HALF_H) dy += GRID_H
+          const dz = wrapAngle(z - wObj.z) * 16
+          const dw = wrapAngle(wv - wObj.w) * 16
+          const d4 = Math.sqrt(dx * dx + dy * dy + dz * dz + dw * dw)
+          if (d4 > R || d4 < Rmin) continue
+          const u = (R - d4) / wObj.band
+          const wEnv = 4 * u * (1 - u)
+          const th = wObj.sign * wObj.strength * wEnv * h * 8.8
+          const cs = fastCos(th)
+          const sn = fastSin(th)
+          const uzS = uz * 16
+          const uwS = uw * 16
+          const nvx = ux * cs - uzS * sn
+          const nuz = (ux * sn + uzS * cs) / 16
+          const nvy = uy * cs - uwS * sn
+          const nuw = (uy * sn + uwS * cs) / 16
+          ux = nvx
+          uy = nvy
+          uz = nuz
+          uw = nuw
+          bkSpike += 1.55 * wEnv
+          if (0.88 * wEnv > fr) fr = 0.88 * wEnv
+        }
+
+        for (let k = 0; k < nReps; k++) {
+          const q = repulsors[k]
+          let dx = x - q.x
+          let dy = y - q.y
+          if (dx > HALF_W) dx -= GRID_W
+          else if (dx < -HALF_W) dx += GRID_W
+          if (dy > HALF_H) dy -= GRID_H
+          else if (dy < -HALF_H) dy += GRID_H
+          const dz = wrapAngle(z - q.z) * 15
+          const dw = wrapAngle(wv - q.w) * 15
+          const d2 = dx * dx + dy * dy + dz * dz + dw * dw
+          const sg = 23
+          if (d2 >= sg * sg) continue
+          const d = Math.sqrt(d2) || 1e-4
+          const tF = 1 - d / sg
+          let rx0 = dx / d
+          let ry0 = dy / d
+          const rz0 = dz / d
+          const rw0 = dw / d
+          const along = rx0 * q.ux + ry0 * q.uy
+          const lx0 = rx0 - along * q.ux
+          const ly0 = ry0 - along * q.uy
+          const ll = Math.sqrt(lx0 * lx0 + ly0 * ly0)
+          if (ll > 1e-4) {
+            rx0 += 0.95 * lx0 / ll
+            ry0 += 0.95 * ly0 / ll
+          }
+          const push = (40 + 82 * tF) * h
+          ux += rx0 * push
+          uy += ry0 * push
+          uz += rz0 * push * 0.045
+          uw += rw0 * push * 0.045
+          bkSpike += 1.35 * tF
+          if (0.65 + 0.35 * tF > fr) fr = 0.65 + 0.35 * tF
+        }
+
+        const spXY = Math.sqrt(ux * ux + uy * uy)
+        if (spXY > vmaxXY) {
+          ux *= vmaxXY / spXY
+          uy *= vmaxXY / spXY
+        }
+        const spZW = Math.sqrt(uz * uz + uw * uw)
+        if (spZW > vmaxZW) {
+          uz *= vmaxZW / spZW
+          uw *= vmaxZW / spZW
+        }
+
+        const turnMag = (Math.abs(prevVx * uy - prevVy * ux) / (spXY * spXY + 50)) * 2.2 + spZW * 0.22 + bkSpike
+        bank[i] = clamp01(bank[i] + (clamp01(turnMag) - bank[i]) * Math.min(1, h * 9))
+        fear[i] = fr
+
+        // Smoothed 4D Bragg flank normal in S^3 rolled by 4D acceleration.
+        const ax4 = (ux - prevVx) * 0.08
+        const ay4 = (uy - prevVy) * 0.08
+        const az4 = (uz - prevVz) * 1.4
+        const aw4 = (uw - prevVw) * 1.4
+        const tnx = -uy * 0.03 + ax4
+        const tny = ux * 0.03 + ay4
+        const tnz = -uw * 0.55 + az4 + 0.28 * fastSin(z + i * 0.07)
+        const tnw = uz * 0.55 + aw4 + 0.28 * fastCos(wv + i * 0.11)
+        const nnx = nx4[i] + (tnx - nx4[i]) * nEase
+        const nny = ny4[i] + (tny - ny4[i]) * nEase
+        const nnz = nz4[i] + (tnz - nz4[i]) * nEase
+        const nnw = nw4[i] + (tnw - nw4[i]) * nEase
+        const nl = Math.sqrt(nnx * nnx + nny * nny + nnz * nnz + nnw * nnw) || 1
+        nx4[i] = nnx / nl
+        ny4[i] = nny / nl
+        nz4[i] = nnz / nl
+        nw4[i] = nnw / nl
+
+        x = (x + ux * h + GRID_W) % GRID_W
+        y = (y + uy * h + GRID_H) % GRID_H
+        if (x < 0 || x >= GRID_W) x = 0
+        if (y < 0 || y >= GRID_H) y = 0
+        z = ((z + uz * h) % TAU + TAU) % TAU
+        wv = ((wv + uw * h) % TAU + TAU) % TAU
+        px[i] = x
+        py[i] = y
+        pz[i] = z
+        pw[i] = wv
+        vx[i] = ux
+        vy[i] = uy
+        vz[i] = uz
+        vw[i] = uw
+      }
+
+      const stride = (N / N_GABOR) | 0
+      for (let k = 0; k < N_GABOR; k++) {
+        const idx = k * stride
+        const rateMul = gIso[k] ? 1.0 : (0.5 + 0.9 * Math.min(2.0, tNorm))
+        gPhi[k] = (gPhi[k] + h * (gOmega[k] * rateMul + 2.6 * vz[idx] + 4.4 * bank[idx]) + TAU * 8) % TAU
+        gPsi[k] = (gPsi[k] + h * (0.30 + 0.45 * Math.min(2.0, tNorm) + 1.4 * bank[idx]) + TAU) % TAU
+      }
+    }
+
+    return h4
+  }
+
+  // 3D Pelagic Ghost Bait-Ball engine (N3 = 720 invisible glass fish + invisible
+  // predator). Zero ambient or diffuse body is ever drawn: fish appear strictly
+  // as thin-film Bragg specular flashes when their rolled flank hits the light
+  // bisector cone.
+  function createGhostBaitBall3D (seed) {
+    const rand = rng((seed ^ 0x27d4eb2d) >>> 0)
+    const N = 720
+    const HOME_X = 0
+    const HOME_Y = 13.2
+    const HOME_Z = -6.0
+    const EYE_Z = -13.5
+
+    const px = new Float32Array(N)
+    const py = new Float32Array(N)
+    const pz = new Float32Array(N)
+    const vx = new Float32Array(N)
+    const vy = new Float32Array(N)
+    const vz = new Float32Array(N)
+    const bx = new Float32Array(N)
+    const by = new Float32Array(N)
+    const bz = new Float32Array(N)
+    const fear = new Float32Array(N)
+    const waveFl = new Float32Array(N)
+
+    for (let i = 0; i < N; i++) {
+      const a = rand() * TAU
+      const b = Math.asin(2 * rand() - 1)
+      const r = 6.8 * Math.cbrt(rand())
+      px[i] = HOME_X + r * Math.cos(a) * Math.cos(b)
+      py[i] = HOME_Y + r * Math.sin(a) * Math.cos(b)
+      pz[i] = HOME_Z + 0.78 * r * Math.sin(b)
+      vx[i] = -Math.sin(a) * 1.6
+      vy[i] = Math.cos(a) * 1.6
+      vz[i] = (rand() - 0.5) * 0.4
+      bx[i] = 0
+      by[i] = 0
+      bz[i] = 1
+    }
+
+    const pred = {
+      x: 9,
+      y: HOME_Y,
+      z: HOME_Z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      dashT: 0,
+      ang: 0,
+      dir: 1
+    }
+    const waves = []
+    let clock = 0
+    let millDir = 1
+    let pack = 0.45
+    let packUntil = 0
+
+    function triggerWave () {
+      if (waves.length >= 3) waves.shift()
+      const idx = Math.floor(rand() * N)
+      const ax = (rand() - 0.5) * 0.8
+      const ay = (rand() - 0.5) * 0.8
+      const az = 1.0
+      const al = Math.hypot(ax, ay, az) || 1
+      waves.push({
+        ox: px[idx],
+        oy: py[idx],
+        oz: pz[idx],
+        ax: ax / al,
+        ay: ay / al,
+        az: az / al,
+        sign: rand() < 0.5 ? 1 : -1,
+        t0: clock,
+        band: 2.8,
+        reach: 15
+      })
+    }
+
+    function triggerAttack () {
+      pred.dashT = 2.6
+      pred.dir = rand() < 0.5 ? 1 : -1
+      const a = rand() * TAU
+      pred.x = HOME_X + Math.cos(a) * 11
+      pred.y = HOME_Y + Math.sin(a) * 11
+      pred.z = HOME_Z + (rand() - 0.5) * 4
+      const dx = HOME_X - pred.x
+      const dy = HOME_Y - pred.y
+      const dz = HOME_Z - pred.z
+      const l = Math.hypot(dx, dy, dz) || 1
+      pred.vx = (dx / l) * 9.5
+      pred.vy = (dy / l) * 9.5
+      pred.vz = (dz / l) * 9.5
+      packUntil = Math.max(packUntil, clock + 6.0)
+      millDir = -millDir
+      triggerWave()
+    }
+
+    function step (dt) {
+      const h = Math.min(0.05, Math.max(0.002, dt))
+      clock += h
+      const packGoal = clock < packUntil ? 0.95 : 0.35 + 0.25 * fastSin(clock * 0.4)
+      pack += (packGoal - pack) * (1 - Math.exp(-h * 0.8))
+
+      if (pred.dashT > 0) {
+        pred.dashT -= h
+        pred.x += pred.vx * h
+        pred.y += pred.vy * h
+        pred.z += pred.vz * h
+      } else {
+        pred.ang += h * 0.45 * pred.dir
+        const gx = HOME_X + Math.cos(pred.ang) * 9.2
+        const gy = HOME_Y + Math.sin(pred.ang) * 9.2
+        const gz = HOME_Z + Math.sin(pred.ang * 1.7) * 2.5
+        pred.x += (gx - pred.x) * Math.min(1, h * 2.0)
+        pred.y += (gy - pred.y) * Math.min(1, h * 2.0)
+        pred.z += (gz - pred.z) * Math.min(1, h * 2.0)
+      }
+
+      const WAVE_SPD = 9.5
+      for (let k = waves.length - 1; k >= 0; k--) {
+        if (WAVE_SPD * (clock - waves[k].t0) - waves[k].band > waves[k].reach) waves.splice(k, 1)
+      }
+
+      let cx = 0
+      let cy = 0
+      let cz = 0
+      for (let i = 0; i < N; i++) {
+        cx += px[i]
+        cy += py[i]
+        cz += pz[i]
+      }
+      cx /= N
+      cy /= N
+      cz /= N
+
+      const nW = waves.length
+      const rollEase = 1 - Math.exp(-h * 6.5)
+
+      for (let i = 0; i < N; i++) {
+        const x = px[i]
+        const y = py[i]
+        const z = pz[i]
+        const ovx = vx[i]
+        const ovy = vy[i]
+        const ovz = vz[i]
+        let ax = (HOME_X - x) * 0.16 + (cx - x) * (0.28 + 0.85 * pack)
+        let ay = (HOME_Y - y) * 0.16 + (cy - y) * (0.28 + 0.85 * pack)
+        let az = (HOME_Z - z) * 0.22 + (cz - z) * (0.28 + 0.85 * pack)
+
+        const rx = x - cx
+        const ry = y - cy
+        const rz = z - cz
+        const rxy = Math.hypot(rx, ry) + 0.35
+        const targetR = 5.8 - 1.8 * pack
+        const rPush = (targetR - rxy) * 0.45
+        ax += (rx / rxy) * rPush + (-ry / rxy) * millDir * (2.6 + 1.4 * pack)
+        ay += (ry / rxy) * rPush + (rx / rxy) * millDir * (2.6 + 1.4 * pack)
+        az += Math.sin(clock * 0.9 + Math.atan2(ry, rx) * 2) * 0.85 - rz * 0.25
+
+        let alX = 0
+        let alY = 0
+        let alZ = 0
+        let spX = 0
+        let spY = 0
+        let spZ = 0
+        let cnt = 0
+        for (let k = 1; k <= 6; k++) {
+          const j = (i + k * 29) % N
+          const dx = px[j] - x
+          const dy = py[j] - y
+          const dz = pz[j] - z
+          const d2 = dx * dx + dy * dy + dz * dz
+          if (d2 < 12 && d2 > 1e-4) {
+            alX += vx[j]
+            alY += vy[j]
+            alZ += vz[j]
+            if (d2 < 1.35) {
+              const invD = 1 / Math.sqrt(d2)
+              spX -= dx * invD
+              spY -= dy * invD
+              spZ -= dz * invD
+            }
+            cnt++
+          }
+        }
+        if (cnt > 0) {
+          ax += (alX / cnt - ovx) * 1.6 + spX * 3.8
+          ay += (alY / cnt - ovy) * 1.6 + spY * 3.8
+          az += (alZ / cnt - ovz) * 1.6 + spZ * 3.8
+        }
+
+        let fr = fear[i] * Math.exp(-h * 1.3)
+        const pdx = x - pred.x
+        const pdy = y - pred.y
+        const pdz = z - pred.z
+        const pd2 = pdx * pdx + pdy * pdy + pdz * pdz
+        const sight = pred.dashT > 0 ? 5.8 : 3.8
+        if (pd2 < sight * sight && pd2 > 1e-4) {
+          const pd = Math.sqrt(pd2)
+          const f = 1 - pd / sight
+          const boost = (pred.dashT > 0 ? 22 : 9) * f
+          ax += (pdx / pd) * boost
+          ay += (pdy / pd) * boost
+          az += (pdz / pd) * boost
+          if (f > fr) fr = f
+        }
+
+        let wF = waveFl[i] * Math.exp(-h * 2.2)
+        for (let k = 0; k < nW; k++) {
+          const wv = waves[k]
+          const R = WAVE_SPD * (clock - wv.t0)
+          const d = Math.hypot(x - wv.ox, y - wv.oy, z - wv.oz)
+          if (d > R || d < R - wv.band) continue
+          const u = (R - d) / wv.band
+          const env = 4 * u * (1 - u)
+          const tx = wv.ay * ovz - wv.az * ovy
+          const ty = wv.az * ovx - wv.ax * ovz
+          const tz = wv.ax * ovy - wv.ay * ovx
+          const fT = wv.sign * 7.5 * env
+          ax += tx * fT
+          ay += ty * fT
+          az += tz * fT
+          if (env > wF) wF = env
+        }
+
+        let nvx = ovx + ax * h
+        let nvy = ovy + ay * h
+        let nvz = ovz + az * h
+        const sp = Math.hypot(nvx, nvy, nvz) || 1
+        const minSp = 1.1
+        const maxSp = 2.4 + 2.8 * fr + 1.8 * wF
+        const tgt = clamp(sp, minSp, maxSp)
+        nvx *= tgt / sp
+        nvy *= tgt / sp
+        nvz *= tgt / sp
+
+        const dvx = (nvx - ovx) / h
+        const dvy = (nvy - ovy) / h
+        const dvz = (nvz - ovz) / h
+        const ux = nvx / tgt
+        const uy = nvy / tgt
+        const uz = nvz / tgt
+        const along = dvx * ux + dvy * uy + dvz * uz
+        const lx = (dvx - along * ux) * 0.42
+        const ly = (dvy - along * uy) * 0.42
+        const lz = (dvz - along * uz) * 0.42 + 1.0
+        const tbx = bx[i] + (lx - bx[i]) * rollEase
+        const tby = by[i] + (ly - by[i]) * rollEase
+        const tbz = bz[i] + (lz - bz[i]) * rollEase
+        const dotB = tbx * ux + tby * uy + tbz * uz
+        const obx = tbx - dotB * ux
+        const oby = tby - dotB * uy
+        const obz = tbz - dotB * uz
+        const bl = Math.hypot(obx, oby, obz) || 1
+        bx[i] = obx / bl
+        by[i] = oby / bl
+        bz[i] = obz / bl
+
+        px[i] = x + nvx * h
+        py[i] = y + nvy * h
+        pz[i] = Math.min(-0.6, z + nvz * h)
+        vx[i] = nvx
+        vy[i] = nvy
+        vz[i] = nvz
+        fear[i] = fr
+        waveFl[i] = wF
+      }
+    }
+
+    for (let k = 0; k < 30; k++) step(1 / 30)
+
+    return {
+      N,
+      EYE_Z,
+      px,
+      py,
+      pz,
+      vx,
+      vy,
+      vz,
+      bx,
+      by,
+      bz,
+      fear,
+      waveFl,
+      get clock () { return clock },
+      step,
+      triggerWave,
+      triggerAttack,
+      triggerPack () {
+        packUntil = clock + 7.2
+        triggerWave()
+      }
+    }
+  }
+
   // The world: the grid, the entities, the cohorts' rules, the coupled V1
-  // cortical neural field and the session's effects on them.
+  // cortical neural field, the 4D hyper-flock + Clifford Moire phasor slab,
+  // NDSU morphogen embryo fields, 3D ghost bait ball, and session effects.
   // opts: seed, params (over DEFAULTS), n.
   function world (opts = {}) {
     const P = Object.assign({}, DEFAULTS, opts.params || {})
@@ -400,10 +1269,45 @@
     const vNear = new Float32Array(CELLS)
     const cw = new Float32Array(CELLS)
     const boxTmp = new Float32Array(CELLS)
+
+    // 4D hyper-flock slice density + SO(4) Clifford Moire complex phasors.
+    const rho4 = new Float32Array(CELLS)
+    const rho4S = new Float32Array(CELLS)
+    const fl4 = new Float32Array(CELLS)
+    const fl4S = new Float32Array(CELLS)
+    const psiRe = new Float32Array(CELLS)
+    const psiIm = new Float32Array(CELLS)
+    const rhoTot = new Float32Array(CELLS)
+    const reNear = new Float32Array(CELLS)
+    const imNear = new Float32Array(CELLS)
+    const reWide = new Float32Array(CELLS)
+    const imWide = new Float32Array(CELLS)
+    const rhoClif = new Float32Array(CELLS)
+
+    // NDSU Virtual Morphogenesis activator, apoptosis, and alien lobe fields.
+    const morphA = new Float32Array(CELLS)
+    const morphD = new Float32Array(CELLS)
+    const embryoM = new Float32Array(CELLS)
+    const embryoM2 = new Float32Array(CELLS)
+
+    // Pre-allocated 4D Double-Drift & Equiluminant V4 DKL Gabor warp buffers.
+    const warpX = new Float32Array(CELLS)
+    const warpY = new Float32Array(CELLS)
+    const gainC = new Float32Array(CELLS)
+    const gLum = new Float32Array(CELLS)
+    const gLM = new Float32Array(CELLS)
+    const gS = new Float32Array(CELLS)
+
     for (let i = 0; i < CELLS; i++) {
       cu[i] = 0.04 * (2 * cortRand() - 1)
       cv[i] = 0.04 * (2 * cortRand() - 1)
+      embryoM[i] = 0.32 * (2 * cortRand() - 1)
     }
+    blurBox2D(embryoM, embryoM2, boxTmp, 4, 2)
+    embryoM.set(embryoM2)
+
+    const hyper = createHyperFlock4D(seed)
+    const bait3d = createGhostBaitBall3D(seed)
 
     const px = new Float32Array(TOTAL)
     const py = new Float32Array(TOTAL)
@@ -443,20 +1347,49 @@
       get cu () { return cu },
       get cv () { return cv },
       get cw () { return cw },
+      get rho4S () { return rho4S },
+      get fl4S () { return fl4S },
+      get psiRe () { return psiRe },
+      get psiIm () { return psiIm },
+      get reNear () { return reNear },
+      get imNear () { return imNear },
+      get reWide () { return reWide },
+      get imWide () { return imWide },
+      get rhoClif () { return rhoClif },
+      get embryoM () { return embryoM },
+      get morphD () { return morphD },
+      get warpX () { return warpX },
+      get warpY () { return warpY },
+      get gainC () { return gainC },
+      get gLum () { return gLum },
+      get gLM () { return gLM },
+      get gS () { return gS },
+      get boxTmp () { return boxTmp },
+      get ncu () { return ncu },
+      get hyper () { return hyper },
+      get bait3d () { return bait3d },
       get parent () { return parent },
-      // The session's drive, set by the mode each frame: force factor,
-      // sensor gain factor, calm of an idle session (0 to 1), and the
-      // cortical excitability depth trip (0 rest eigengrau to 1 peak).
+      // Session drive: force, sensor gain, idle calm (0..1), scalar trip
+      // (0..MAX_TRIP), and optional independent 2D+1D medium overrides.
       force: 1,
       gain: 1,
       calm: 0,
       trip: 0,
+      tripCortical: null,
+      tripClifford: null,
+      tripMorphogen: null,
       // Emergent field parameters evolved smoothly on prompts and tool calls.
       palIdx: Math.floor(cortRand() * JEWEL_PALETTES.length),
       paletteShift: cortRand(),
       spiralSign: cortRand() < 0.5 ? 1 : -1,
       morphBias: morphInit,
       morphTarget: morphInit,
+      // Retinotopic foveal gaze (grid coordinates) and saccade collapse state.
+      gazeX: HALF_W,
+      gazeY: HALF_H,
+      gazeManual: 0,
+      saccadePulse: 0,
+      shocks: 0,
       // Entities updated, N or half of it when frames run long.
       active: N,
       hazard: P.HAZARD,
@@ -474,9 +1407,8 @@
     const ca = Math.cos(P.SENSOR_ANGLE)
     const sa = Math.sin(P.SENSOR_ANGLE)
     let hazardDebt = 0
+    let autoWaveTimer = 2.4
 
-    // Put entity i on a ring of radius r about (cx, cy), at rest, drifting
-    // outward slowly, so that its colour blooms from a point.
     function ring (i, cx, cy, r) {
       const a = TAU * rand()
       const x = cx + r * Math.cos(a)
@@ -505,10 +1437,97 @@
 
     for (let i = 0; i < TOTAL; i++) scatter(i)
 
+    // Seed programmed cell-death (apoptosis) cavity for NDSU Morphogen lobes.
+    function seedApoptosis (gx, gy, amp) {
+      const cx0 = ((gx | 0) % W + W) % W
+      const cy0 = ((gy | 0) % H + H) % H
+      const r = 14
+      for (let dy = -r; dy <= r; dy++) {
+        let yy = (cy0 + dy) % H
+        if (yy < 0) yy += H
+        const row = yy * W
+        for (let dx = -r; dx <= r; dx++) {
+          const q = (dx * dx + dy * dy) / (r * r)
+          if (q >= 1) continue
+          const e = (1 - q) * (1 - q) * (1 - q)
+          let xx = (cx0 + dx) % W
+          if (xx < 0) xx += W
+          morphD[row + xx] = Math.min(2.4, morphD[row + xx] + e * amp)
+        }
+      }
+    }
+
+    // Update foveal gaze from live pointer hover and fire saccade collapse on
+    // large gaze jumps.
+    w.setGaze = function (gx, gy) {
+      const nxG = ((gx % W) + W) % W
+      const nyG = ((gy % H) + H) % H
+      let dx = nxG - w.gazeX
+      let dy = nyG - w.gazeY
+      if (dx > HALF_W) dx -= W
+      else if (dx < -HALF_W) dx += W
+      if (dy > HALF_H) dy -= H
+      else if (dy < -HALF_H) dy += H
+      if (dx * dx + dy * dy > 26 * 26) {
+        w.saccadePulse = 1
+        hyper.triggerWave(nxG, nyG, false)
+      }
+      w.gazeX = nxG
+      w.gazeY = nyG
+      w.gazeManual = 3.5
+    }
+
+    // Inject a localized quadrature Gabor/vortex wake shockwave directly into
+    // the Cortical (cu, cv) and Clifford (psiRe, psiIm) media when an
+    // invisible 3D or 4D glass entity flashes at its critical Bragg angle.
+    w.injectShock = function (gx, gy, strength, phase) {
+      const st = clamp(strength || 0.4, 0.05, 1.2)
+      const ph = phase || 0
+      const cPh = fastCos(ph)
+      const sPh = fastSin(ph)
+      const cx0 = ((gx | 0) % W + W) % W
+      const cy0 = ((gy | 0) % H + H) % H
+      const r = 3
+      for (let dy = -r; dy <= r; dy++) {
+        let yy = (cy0 + dy) % H
+        if (yy < 0) yy += H
+        const row = yy * W
+        for (let dx = -r; dx <= r; dx++) {
+          const d2 = dx * dx + dy * dy
+          if (d2 > r * r) continue
+          const env = (1 - d2 / (r * r + 0.5)) * st
+          const ringW = fastCos(Math.sqrt(d2) * 1.45)
+          let xx = (cx0 + dx) % W
+          if (xx < 0) xx += W
+          const at = row + xx
+          cu[at] = clampTo(cu[at] + env * 0.24 * cPh * ringW, 1.35)
+          cv[at] = clampTo(cv[at] + env * 0.24 * sPh * ringW, 1.35)
+          psiRe[at] = clampTo(psiRe[at] + env * 0.45 * cPh, 12)
+          psiIm[at] = clampTo(psiIm[at] + env * 0.45 * sPh, 12)
+          fl4[at] = Math.min(8, fl4[at] + env * 0.65)
+        }
+      }
+      w.shocks++
+    }
+
+    w.triggerWave = function (gx, gy, offSlice) {
+      hyper.triggerWave(gx, gy, offSlice)
+      bait3d.triggerWave()
+    }
+
+    w.triggerRepulsor = function (gx, gy) {
+      hyper.triggerRepulsor(gx, gy)
+      bait3d.triggerAttack()
+      seedApoptosis(gx === undefined ? HALF_W : gx, gy === undefined ? HALF_H : gy, 1.35)
+    }
+
+    w.triggerPack = function () {
+      hyper.triggerPack()
+      bait3d.triggerPack()
+    }
+
     // One range of entities: read the flow at both sensors, steer, and at
     // elevated trip surf along local cortical ridges and contour rims.
-    // Inline the mirrored Fourier rule (bit-identical to steer/evalRule)
-    // to eliminate per-entity function and scratch-array overhead.
     function move (from, to, drag, force, gain, cortDrive) {
       const D = P.SENSOR_DIST
       const VMAX = P.MAX_SPEED
@@ -534,8 +1553,6 @@
         }
         const x = px[i]
         const y = py[i]
-        // The left sensor lies along the heading turned by +A, the right
-        // by -A.
         let xi = Math.floor(x + D * (hx * ca - hy * sa))
         let yi = Math.floor(y + D * (hx * sa + hy * ca))
         if (xi < 0) xi += W
@@ -631,8 +1648,6 @@
       }
     }
 
-    // The deposit of a range: the velocity weighted by what the trail
-    // forgets, a density of 1 and the cohort's colour, in the cell.
     function deposit (from, to, persist) {
       const k = 1 - persist
       for (let i = from; i < to; i++) {
@@ -647,8 +1662,6 @@
       }
     }
 
-    // Fused decay and 4-neighbour diffusion across all six channels in
-    // one toroidal pass.
     function blurAll (k, scale) {
       for (let y = 0; y < H; y++) {
         const row = y * W
@@ -670,26 +1683,179 @@
       }
     }
 
-    // Advance the coupled V1 retinocortical excitation-recovery field (cu, cv)
-    // on even simulation steps:
-    // 1. Pure semi-Lagrangian advection along live Fluoddity flow (tx, ty)
-    // 2. Separable toroidal sliding-box Gaussian DoG (R1=2 x2 minus R2=5 x3,
-    //    isotropic single-peaked band-pass around lambda = 17 grid cells)
-    // 3. Smooth Turing-Hopf reaction, flow-curl vorticity injection, quadratic
-    //    morphology bias and constructive interhemispheric callosal coupling.
+    // Advance the coupled V1 retinocortical field (cu, cv), the 4D hyper-flock
+    // level set + SO(4) Clifford Moire slab, NDSU Morphogen alien lobes, and
+    // 3D pelagic ghost bait ball on even simulation steps.
     function stepCortical (wall) {
-      const st = stages(w.trip)
+      const axes = resolveAxes(w)
+      const st = stages(axes.tripCortical)
       const calm = w.calm
-      const adv = (1.15 + 1.45 * st.fluid) * (1 - 0.55 * calm)
+      const hStep = Math.min(0.05, Math.max(0.004, wall))
 
-      // Pass 1: semi-Lagrangian advection along live flow + mean trail signal.
+      // Update saccade collapse decay and smooth wandering virtual gaze when
+      // the pointer has not hovered recently.
+      w.saccadePulse *= Math.exp(-hStep * 2.8)
+      if (w.gazeManual > 0) {
+        w.gazeManual = Math.max(0, w.gazeManual - hStep)
+      } else {
+        const gt = w.time
+        w.gazeX = W * (0.5 + 0.30 * fastSin(gt * 0.21) * fastCos(gt * 0.07))
+        w.gazeY = H * (0.5 + 0.28 * fastCos(gt * 0.17 + 0.5))
+      }
+
+      // Autonomous gentle turning waves and predator lunges during active
+      // immersion so 3D and 4D Bragg shimmer waves stay alive even between
+      // discrete session events.
+      if (axes.maxTrip > 0.28 && calm < 0.7) {
+        autoWaveTimer -= hStep
+        if (autoWaveTimer <= 0) {
+          autoWaveTimer = 2.8 + cortRand() * 2.4
+          const pick = cortRand()
+          if (pick < 0.52) w.triggerWave(undefined, undefined, true)
+          else if (pick < 0.84) w.triggerRepulsor()
+          else w.triggerPack()
+        }
+      }
+
+      // 1. Step 4D Hyper-Flock & deposit slice density + SO(4) Clifford phasors.
+      const needHyper = axes.maxTrip > 0.03
+      const needClif = axes.tripClifford > 0.02
+      if (needHyper) {
+        hyper.step(hStep * (1 - 0.45 * calm), axes.maxTrip, tx, ty, cu)
+        const keep = Math.exp(-hStep * 4.2)
+        const bOver = smoothstep(1.0, MAX_TRIP, axes.tripClifford)
+        for (let i = 0; i < CELLS; i++) {
+          rho4[i] *= keep
+          fl4[i] *= keep * 0.90
+          if (needClif) {
+            psiRe[i] *= keep
+            psiIm[i] *= keep
+            rhoTot[i] *= keep
+          }
+        }
+        const { N: N4, px: x4, py: y4, pz: z4, pw: w4, bank: b4, fear: f4, cohort: c4, z0, w0, tiltX, tiltY } = hyper
+        const inv2Sig2 = 1 / (2 * 0.95 * 0.95)
+        for (let i = 0; i < N4; i++) {
+          const x = x4[i]
+          const y = y4[i]
+          const dz = wrapAngle(z4[i] - (z0 + tiltX * (x / W - 0.5)))
+          const dw = wrapAngle(w4[i] - (w0 + tiltY * (y / H - 0.5)))
+          let xi = x | 0
+          let yi = y | 0
+          if (xi >= W) xi = 0
+          if (yi >= H) yi = 0
+          const at = yi * W + xi
+          const d2 = dz * dz + dw * dw
+          if (d2 <= 5.4) {
+            const wSl = Math.exp(-d2 * inv2Sig2)
+            rho4[at] += wSl * 1.25
+            fl4[at] += wSl * (b4[i] * 1.10 + f4[i] * 0.95)
+          }
+          if (needClif) {
+            const ph1 = 2.0 * dz + 3.0 * dw + c4[i] * 0.35
+            const amp = 0.78 + 0.58 * b4[i]
+            let re = fastCos(ph1)
+            let im = fastSin(ph1)
+            if (bOver > 0.02) {
+              // Overdrive higher-harmonic SO(4) winding spawns nested vortex lattices.
+              const ph2 = 5.0 * dz - 4.0 * dw
+              re += 0.58 * bOver * fastCos(ph2)
+              im += 0.58 * bOver * fastSin(ph2)
+            }
+            psiRe[at] += re * amp
+            psiIm[at] += im * amp
+            rhoTot[at] += amp
+          }
+        }
+
+        // Carve 4D repulsor voids in slice density and Clifford phasors.
+        for (let k = 0; k < hyper.repulsors.length; k++) {
+          const q = hyper.repulsors[k]
+          const dz = wrapAngle(q.z - z0)
+          const dw = wrapAngle(q.w - w0)
+          const zProx = Math.exp(-(dz * dz + dw * dw) * 1.5)
+          if (zProx < 0.08) continue
+          const rad = 14 * zProx
+          const rI = Math.ceil(rad)
+          const cx0 = q.x | 0
+          const cy0 = q.y | 0
+          for (let j = -rI; j <= rI; j++) {
+            const cy = ((cy0 + j) % H + H) % H
+            const row = cy * W
+            for (let ii = -rI; ii <= rI; ii++) {
+              const d = Math.sqrt(ii * ii + j * j)
+              if (d >= rad) continue
+              const u = 1 - d / rad
+              const cx = ((cx0 + ii) % W + W) % W
+              const at = row + cx
+              rho4[at] *= 1 - 0.58 * u * u * zProx
+              if (needClif) {
+                const att = 1 - 0.58 * u * u
+                psiRe[at] *= att
+                psiIm[at] *= att
+                rhoTot[at] *= att
+              }
+              fl4[at] += 0.45 * (1 - Math.abs(u - 0.25) * 3) * zProx
+            }
+          }
+        }
+
+        blurBox2D(rho4, rho4S, boxTmp, 2, 1)
+        blurBox2D(fl4, fl4S, boxTmp, 2, 1)
+        if (needClif) {
+          blurBox2D(psiRe, reNear, boxTmp, 2, 2)
+          blurBox2D(psiIm, imNear, boxTmp, 2, 2)
+          blurBox2D(reNear, reWide, boxTmp, 4, 1)
+          blurBox2D(imNear, imWide, boxTmp, 4, 1)
+          blurBox2D(rhoTot, rhoClif, boxTmp, 3, 1)
+        }
+      }
+
+      // 2. Step 3D Pelagic Ghost Bait-Ball when above rest.
+      if (axes.maxTrip > 0.08) {
+        bait3d.step(hStep * (1 - 0.5 * calm))
+      }
+
+      // 3. Step NDSU Virtual Morphogenesis hormone-grown alien lobes (F).
+      if (axes.tripMorphogen > 0.02) {
+        let sumA = 0
+        for (let i = 0; i < CELLS; i++) {
+          const dT = td[i] / (1 + 0.4 * td[i])
+          morphA[i] = morphA[i] * 0.90 + (rho4S[i] * 0.18 + dT * 0.14)
+          morphD[i] *= 0.93
+          sumA += morphA[i]
+        }
+        const meanA = sumA / CELLS
+        blurBox2D(morphA, embryoM2, boxTmp, 4, 1)
+        morphA.set(embryoM2)
+        blurBox2D(morphD, embryoM2, boxTmp, 3, 1)
+        morphD.set(embryoM2)
+        blurBox2D(embryoM, embryoM2, boxTmp, 3, 1)
+        const fOver = smoothstep(1.0, MAX_TRIP, axes.tripMorphogen)
+        const gStep = hStep * (0.95 + 0.72 * Math.min(1.5, axes.tripMorphogen) + 0.52 * fOver)
+        for (let i = 0; i < CELLS; i++) {
+          const m = embryoM[i]
+          const lapM = embryoM2[i] - m
+          const hGrow = clampTo((morphA[i] - meanA * 0.90) * (1.8 + 0.75 * fOver), 1.4)
+          const hDie = clampTo(morphD[i] * 2.0, 2.2)
+          const dm = 1.45 * lapM + 0.58 * (m - m * m * m) + 0.90 * hGrow - 0.34 * m - hDie * (m + 0.85)
+          embryoM[i] = clampTo(m + dm * gStep, 1.25)
+        }
+      }
+
+      // 4. Advance V1 retinocortical excitation-recovery field (cu, cv).
+      const overC = st.overdrive
+      const adv = (1.15 + 1.45 * st.fluid + 0.75 * overC) * (1 - 0.55 * calm)
+      const h4Mix = 0.18 * smoothstep(0.18, 0.70, axes.maxTrip)
+
       let sumS = 0
       for (let y = 0; y < H; y++) {
         const row = y * W
         for (let x = 0; x < W; x++) {
           const i = row + x
           const d = td[i]
-          sumS += d / (1 + 0.35 * d)
+          const r4 = rho4S[i]
+          sumS += d / (1 + 0.35 * d) + h4Mix * (r4 / (1 + 0.40 * r4))
           let sx = x - adv * tx[i]
           let sy = y - adv * ty[i]
           sx %= W
@@ -718,24 +1884,20 @@
       }
       const meanS = sumS / CELLS
 
-      // Pass 2 & 3: separable isotropic Gaussian Difference-of-Gaussians
-      // (R1=2 twice for uNear, R1=2 once for vNear, R2=5 thrice for cw).
       blurBox2D(ncu, uNear, boxTmp, 2, 2)
       blurBox2D(ncv, vNear, boxTmp, 2, 1)
       blurBox2D(uNear, cw, boxTmp, 5, 3)
 
-      // Pass 4: smooth Turing-Hopf reaction, fluid vorticity, quadratic
-      // morphology and constructive callosal synchronization.
-      const gBand = 0.38 + 1.35 * st.turing + 0.35 * st.multiscale
-      const baseOmega = 0.06 + 0.12 * st.fluid + 0.15 * st.turing
-      const driveGain = 0.22 + 0.62 * st.fluid
+      const gBand = 0.38 + 1.35 * st.turing + 0.35 * st.multiscale + 0.38 * overC
+      const baseOmega = 0.06 + 0.12 * st.fluid + 0.15 * st.turing + 0.26 * overC
+      const driveGain = 0.22 + 0.62 * st.fluid + 0.20 * overC
       const curlGain = 0.36 * st.fluid
       const usePhos = st.eigengrau > 0.01
       const phosGain = 0.042 * st.eigengrau
       const useCal = st.callosal > 0.01
-      const calBase = 0.26 * st.callosal
-      const calRes = 0.10 * st.callosal
-      const calSens = 0.38 * st.callosal
+      const calBase = 0.26 * st.callosal + 0.14 * overC
+      const calRes = 0.10 * st.callosal + 0.08 * overC
+      const calSens = 0.38 * st.callosal + 0.12 * overC
       const morph = w.morphBias
       const sgn = w.spiralSign
       const tPhos1 = w.time * 0.31
@@ -753,7 +1915,8 @@
           const xl = x === 0 ? row + W - 1 : i - 1
           const xr = x === W - 1 ? row : i + 1
           const d = td[i]
-          const s = d / (1 + 0.35 * d)
+          const r4 = rho4S[i]
+          const s = d / (1 + 0.35 * d) + h4Mix * (r4 / (1 + 0.40 * r4))
           let curl = 0.5 * ((ty[xr] - ty[xl]) - (tx[dn + x] - tx[up + x]))
           if (curl < -1.2) curl = -1.2
           else if (curl > 1.2) curl = 1.2
@@ -774,7 +1937,8 @@
             const mi = row + (W - 1 - x)
             const env = CALLOSAL_ENV[i]
             const dm = td[mi]
-            const sMir = dm / (1 + 0.35 * dm)
+            const r4m = rho4S[mi]
+            const sMir = dm / (1 + 0.35 * dm) + h4Mix * (r4m / (1 + 0.40 * r4m))
             const symDelta = calSens * env * (sMir - s)
             sPresence += symDelta
             sDrive += symDelta
@@ -787,7 +1951,7 @@
           }
 
           const sGate = clamp01(sPresence * 1.65)
-          const epsLocal = -0.20 + (0.12 + 0.68 * sGate) * st.turing + (0.06 + 0.24 * sGate) * st.multiscale
+          const epsLocal = -0.20 + (0.12 + 0.68 * sGate) * st.turing + (0.06 + 0.24 * sGate) * st.multiscale + 0.10 * overC
 
           let driveU = driveGain * sDrive
           if (usePhos) {
@@ -807,7 +1971,6 @@
       w.morphBias += (w.morphTarget - w.morphBias) * (1 - Math.exp(-wall * 0.45))
     }
 
-    // A tenth of a cohort's entities onto a ring about a random point.
     function bloom (c) {
       const cx = rand() * W
       const cy = rand() * H
@@ -815,8 +1978,6 @@
       for (let i = c; i < N; i += COHORTS) if (rand() < 0.1) ring(i, cx, cy, r)
     }
 
-    // Flow added to the cells about (x, y): direction (dx, dy) times
-    // amount, a density of about a tenth of it, in cohort c's colour.
     function paint (x, y, dx, dy, amount, radius, c) {
       const r = Math.ceil(radius)
       const col = COLORS[c]
@@ -839,9 +2000,6 @@
       }
     }
 
-    // How well cohort c's entities follow the trail under them: the mean
-    // cosine between velocity and flow over the entities on a cell with
-    // flow.
     function alignment (c) {
       let sum = 0
       let n = 0
@@ -857,16 +2015,12 @@
       return n ? sum / n : -1
     }
 
-    // Make cohort c's rule the parent of all, the goals mutants of it at
-    // the settle amount.
     function adopt (c) {
       parent = new Float32Array(rules[c])
       for (let k = 0; k < COHORTS; k++) mutate(parent, P.AMOUNT_SETTLE, rand, goals[k], P)
       w.selected = c
     }
 
-    // The nearest entity to a cell point, by the wrapped distance, among
-    // the entities updated: its index, or -1.
     function nearest (x, y) {
       let best = -1
       let bd = Infinity
@@ -889,8 +2043,6 @@
     w.place = place
     w.ring = ring
 
-    // The pointer's drag: flow along the segment from (x0, y0) to
-    // (x1, y1) in cells, the direction of the drag.
     w.brush = function (x0, y0, x1, y1) {
       const dx = x1 - x0
       const dy = y1 - y0
@@ -899,9 +2051,10 @@
       const n = Math.max(1, Math.ceil(len / 0.7))
       const amount = P.BRUSH_FLOW * Math.min(1, len / 2)
       for (let k = 1; k <= n; k++) paint(x0 + dx * k / n, y0 + dy * k / n, dx / len, dy / len, amount, P.BRUSH_R, w.newest)
+      hyper.tiltX = clampTo(hyper.tiltX + (dx / len) * 0.14, 1.4)
+      hyper.tiltY = clampTo(hyper.tiltY + (dy / len) * 0.14, 1.4)
     }
 
-    // A click: the cohort of the nearest entity becomes the parent.
     w.pick = function (x, y) {
       const i = nearest(x, y)
       if (i < 0) return -1
@@ -909,8 +2062,6 @@
       return cohort[i]
     }
 
-    // Selection: the cohort whose entities follow the trail under them
-    // best becomes the parent of all, and the settle begins.
     w.select = function () {
       let best = 0
       let score = -2
@@ -926,12 +2077,11 @@
       return best
     }
 
-    // An event of the session (synth.since): kind 1 output, 2 tool call
-    // of class cls, 3 prompt, 4 stop, 5 subagent, 6 compaction.
     w.event = function (kind, cls) {
       if (kind === 1) {
         if (w.strokes.length >= 6) w.strokes.shift()
         w.strokes.push({ x: 0, y: 4 + rand() * (H - 8), dir: rand() < 0.5 ? -1 : 1, wob: TAU * rand() })
+        if (hyper.waves.length === 0) hyper.triggerWave(undefined, undefined, true)
       } else if (kind === 2) {
         const c = cls >= 0 && cls < COHORTS ? cls | 0 : 0
         mutate(parent, P.AMOUNT_TOOL, rand, goals[c], P)
@@ -939,6 +2089,7 @@
         w.newest = c
         w.hazard = Math.max(w.hazard, P.HAZARD * 0.5)
         w.morphTarget = clampTo(w.morphTarget + (cortRand() - 0.5) * 0.14, 0.28)
+        w.triggerWave(undefined, undefined, true)
       } else if (kind === 3) {
         for (let c = 0; c < COHORTS; c++) mutate(parent, P.AMOUNT_PROMPT, rand, goals[c], P)
         w.hazard = P.HAZARD
@@ -946,8 +2097,11 @@
         w.paletteShift = (w.paletteShift + 0.19 + 0.17 * cortRand()) % 1
         w.spiralSign = cortRand() < 0.5 ? 1 : -1
         w.morphTarget = (2 * cortRand() - 1) * 0.28
+        w.triggerRepulsor(cortRand() * W, cortRand() * H)
       } else if (kind === 4) {
         w.select()
+        w.triggerPack()
+        seedApoptosis(HALF_W, HALF_H, 0.9)
       } else if (kind === 5) {
         const r = randomRule(rand, P)
         rules[SUB].set(r)
@@ -957,28 +2111,24 @@
         for (let i = N; i < TOTAL; i++) ring(i, cx, cy, 3 + 2 * rand())
         w.subLeft = P.SUB_LIFE
         w.newest = SUB
+        w.triggerRepulsor(cx, cy)
       } else if (kind === 6) {
         w.compact = P.COMPACT_S
+        seedApoptosis(cortRand() * W, cortRand() * H, 1.8)
       }
     }
 
-    // One step of DT simulated seconds. wall: the seconds of the clock
-    // the step stands for (DT when missing), which the timers of the
-    // session's effects run on, so a busy session's extra steps do not
-    // shorten them.
     w.step = function (wall = DT) {
       const calm = w.calm
       const drag = P.DRAG + (P.DRAG_IDLE - P.DRAG) * calm
       let persist = w.persistence + (P.PERSIST_IDLE - w.persistence) * calm
       if (w.compact > 0) {
-        // A rise and fall of 0.3 s each end, so no frame jumps.
         const e = Math.min(1, w.compact / 0.3, (P.COMPACT_S - w.compact) / 0.3 + 0.001)
         persist -= P.COMPACT_DROP * Math.max(0, e)
         w.compact = Math.max(0, w.compact - wall)
       }
       const force = w.force * (1 - 0.7 * calm)
       const gain = w.gain
-      // The rules ease toward their goals.
       const ease = 1 - Math.exp(-wall / (P.EASE_S / 3))
       for (let c = 0; c <= COHORTS; c++) {
         const r = rules[c]
@@ -989,8 +2139,6 @@
       const cortDrive = w.trip > 0.22 ? smoothstep(0.22, 0.90, w.trip) * 0.052 * force : 0
       move(0, w.active, drag, force, gain, cortDrive)
       if (sub) move(N, TOTAL, drag, force, gain, cortDrive)
-      // Strokes, resets, then the deposit, so the order of entities does
-      // not change what any of them read.
       for (let s = w.strokes.length - 1; s >= 0; s--) {
         const st = w.strokes[s]
         st.x += P.STROKE_SPEED
@@ -1038,12 +2186,6 @@
       w.steps++
     }
 
-    // Numbers that say whether the picture is alive: the share of cells
-    // holding more than half the mean density, the spread of the density
-    // (zero for a uniform one), the share of the density in the densest
-    // hundredth of the cells (a collapse to points holds nearly all of
-    // it), the mean speed, the share of entities at the speed limit and
-    // the largest density.
     w.metrics = function () {
       let sum = 0
       let sq = 0
@@ -1073,29 +2215,18 @@
     return w
   }
 
-  // The renderer. Steps a second at rest, the cap on steps a frame (the
-  // 0.1 s bound on dt at the busy rate is 8), and the share of a core the
-  // simulation and the picture may take before half the entities stop.
+  // The renderer constants.
   const STEP_CAP = 10
   const BUDGET = 0.25
-  // Pixels a press moves before it is a drag and not a click.
   const DRAG_PX = 5
-  // The tone curve: brightness asinh(TONE_K len) / asinh(TONE_K TONE_REF)
-  // of the colour's length len, so hue holds as a cell brightens.
   const TONE_K = 0.5
   const TONE_REF = 40
   const TONE_NORM = Math.asinh(TONE_K * TONE_REF)
-  // The share of a cell's colour that its flow's direction tints, at
-  // most, and the flow at which the tint is half that.
   const TINT = 0.35
   const TINT_FLOW = 0.15
-  // Ground colours (0..255): deep obsidian-violet for psychedelic contrast,
-  // warm scotopic eigengrau for behind-the-eyes rest.
   const GROUND_TRIP = [4, 2, 11]
   const GROUND_REST = [12, 11, 18]
 
-  // 64 hues of one lightness and chroma around the circle, for a flow's
-  // direction, as 0..1 triples.
   const HUE_RGB = new Float32Array(3 * HUES)
   for (let k = 0; k < HUES; k++) {
     const h = 360 * k / HUES
@@ -1105,9 +2236,6 @@
     HUE_RGB.set(rgb, 3 * k)
   }
 
-  // Precomputed 256-entry jewel tables for each curated psychedelic palette
-  // (rich chroma, dark-indigo valleys to emerald/magenta/amber-gold crests,
-  // never washed-out pastel cyan).
   const PAL_N = 256
   const PAL_TABLES = JEWEL_PALETTES.map(spec => {
     const tbl = new Float32Array(3 * PAL_N)
@@ -1125,12 +2253,64 @@
         b = clamp01(spec.a[2] + spec.b[2] * Math.cos(TAU * (spec.c[2] * u + spec.d[2])))
       }
       const m = (r + g + b) * 0.333333
-      tbl[3 * k] = clamp01(m + (r - m) * 1.28)
-      tbl[3 * k + 1] = clamp01(m + (g - m) * 1.28)
-      tbl[3 * k + 2] = clamp01(m + (b - m) * 1.28)
+      tbl[3 * k] = clamp01(m + (r - m) * 1.30)
+      tbl[3 * k + 1] = clamp01(m + (g - m) * 1.30)
+      tbl[3 * k + 2] = clamp01(m + (b - m) * 1.30)
     }
     return tbl
   })
+
+  // Lazily pre-baked 12-stop Gaussian-Gabor thin-film iridescent Bragg sprites
+  // (32x32). Grazing angle -> violet/cyan, mid -> aquamarine/gold, dead-on ->
+  // champagne-silver-white. Zero hard polygon edges, zero DOM cost in Node.
+  let BRAGG_SPRITES = null
+  function getBraggSprites (doc) {
+    if (BRAGG_SPRITES || !doc) return BRAGG_SPRITES
+    const SZ = 32
+    const stops = [
+      [136, 86, 255],
+      [96, 152, 255],
+      [78, 224, 255],
+      [88, 252, 220],
+      [148, 255, 192],
+      [212, 255, 174],
+      [255, 240, 172],
+      [255, 218, 186],
+      [255, 232, 224],
+      [235, 248, 255],
+      [248, 252, 255],
+      [255, 255, 255]
+    ]
+    BRAGG_SPRITES = stops.map((col, s) => {
+      const c = doc.createElement('canvas')
+      c.width = SZ
+      c.height = SZ
+      const g = c.getContext('2d')
+      const im = g.createImageData(SZ, SZ)
+      const d = im.data
+      const [cr, cg, cb] = col
+      const half = (SZ - 1) * 0.5
+      for (let y = 0; y < SZ; y++) {
+        const ny = (y - half) / half
+        for (let x = 0; x < SZ; x++) {
+          const nx = (x - half) / half
+          const r2 = nx * nx * 1.15 + ny * ny * 3.4
+          const env = Math.exp(-r2 * 2.8)
+          const core = Math.exp(-(nx * nx * 4.2 + ny * ny * 9.5))
+          const fringe = 0.78 + 0.22 * Math.cos(ny * 7.5 + s * 0.45)
+          const a = clamp01(env * fringe * 0.85 + core * 0.65)
+          const idx = (y * SZ + x) * 4
+          d[idx] = Math.min(255, (cr * (1 - core * 0.55) + 255 * core * 0.55) | 0)
+          d[idx + 1] = Math.min(255, (cg * (1 - core * 0.55) + 255 * core * 0.55) | 0)
+          d[idx + 2] = Math.min(255, (cb * (1 - core * 0.55) + 255 * core * 0.55) | 0)
+          d[idx + 3] = (a * 255) | 0
+        }
+      }
+      g.putImageData(im, 0, 0)
+      return c
+    })
+    return BRAGG_SPRITES
+  }
 
   // Precomputed per-pixel coordinates, vignette and reusable Pass-1/Pass-2
   // scratch buffers cached by resolution (zero per-frame allocations).
@@ -1182,51 +2362,157 @@
     return g
   }
 
-  // Smooth filmic highlight compression preserving chromatic hue (never
-  // clips bright regions into flat cyan-white).
+  // Smooth chroma-preserving filmic highlight compression.
   function filmicRGB (r, g, b) {
+    if (r < 0) r = 0
+    if (g < 0) g = 0
+    if (b < 0) b = 0
     const mx = r > g ? (r > b ? r : b) : (g > b ? g : b)
-    if (mx <= 178) {
-      return 0xff000000 | ((b > 0 ? b | 0 : 0) << 16) | ((g > 0 ? g | 0 : 0) << 8) | (r > 0 ? r | 0 : 0)
+    if (mx <= 182) {
+      return 0xff000000 | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)
     }
-    const ex = mx - 178
-    const target = 178 + (76 * ex) / (ex + 76)
+    const ex = mx - 182
+    const target = 182 + (73 * ex) / (ex + 73)
     const sc = target / mx
-    const rr = r > 0 ? (r * sc) | 0 : 0
-    const gg = g > 0 ? (g * sc) | 0 : 0
-    const bb = b > 0 ? (b * sc) | 0 : 0
+    const rr = (r * sc) | 0
+    const gg = (g * sc) | 0
+    const bb = (b * sc) | 0
     return 0xff000000 | ((bb > 255 ? 255 : bb) << 16) | ((gg > 255 ? 255 : gg) << 8) | (rr > 255 ? 255 : rr)
   }
 
-  // Render the continuous multi-scale emergent cortical field into pix
-  // (W * H 0xAABBGGRR words). Zero top-down shapes or kaleidoscope creases.
-  // Pass 1: composed flow + cortical advection, torus-seamless 2x live-field
-  //   octave, trig-free Chebyshev phase harmonics, vortex ocelli and rich
-  //   cohort + full-wheel jewel pigment.
-  // Pass 2: per-pixel 3D heightfield normal shading, thin-film structural
-  //   iridescence, crevice ambient occlusion and streamlined HDR palinopsia.
+  // Accumulate 56 wide C^2-enveloped 3-octave Double-Drift & Equiluminant V4
+  // DKL Gabor wavepackets locked onto on-slice 4D hyper-flock leaders.
+  function accumGabors (w, gaborGain) {
+    const { warpX, warpY, gainC, gLum, gLM, gS, boxTmp, ncu, hyper } = w
+    warpX.fill(0)
+    warpY.fill(0)
+    gainC.fill(0)
+    gLum.fill(0)
+    gLM.fill(0)
+    gS.fill(0)
+    const { N, N_GABOR, px, py, pz, pw, vx, vy, bank, gPhi, gPsi, gOct, gTilt, gIso, z0, w0, tiltX, tiltY, time } = hyper
+    const stride = (N / N_GABOR) | 0
+    for (let k = 0; k < N_GABOR; k++) {
+      const id = k * stride
+      const dz = wrapAngle(pz[id] - (z0 + tiltX * (px[id] / GRID_W - 0.5)))
+      const dw = wrapAngle(pw[id] - (w0 + tiltY * (py[id] / GRID_H - 0.5)))
+      const d4 = (dz * dz + dw * dw) * 0.52
+      if (d4 > 3.4) continue
+      const sw = Math.exp(-d4) * gaborGain
+      if (sw < 0.04) continue
+
+      const o = gOct[k]
+      const iso = gIso[k]
+      const breath = 0.88 + 0.24 * fastSin(pw[id] + time * 0.6)
+      const rPar = Math.min(21, (o === 0 ? 21 : (o === 1 ? 15 : 10)) * breath)
+      const rPerp = Math.min(18, (o === 0 ? 16 : (o === 1 ? 12 : 8.5)) * breath)
+      const lambda = (o === 0 ? 17 : (o === 1 ? 9.5 : 5.4)) * breath
+      const th = Math.atan2(vy[id], vx[id]) + gTilt[k]
+      const cosT = fastCos(th)
+      const sinT = fastSin(th)
+      const kW = TAU / lambda
+      const ph = gPhi[k]
+      const cLM = fastCos(gPsi[k])
+      const cS = fastSin(gPsi[k])
+      const dispA = (o === 0 ? 7.2 : (o === 1 ? 4.4 : 2.5)) * sw * (1 + 0.65 * bank[id])
+      const octA = (o === 0 ? 0.92 : (o === 1 ? 0.76 : 0.62)) * sw * (1 + 0.60 * bank[id])
+
+      const bound = Math.ceil(Math.max(rPar, rPerp))
+      const cx = px[id]
+      const cy = py[id]
+      const ix0 = Math.floor(cx) - bound
+      const ix1 = Math.floor(cx) + bound
+      const iy0 = Math.floor(cy) - bound
+      const iy1 = Math.floor(cy) + bound
+      const invPar2 = 1 / (rPar * rPar)
+      const invPerp2 = 1 / (rPerp * rPerp)
+
+      for (let iy = iy0; iy <= iy1; iy++) {
+        let yy = iy % GRID_H
+        if (yy < 0) yy += GRID_H
+        const dy = iy - cy
+        const row = yy * GRID_W
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const dx = ix - cx
+          const uPar = dx * cosT + dy * sinT
+          const uPerp = -dx * sinT + dy * cosT
+          const q = uPar * uPar * invPar2 + uPerp * uPerp * invPerp2
+          if (q >= 1) continue
+          const omq = 1 - q
+          const env = omq * omq * omq
+          const arg = kW * uPerp + ph
+          const gEv = env * fastCos(arg)
+          const gOd = env * fastSin(arg)
+          let xx = ix % GRID_W
+          if (xx < 0) xx += GRID_W
+          const at = row + xx
+          warpX[at] += -sinT * gOd * dispA
+          warpY[at] += cosT * gOd * dispA
+          gainC[at] += env * sw * 0.34
+          if (iso) {
+            // Pure Rec.709-isoluminant V4 chromatic flutter (Delta Y = 0).
+            gLM[at] += gEv * cLM * octA * 54
+            gS[at] += gOd * cS * octA * 54
+          } else {
+            gLum[at] += gOd * octA * 22
+            gLM[at] += gEv * cLM * octA * 34
+            gS[at] += gOd * cS * octA * 34
+          }
+        }
+      }
+    }
+    blurBox2D(warpX, ncu, boxTmp, 1, 1)
+    warpX.set(ncu)
+    blurBox2D(warpY, ncu, boxTmp, 1, 1)
+    warpY.set(ncu)
+    blurBox2D(gainC, ncu, boxTmp, 2, 1)
+    gainC.set(ncu)
+  }
+
+  // Render the unified hypercortical emergent field into pix (W * H 0xAABBGGRR).
+  // Pass 1: nonlinear optical coupling of Cortical (C) + Clifford Moire (B) +
+  //   NDSU Morphogen lobes (F) with 2x and 4x Overdrive octaves, foveated
+  //   peripheral metamers, pareidolic dipole pulses, and log-polar overdrive pull.
+  // Pass 2: 4D Double-Drift Gabor prismatic dispersion, ODOG contrast breathing,
+  //   Rec.709-isoluminant V4 DKL chromatic flutter, 3D heightfield relief, thin-
+  //   film iridescence, and log-polar prismatic HDR palinopsia -> filmicRGB.
   function paintCortical (w, pix, W, H, dim, tripOverride, fb) {
-    const trip = clamp01(tripOverride === undefined ? (w.trip || 0) : tripOverride)
-    const st = stages(trip)
-    const { eigengrau: wEig, fluid: wFluid, turing: wTur, multiscale: wMulti, callosal: wCal, palinopsia: wPal } = st
+    const axes = resolveAxes(w, tripOverride)
+    const { tripCortical: tripC, tripClifford: tripB, tripMorphogen: tripF, maxTrip } = axes
+    const stC = stages(tripC)
+    const stMax = stages(maxTrip)
+    const { fluid: wFluid, turing: wTur, multiscale: wMulti, callosal: wCal, palinopsia: wPal, overdrive: overC } = stC
+    const wEig = stMax.eigengrau
+    const wC = smoothstep(0.02, 0.30, tripC)
+    const wB = smoothstep(0.02, 0.30, tripB)
+    const overB = smoothstep(1.0, MAX_TRIP, tripB)
+    const wF = smoothstep(0.02, 0.35, tripF)
+    const overF = smoothstep(1.0, MAX_TRIP, tripF)
+    const overMax = Math.max(overC, overB, overF)
+
     const geom = geomFor(W, H)
     const { vig, nx, gxBase, gyBase, baseCell, hBuf, rBuf, gBuf, bBuf, fxBuf, fyBuf } = geom
-    const { td, tr, tg, tb, tx, ty, cu, cv } = w
+    const { td, tr, tg, tb, tx, ty, cu, cv, fl4S, reNear, imNear, reWide, imWide, rhoClif, embryoM, morphD } = w
     const t = w.time
     const pal = PAL_TABLES[(w.palIdx || 0) % PAL_TABLES.length]
-    const palOff = (w.paletteShift || 0) + t * (0.012 + 0.024 * trip)
+    const palOff = (w.paletteShift || 0) + t * (0.014 + 0.024 * Math.min(2.0, maxTrip))
     const sgn = w.spiralSign || 1
+
+    const gaborGain = smoothstep(0.16, 0.85, maxTrip) * (0.85 + 0.55 * overMax)
+    const useGabor = gaborGain > 0.02
+    if (useGabor) accumGabors(w, gaborGain)
+    const { warpX, warpY, gainC, gLum, gLM, gS } = w
 
     const gR = GROUND_TRIP[0] + (GROUND_REST[0] - GROUND_TRIP[0]) * wEig
     const gG = GROUND_TRIP[1] + (GROUND_REST[1] - GROUND_TRIP[1]) * wEig
     const gB = GROUND_TRIP[2] + (GROUND_REST[2] - GROUND_TRIP[2]) * wEig
 
-    const chromaLift = 0.56 + 0.84 * (1 - wEig) + 0.16 * wMulti
+    const chromaLift = 0.56 + 0.84 * (1 - wEig) + 0.16 * wMulti + 0.14 * overMax
     const restTone = 0.62 + 0.38 * (1 - wEig)
-    const reliefAmp = 0.16 + 0.84 * (1 - wEig) + 0.36 * wTur + 0.22 * wMulti
+    const reliefAmp = 0.16 + 0.84 * (1 - wEig) + 0.36 * wTur + 0.22 * wMulti + 0.18 * overC
 
-    const warp1 = wFluid * (4.2 + 2.2 * wTur)
-    const warp2 = wTur * (2.2 + 1.8 * wMulti)
+    const warp1 = wFluid * (4.2 + 2.2 * wTur + 1.4 * overC)
+    const warp2 = wTur * (2.2 + 1.8 * wMulti + 1.2 * overC)
     const warpPh = t * 0.34
     const wCos = fastCos(warpPh)
     const wSin = fastSin(warpPh)
@@ -1235,18 +2521,98 @@
     const useFluid = wFluid > 0.015
     const useTur = wTur > 0.015
     const useMulti = wMulti > 0.015
+    const useOverC = overC > 0.02
+    const useB = wB > 0.015
+    const useF = wF > 0.015
+    const useTunnel = overMax > 0.04
     const wOct2 = 0.48 * wMulti
+    const wOct4 = 0.34 * overC
     const dOctMix = 0.22 * wMulti
     const invNorm = 1 / TONE_NORM
     const sin = SIN
     const nCells = W * H
     const floorK = 0.05 + 0.14 * (1 - wEig) + 0.10 * wTur
-    const pMix = 0.32 * wFluid + 0.20 * wTur + 0.14 * wMulti
+    const pMix = 0.32 * wFluid + 0.20 * wTur + 0.14 * wMulti + 0.10 * overC
+    const bFreq = 1.25 + 1.30 * Math.min(1.0, tripB) + 1.65 * overB
+    const bgEnergyNorm = (1 + 0.14 * (overC + overB + overF)) / (1 + 0.44 * Math.max(0, wC + wB + wF - 0.85) + 0.16 * (overC + overB + overF))
 
-    // ---- Pass 1: composed advection, seamless 2x octave and pigment ----
+    const gazeX = w.gazeX
+    const gazeY = w.gazeY
+    const sacc = w.saccadePulse || 0
+    const pareidPulse = wCal > 0.25 ? Math.max(0, fastSin(t * 1.15) - 0.32) * 1.45 * wCal : 0
+    const tunnelZoom = overMax * 4.4
+    const tunnelSpin = overMax * 3.0 * sgn
+
+    // ---- Pass 1: nonlinearly coupled Cortical + Clifford + Morphogen ----
     for (let i = 0; i < nCells; i++) {
       const vg = vig[i] * dim
       const bCell = baseCell[i]
+      const gxb = gxBase[i]
+      const gyb = gyBase[i]
+
+      // Retinotopic foveal distance for peripheral metamer scrambling & log-polar tunnel.
+      let dxG = gxb - gazeX
+      let dyG = gyb - gazeY
+      if (dxG > HALF_W) dxG -= GRID_W
+      else if (dxG < -HALF_W) dxG += GRID_W
+      if (dyG > HALF_H) dyG -= GRID_H
+      else if (dyG < -HALF_H) dyG += GRID_H
+      const rG = Math.sqrt(dxG * dxG + dyG * dyG)
+      const ecc = smoothstep(22, 82, rG)
+      const metaTwist = ecc * (0.75 * wMulti + 0.55 * overC + 0.50 * sacc)
+
+      // Smooth bilinear base indices on GRID_W x GRID_H for silky Clifford & Morphogen reads.
+      let sxB = gxb
+      let syB = gyb
+      if (sxB < 0) sxB += GRID_W
+      if (syB < 0) syB += GRID_H
+      const bx0 = sxB | 0
+      const by0 = syB | 0
+      const bx1 = bx0 === GRID_W - 1 ? 0 : bx0 + 1
+      const by1 = by0 === GRID_H - 1 ? 0 : by0 + 1
+      const bfx = sxB - bx0
+      const bfy = syB - by0
+      const bw00 = (1 - bfx) * (1 - bfy)
+      const bw10 = bfx * (1 - bfy)
+      const bw01 = (1 - bfx) * bfy
+      const bw11 = bfx * bfy
+      const br0 = by0 * GRID_W
+      const br1 = by1 * GRID_W
+      const bi00 = br0 + bx0
+      const bi10 = br0 + bx1
+      const bi01 = br1 + bx0
+      const bi11 = br1 + bx1
+
+      // Clifford Moire complex phasor & Poynting phase-current refractive warp (bilinear).
+      let clifWarpX = 0
+      let clifWarpY = 0
+      let re = 0
+      let im = 0
+      let cAmp = 0
+      let cAmp2 = 0
+      let reN = 0
+      let imN = 0
+      if (useB) {
+        reN = reNear[bi00] * bw00 + reNear[bi10] * bw10 + reNear[bi01] * bw01 + reNear[bi11] * bw11
+        imN = imNear[bi00] * bw00 + imNear[bi10] * bw10 + imNear[bi01] * bw01 + imNear[bi11] * bw11
+        const reW = reWide[bi00] * bw00 + reWide[bi10] * bw10 + reWide[bi01] * bw01 + reWide[bi11] * bw11
+        const imW = imWide[bi00] * bw00 + imWide[bi10] * bw10 + imWide[bi01] * bw01 + imWide[bi11] * bw11
+        re = reN + 0.55 * reW
+        im = imN + 0.55 * imW
+        cAmp2 = re * re + im * im
+        cAmp = Math.sqrt(cAmp2)
+        if (cAmp > 0.04) {
+          const il0 = bx0 === 0 ? br0 + GRID_W - 1 : bi00 - 1
+          const ir0 = br0 + bx1
+          const iu0 = (by0 === 0 ? GRID_H - 1 : by0 - 1) * GRID_W + bx0
+          const id0 = br1 + bx0
+          const jx = reN * (imNear[ir0] - imNear[il0]) - imN * (reNear[ir0] - reNear[il0])
+          const jy = reN * (imNear[id0] - imNear[iu0]) - imN * (reNear[id0] - reNear[iu0])
+          const wScale = (2.4 + 3.4 * overB) * wB
+          clifWarpX = clampTo(jx * wScale, 7.5)
+          clifWarpY = clampTo(jy * wScale, 7.5)
+        }
+      }
 
       let d = td[bCell]
       let crSum = tr[bCell]
@@ -1257,16 +2623,26 @@
       let u = cu[bCell]
       let v = cv[bCell]
 
-      let gx1 = gxBase[i]
-      let gy1 = gyBase[i]
-      if (useFluid || !native) {
-        // Lookup 1: smooth base velocity & cortical vector for composed fold.
-        let bx = gx1
-        let by = gy1
+      let gx1 = gxb + clifWarpX
+      let gy1 = gyb + clifWarpY
+      if (useTunnel && rG > 0.5) {
+        const invRG = 1 / (rG + 22)
+        const dirX = dxG * invRG
+        const dirY = dyG * invRG
+        const breathe = fastSin(t * 0.55 + Math.log(rG + 6) * 2.2)
+        gx1 += (dirX * tunnelZoom * breathe - dirY * tunnelSpin) * (0.4 + 0.6 * ecc)
+        gy1 += (dirY * tunnelZoom * breathe + dirX * tunnelSpin) * (0.4 + 0.6 * ecc)
+      }
+
+      if (useFluid || useB || useTunnel || !native) {
+        let bx = gx1 % GRID_W
         if (bx < 0) bx += GRID_W
+        let by = gy1 % GRID_H
         if (by < 0) by += GRID_H
         let x0 = bx | 0
         let y0 = by | 0
+        if (x0 >= GRID_W) x0 = 0
+        if (y0 >= GRID_H) y0 = 0
         let x1 = x0 === GRID_W - 1 ? 0 : x0 + 1
         let y1 = y0 === GRID_H - 1 ? 0 : y0 + 1
         let fxx = bx - x0
@@ -1295,9 +2671,10 @@
         gy1 %= GRID_H
         if (gy1 < 0) gy1 += GRID_H
 
-        // Lookup 2: primary warped trail, dye and cortical wave.
         x0 = gx1 | 0
         y0 = gy1 | 0
+        if (x0 >= GRID_W) x0 = 0
+        if (y0 >= GRID_H) y0 = 0
         x1 = x0 === GRID_W - 1 ? 0 : x0 + 1
         y1 = y0 === GRID_H - 1 ? 0 : y0 + 1
         fxx = gx1 - x0
@@ -1314,18 +2691,18 @@
         i11 = r1 + x1
         const d1 = td[i00] * w00 + td[i10] * w10 + td[i01] * w01 + td[i11] * w11
         const rS = tr[i00] * w00 + tr[i10] * w10 + tr[i01] * w01 + tr[i11] * w11
-        const gS = tg[i00] * w00 + tg[i10] * w10 + tg[i01] * w01 + tg[i11] * w11
-        const bS = tb[i00] * w00 + tb[i10] * w10 + tb[i01] * w01 + tb[i11] * w11
+        const gS0 = tg[i00] * w00 + tg[i10] * w10 + tg[i01] * w01 + tg[i11] * w11
+        const bS0 = tb[i00] * w00 + tb[i10] * w10 + tb[i01] * w01 + tb[i11] * w11
         const fx1 = tx[i00] * w00 + tx[i10] * w10 + tx[i01] * w01 + tx[i11] * w11
         const fy1 = ty[i00] * w00 + ty[i10] * w10 + ty[i01] * w01 + ty[i11] * w11
         const u1 = cu[i00] * w00 + cu[i10] * w10 + cu[i01] * w01 + cu[i11] * w11
         const v1 = cv[i00] * w00 + cv[i10] * w10 + cv[i01] * w01 + cv[i11] * w11
-        if (native && wFluid < 1) {
+        if (native && wFluid < 1 && !useB) {
           const bm = wFluid * 0.84
           d += (d1 - d) * bm
           crSum += (rS - crSum) * bm
-          cgSum += (gS - cgSum) * bm
-          cbSum += (bS - cbSum) * bm
+          cgSum += (gS0 - cgSum) * bm
+          cbSum += (bS0 - cbSum) * bm
           fx += (fx1 - fx) * bm
           fy += (fy1 - fy) * bm
           u += (u1 - u) * bm
@@ -1333,8 +2710,8 @@
         } else {
           d = d1
           crSum = rS
-          cgSum = gS
-          cbSum = bS
+          cgSum = gS0
+          cbSum = bS0
           fx = fx1
           fy = fy1
           u = u1
@@ -1342,17 +2719,18 @@
         }
       }
 
-      // Lookup 3: torus-seamless exact integer 2x live-field octave
-      // (2 * GRID_W, 2 * GRID_H are exact periods -> zero wrap seams).
+      // Torus-seamless 2x live-field octave with peripheral metamer phase twist.
       let U = u
       let V = v
       if (useMulti) {
-        let ox2 = (gx1 * 2 + u * 3.4 - fy * 2.6) % GRID_W
+        let ox2 = (gx1 * 2 + u * 3.4 - fy * 2.6 + metaTwist * (v * 5.2 - u * 2.1)) % GRID_W
         if (ox2 < 0) ox2 += GRID_W
-        let oy2 = (gy1 * 2 + v * 3.4 + fx * 2.6) % GRID_H
+        let oy2 = (gy1 * 2 + v * 3.4 + fx * 2.6 + metaTwist * (u * 5.2 + v * 2.1)) % GRID_H
         if (oy2 < 0) oy2 += GRID_H
-        const x0 = ox2 | 0
-        const y0 = oy2 | 0
+        let x0 = ox2 | 0
+        let y0 = oy2 | 0
+        if (x0 >= GRID_W) x0 = 0
+        if (y0 >= GRID_H) y0 = 0
         const x1 = x0 === GRID_W - 1 ? 0 : x0 + 1
         const y1 = y0 === GRID_H - 1 ? 0 : y0 + 1
         const fxx = ox2 - x0
@@ -1373,12 +2751,17 @@
         d += (dO2 - d) * dOctMix
       }
 
+      // Overdrive 3rd torus-seamless 4x live-field fractal octave (bilinear).
+      if (useOverC) {
+        const ox4 = gx1 * 4 + U * 5.4 + metaTwist * 5.6 * fastSin(V * 3)
+        const oy4 = gy1 * 4 + V * 5.4 + metaTwist * 5.6 * fastCos(U * 3)
+        U += wOct4 * sampleGrid(cu, ox4, oy4)
+        V += wOct4 * sampleGrid(cv, ox4, oy4)
+      }
+
       fxBuf[i] = fx
       fyBuf[i] = fy
 
-      // Trig-free Chebyshev rational phase harmonics of complex wave (U, V):
-      // smooth multi-scale nodal filigree (lace), concentric interference
-      // rings (ring) and dark-pupiled spiral vortex cores (ocelli).
       const amp2 = U * U + V * V
       const invR = 1 / Math.sqrt(amp2 + 0.028)
       const amp = amp2 * invR
@@ -1393,11 +2776,10 @@
       const l1p = l1 * l1 * (1 - 0.35 * wMulti + 0.35 * wMulti * l1)
       const l2p = l2 * l2 * l2
       const ampGate = amp * 2.1 < 1 ? amp * 2.1 : 1
-      const lace = (0.64 * l1p + 0.36 * l2p * wMulti) * ampGate
-      const ring = 0.5 + 0.5 * sin[(((amp * 1.6 + d * 0.12 - t * 0.28) * TABLE + TURNS) | 0) & 1023]
-      const pupil = 1 - 0.72 * wTur * Math.exp(-amp2 * 12.0)
+      const lace = (0.64 * l1p + 0.36 * l2p * (wMulti + 0.35 * overC)) * ampGate
+      const ring = 0.5 + 0.5 * sin[(((amp * (1.6 + 0.9 * overC) + d * 0.12 - t * (0.28 + 0.24 * overC)) * TABLE + TURNS) | 0) & 1023]
+      const pupil = 1 - (0.80 * wTur + 0.14 * overC) * Math.exp(-amp2 * 10.5)
 
-      // Behind-the-eyes scotopic phosphene cloud driven by sub-threshold cu.
       const phos = wEig > 0.015 ? clamp01(0.5 + 2.4 * u + 1.4 * v) * wEig : 0
       let r = (gR + phos * 7.5) * vg
       let g = (gG + phos * 5.4) * vg
@@ -1405,8 +2787,6 @@
 
       let hVal = 0
       if (d > 1e-5 || (useTur && amp > 0.04)) {
-        // Preserve diffused cohort pigment even across low-density cortical
-        // troughs, blending smoothly from deep indigo rather than grey.
         let cr = 0.34
         let cg = 0.26
         let cb = 0.52
@@ -1426,8 +2806,6 @@
           cb += (HUE_RGB[k + 2] - cb) * ft
         }
 
-        // Full-wheel jewel cosine-palette iridescence keyed to smooth
-        // branch-cut-free phase harmonics, density and amplitude.
         if (useFluid) {
           const phaseSweep = 0.34 * c1 + 0.28 * s1 + 0.18 * c2 + 0.12 * c3
           const pIdx = (((palOff + phaseSweep + d * 0.032 + amp * 0.30) * PAL_N) | 0) & 255
@@ -1437,7 +2815,6 @@
           cb += (pal[po + 2] - cb) * pMix
         }
 
-        // Behind-the-eyes scotopic shift at rest (velvet indigo/plum/rose).
         if (wEig > 0.02) {
           const lum = 0.28 * cr + 0.56 * cg + 0.16 * cb
           const tintR = lum * 1.07 + 0.045
@@ -1462,28 +2839,27 @@
           const trailMask = 0.16 + 0.84 * (d / (d + 0.38))
           const dCort = d + (useTur ? (amp * 1.70 + lace * 1.25) * wTur * trailMask : 0)
           const dEff = (dCort * dCort) / (dCort + floorK)
-          const gainTone = (236 * restTone + 26 * wFluid + 16 * wCal) * vg
+          const gainTone = (236 * restTone + 26 * wFluid + 16 * wCal + 18 * overC) * vg * bgEnergyNorm
           const s = gainTone * fastAsinh(TONE_K * dEff * n) * invNorm / n
 
-          // Fluid caustics and emergent wave-valley contrast sculpting.
           let texMul = 1
           if (useFluid) {
             const caust = sin[(((d * 0.52 - t * 1.05 + fMag * 3.8 + nx[i] * 1.8) * TO_INDEX + TURNS) | 0) & 1023]
             texMul += wFluid * (1 - 0.55 * wTur) * 0.16 * caust
           }
           if (useTur) {
-            const valley = clamp01(0.42 + 0.56 * U + 0.44 * lace + 0.24 * (ring - 0.5) * amp)
-            texMul *= (1 - 0.72 * wTur) + (0.72 * wTur) * (0.18 + 1.22 * valley) * pupil
+            const valley = clamp01(0.34 + 0.62 * U + 0.44 * lace + 0.24 * (ring - 0.5) * amp)
+            const vSculpt = valley * Math.sqrt(valley)
+            texMul *= (1 - 0.80 * wTur) + (0.80 * wTur) * (0.08 + 1.34 * vSculpt) * pupil
           }
 
           r += cr * s * texMul
           g += cg * s * texMul
           b += cb * s * texMul
 
-          // Bioluminescent nodal filigree membranes & concentric iris rims.
           if (useTur && lace > 0.20) {
-            const lEdge = (lace - 0.20) * wTur * (0.45 + 0.55 * ring) * pupil
-            const lGlow = lEdge * (96 + 42 * wMulti) * vg
+            const lEdge = (lace - 0.20) * (wTur + 0.32 * overC) * (0.45 + 0.55 * ring) * pupil
+            const lGlow = lEdge * (96 + 42 * wMulti) * vg * bgEnergyNorm
             const lIdx = (((palOff + 0.32 * s1 + 0.20 * c2 + amp * 0.42 + 0.18) * PAL_N) | 0) & 255
             const lo = lIdx * 3
             r += lGlow * (0.14 + 0.96 * pal[lo])
@@ -1491,8 +2867,99 @@
             b += lGlow * (0.14 + 0.96 * pal[lo + 2])
           }
 
+          const fl = fl4S[bCell]
+          if (fl > 0.05 && useFluid) {
+            const flGlow = (fl / (fl + 0.72)) * wFluid * 72 * vg * bgEnergyNorm
+            const lIdx = (((palOff + 0.32 * s1 + 0.24) * PAL_N) | 0) & 255
+            const lo = lIdx * 3
+            r += flGlow * (0.48 + 0.52 * pal[lo])
+            g += flGlow * (0.52 + 0.48 * pal[lo + 1])
+            b += flGlow * (0.60 + 0.44 * pal[lo + 2])
+          }
+
           hVal = fastAsinh(TONE_K * dEff) * 0.55 + (U * 0.72 + lace * 0.62 + ring * 0.26 * amp) * wTur * 1.80
         }
+      }
+
+      // Layer B: SO(4) Clifford Moire holographic interference + dark optical-vortex portals.
+      if (useB) {
+        const rhoB = rhoClif[bi00] * bw00 + rhoClif[bi10] * bw10 + rhoClif[bi01] * bw01 + rhoClif[bi11] * bw11
+        if (rhoB > 0.01 || cAmp > 0.01) {
+          const invA = 1 / (cAmp + 0.02)
+          const bc1 = re * invA
+          const bs1 = im * invA
+          const coh = cAmp / (rhoB * 0.72 + 0.08)
+          const moirePh = 3.8 * Math.log(1 + 2.4 * cAmp) + 2.2 * (bc1 * 1.4 - bs1 * 1.4) + 2.1 * U * wC - t * (0.85 + 0.75 * overB)
+          const zebra = 0.5 + 0.5 * sin[(((moirePh * bFreq) * TO_INDEX + TURNS) | 0) & 1023]
+          const causticFold = Math.pow(clamp01(coh), 1.85) * (0.08 + 0.92 * Math.pow(zebra, 1.8))
+
+          const sheetMask = clamp01(rhoB * 1.45)
+          const vortexPupil = 1 - 0.95 * Math.exp(-cAmp2 * 4.4) * sheetMask
+          const il0 = bx0 === 0 ? br0 + GRID_W - 1 : bi00 - 1
+          const ir0 = br0 + bx1
+          const iu0 = (by0 === 0 ? GRID_H - 1 : by0 - 1) * GRID_W + bx0
+          const id0 = br1 + bx0
+          const dreX = reNear[ir0] - reNear[il0]
+          const dreY = reNear[id0] - reNear[iu0]
+          const dimX = imNear[ir0] - imNear[il0]
+          const dimY = imNear[id0] - imNear[iu0]
+          const grad2 = dreX * dreX + dreY * dreY + dimX * dimX + dimY * dimY
+          const vortexHalo = Math.exp(-cAmp2 * 2.2) * Math.min(1, Math.sqrt(grad2) * 2.4) * sheetMask * wB
+
+          const angU = (Math.atan2(im, re) / TAU + 1) % 1
+          const pIdx = (((palOff + angU + 0.16 * Math.log(1 + cAmp) + 0.37 * wC) * PAL_N) | 0) & 255
+          const po = pIdx * 3
+          const energy = Math.log(1 + 2.2 * (cAmp + 0.32 * rhoB)) * wB * vg * bgEnergyNorm
+          const base = (18 + 148 * causticFold) * energy * vortexPupil
+          const crest = Math.pow(zebra, 4) * causticFold * energy * (128 + 46 * overB)
+          const cIdx = (((palOff + angU + 0.34 + 0.37 * wC) * PAL_N) | 0) & 255
+          const co = cIdx * 3
+
+          // Carve deep obsidian optical-vortex portals through Cortical ridges.
+          const portal = 1 - 0.74 * (1 - vortexPupil) * wB
+          r = r * portal + pal[po] * base + crest * (0.38 + 0.68 * pal[co]) + vortexHalo * 108 * (0.2 + 0.9 * pal[po]) * vg * bgEnergyNorm
+          g = g * portal + pal[po + 1] * base + crest * (0.42 + 0.64 * pal[co + 1]) + vortexHalo * 108 * (0.2 + 0.9 * pal[po + 1]) * vg * bgEnergyNorm
+          b = b * portal + pal[po + 2] * base + crest * (0.50 + 0.60 * pal[co + 2]) + vortexHalo * 108 * (0.2 + 0.9 * pal[po + 2]) * vg * bgEnergyNorm
+          hVal += (causticFold * 1.15 * vortexPupil + vortexHalo * 0.85) * wB
+        }
+      }
+
+      // Layer F: NDSU Virtual Morphogenesis hormone-grown alien lobes +
+      // contour-camouflaged Gabor stripes + apoptosis cavities + fleeting
+      // bilateral pareidolic horizontal-contrast dipoles (Balas 2025).
+      if (useF) {
+        const m = embryoM[bi00] * bw00 + embryoM[bi10] * bw10 + embryoM[bi01] * bw01 + embryoM[bi11] * bw11
+        const mD = morphD[bi00] * bw00 + morphD[bi10] * bw10 + morphD[bi01] * bw01 + morphD[bi11] * bw11
+        const il0 = bx0 === 0 ? br0 + GRID_W - 1 : bi00 - 1
+        const ir0 = br0 + bx1
+        const iu0 = (by0 === 0 ? GRID_H - 1 : by0 - 1) * GRID_W + bx0
+        const id0 = br1 + bx0
+        const gxM = embryoM[ir0] - embryoM[il0]
+        const gyM = embryoM[id0] - embryoM[iu0]
+        const gMag = Math.sqrt(gxM * gxM + gyM * gyM) + 1e-5
+        const lobe = smoothstep(-0.04, 0.56, m)
+        const rim = smoothstep(0.04, 0.25, gMag) * Math.exp(-m * m * 5.0)
+        const apop = smoothstep(0.08, 0.72, mD)
+        const vProj = gxb * (gxM / gMag) + gyb * (gyM / gMag)
+        let camo = fastCos(vProj * (0.34 + 0.36 * lobe + 0.16 * overF) + m * 5.2 - t * 2.5)
+
+        // Fleeting horizontal dark-light-dark pareidolic dipole modulation on
+        // peaking bilateral central lobes (dissolves cleanly in ~0.6 s).
+        if (pareidPulse > 0.05 && m > 0.30 && CALLOSAL_ENV[bCell] > 0.45) {
+          const sxM = (gxb - HALF_W) * 0.18
+          const syM = (gyb - HALF_H) * 0.22
+          const dipole = fastCos(syM * 3.1) * (1 - 2 * fastSin(sxM * 1.7) * fastSin(sxM * 1.7))
+          camo += dipole * 0.58 * pareidPulse * (1 - 0.5 * ecc)
+        }
+
+        const mIdx = (((palOff + 0.55 + 0.22 * lobe + 0.12 * camo) * PAL_N) | 0) & 255
+        const mo = mIdx * 3
+        const mGlow = (38 * lobe + 106 * rim) * (0.55 + 0.45 * camo) * wF * vg * bgEnergyNorm
+        const hollow = 1 - 0.78 * apop * wF
+        r = r * hollow + pal[mo] * mGlow
+        g = g * hollow + pal[mo + 1] * mGlow
+        b = b * hollow + pal[mo + 2] * mGlow
+        hVal += (lobe * 0.75 + rim * 0.95 - apop * 0.75) * wF
       }
 
       hBuf[i] = hVal
@@ -1501,19 +2968,21 @@
       bBuf[i] = b
     }
 
-    // ---- Pass 2: per-pixel 3D relief, thin-film iridescence & palinopsia ----
+    // ---- Pass 2: 4D Gabor prismatic refraction + V4 DKL + 3D relief + palinopsia ----
     const hasFb = !!(fb && fb.w === W && fb.h === H && fb.r && fb.nr)
     const usePal = hasFb && wPal > 0.01
     const kFb = usePal ? 1 - Math.exp(-fb.dt / (0.14 + 0.20 * wPal)) : 1
-    const keepFb = 1 - kFb
-    const echoMix = usePal ? 0.32 * wPal : 0
+    const keepFb = Math.min(0.88, 1 - kFb)
+    const echoMix = usePal ? Math.min(0.46, 0.32 * wPal + 0.12 * overC) : 0
     const fbStep = usePal ? Math.min(2.4, fb.dt * 24) : 0
-    const fbSwirl = (0.012 + 0.014 * wMulti) * sgn
+    const fbSwirl = (0.012 + 0.014 * wMulti + 0.014 * overMax) * sgn
     const halfW = W * 0.5
     const halfH = H * 0.5
     const maxX = W - 1.001
     const maxY = H - 1.001
-    const maxXInt = W - 2
+    const prismPx = Math.round(1 + 2 * overMax)
+    const maxXInt = W - 1 - prismPx
+    const dispSc = (0.72 + 0.36 * Math.min(2.0, gaborGain)) * (W / GRID_W)
 
     for (let y = 0; y < H; y++) {
       const row = y * W
@@ -1527,6 +2996,34 @@
         const iup = up + x
         const idn = dn + x
 
+        let r = rBuf[i]
+        let g = gBuf[i]
+        let b = bBuf[i]
+
+        // 4D Double-Drift Gabor refractive distortion with opposite-sign RGB
+        // chromatic dispersion, ODOG contrast breathing, and exact Rec.709-
+        // isoluminant V4 DKL opponent flutter (bilinear over GRID_W x GRID_H).
+        if (useGabor) {
+          const gxb2 = gxBase[i]
+          const gyb2 = gyBase[i]
+          const wx = clampTo(sampleGrid(warpX, gxb2, gyb2) * dispSc, 18)
+          const wy = clampTo(sampleGrid(warpY, gxb2, gyb2) * dispSc, 18)
+          const gc = sampleGrid(gainC, gxb2, gyb2)
+          const lm = sampleGrid(gLM, gxb2, gyb2) * dim
+          const sCh = sampleGrid(gS, gxb2, gyb2) * dim
+          const lum = sampleGrid(gLum, gxb2, gyb2) * dim
+          if (wx * wx + wy * wy > 0.02 || gc > 0.02 || lm !== 0 || sCh !== 0) {
+            const r0 = sampleBuf(rBuf, W, H, x + wx * 1.45, y + wy * 1.45)
+            const g0 = sampleBuf(gBuf, W, H, x + wx, y + wy)
+            const b0 = sampleBuf(bBuf, W, H, x - wx * 1.45, y - wy * 1.45)
+            // Contrast pivot preserves abyssal obsidian troughs while letting crests pop.
+            const cGain = 0.78 + Math.min(1.25, gc * 1.05)
+            r = Math.max(0, 4 + (r0 - 28) * cGain + 24 + lum + DKL_LM[0] * lm + DKL_S[0] * sCh)
+            g = Math.max(0, 2 + (g0 - 24) * cGain + 22 + lum + DKL_LM[1] * lm + DKL_S[1] * sCh)
+            b = Math.max(0, 10 + (b0 - 30) * cGain + 20 + lum + DKL_LM[2] * lm + DKL_S[2] * sCh)
+          }
+        }
+
         const hc = hBuf[i]
         const hl = hBuf[il]
         const hr = hBuf[ir]
@@ -1536,13 +3033,8 @@
         const hy = hd - hu
         const curv = hc - 0.25 * (hl + hr + hu + hd)
 
-        let r = rBuf[i]
-        let g = gBuf[i]
-        let b = bBuf[i]
-
-        // Crevice ambient occlusion deepens dark velvet troughs at high trip.
         if (curv < 0 && useTur) {
-          const ao = 1 / (1 - curv * 0.52 * wTur)
+          const ao = 1 / (1 - curv * (0.52 * wTur + 0.16 * overC))
           r *= ao
           g *= ao
           b *= ao
@@ -1559,12 +3051,11 @@
           b += hi * 0.96
         }
 
-        // Grazing-angle thin-film structural iridescence on steep folded walls.
         if (useFluid) {
           const slope = Math.sqrt(hx * hx + hy * hy)
           if (slope > 0.04) {
-            const fres = (slope / (slope + 0.55)) * (0.28 * wFluid + 0.55 * wTur + 0.32 * wMulti)
-            const sheen = fres * 68 * vg
+            const fres = (slope / (slope + 0.55)) * (0.28 * wFluid + 0.55 * wTur + 0.32 * wMulti + 0.22 * overMax)
+            const sheen = fres * 66 * vg
             const fIdx = (((palOff + slope * 0.44 + hc * 0.16 + 0.35) * PAL_N) | 0) & 255
             const fo = fIdx * 3
             r += sheen * pal[fo]
@@ -1573,15 +3064,15 @@
           }
         }
 
-        // Fast single-coord + tangent-dispersed HDR float palinopsia feedback.
         if (usePal) {
           const dxC = x - halfW
-          const vxF = (fxBuf[i] * 1.15 - dyC * fbSwirl) * fbStep
-          const vyF = (fyBuf[i] * 1.15 + dxC * fbSwirl) * fbStep
+          const tunnelRad = useTunnel ? (0.010 * overMax) : 0
+          const vxF = (fxBuf[i] * 1.15 - dyC * fbSwirl - dxC * tunnelRad) * fbStep
+          const vyF = (fyBuf[i] * 1.15 + dxC * fbSwirl - dyC * tunnelRad) * fbStep
           let sx = x - vxF
           let sy = y - vyF
-          if (sx < 0) sx = 0
-          else if (sx > maxX) sx = maxX
+          if (sx < prismPx) sx = prismPx
+          else if (sx > maxX - prismPx) sx = maxX - prismPx
           if (sy < 0) sy = 0
           else if (sy > maxY) sy = maxY
           const x0 = sx | 0
@@ -1594,7 +3085,7 @@
           const w11 = fx0 * fy0
           const r0 = y0 * W
           const r1 = r0 + W
-          const dirX = vxF >= 0 ? 1 : -1
+          const dirX = vxF >= 0 ? prismPx : -prismPx
           let xR = x0 - dirX
           if (xR < 0) xR = 0
           else if (xR > maxXInt) xR = maxXInt
@@ -1641,18 +3132,149 @@
     paintCortical(w, pix, GRID_W, GRID_H, dim, tripOverride)
   }
 
-  // Crisp bright CSS strings for full-resolution cohort silk filaments.
-  const SPARK_CSS = COLORS.map(([r, g, b]) =>
-    `rgb(${Math.min(255, Math.round(r * 210 + 70))}, ${Math.min(255, Math.round(g * 210 + 70))}, ${Math.min(255, Math.round(b * 210 + 70))})`
-  )
+  // Zero-body 4D Ghost Hyper-Swarm Bragg glint collector.
+  // Agents are strictly invisible (0 opacity) unless on-slice AND their rolled
+  // S^3 flank normal hits the narrow critical reflection cone |N_4 . H_4| > cosCrit4.
+  function collectGlints4D (w, cw, ch, strength, cosCritOverride) {
+    const out = []
+    if (!w || !w.hyper || strength <= 0.02) return out
+    const cosCrit4 = cosCritOverride !== undefined ? cosCritOverride : (0.875 - 0.032 * Math.min(1.5, strength))
+    if (cosCrit4 >= 1.0) return out
+    const invSpan4 = 1 / (1 - cosCrit4)
+    const t = w.time || 0
+    const hx = fastCos(t * 0.37) * 0.45
+    const hy = fastSin(t * 0.29) * 0.45
+    const hz = fastCos(t * 0.23 + 1.1) * 0.65
+    const hw = fastSin(t * 0.19 + 2.3) * 0.65
+    const hl = Math.sqrt(hx * hx + hy * hy + hz * hz + hw * hw) || 1
+    const Hx = hx / hl
+    const Hy = hy / hl
+    const Hz = hz / hl
+    const Hw = hw / hl
+    const s = Math.max(cw / GRID_W, ch / GRID_H)
+    const ox = (cw - GRID_W * s) * 0.5
+    const oy = (ch - GRID_H * s) * 0.5
+    const { N, px, py, pz, pw, vx, vy, nx4, ny4, nz4, nw4, bank, z0, w0, tiltX, tiltY } = w.hyper
+
+    for (let i = 0; i < N; i++) {
+      const gx = px[i]
+      const gy = py[i]
+      const dz = wrapAngle(pz[i] - (z0 + tiltX * (gx / GRID_W - 0.5)))
+      const dw = wrapAngle(pw[i] - (w0 + tiltY * (gy / GRID_H - 0.5)))
+      const d2 = dz * dz + dw * dw
+      if (d2 > 1.65) continue
+      const dot4 = Math.abs(nx4[i] * Hx + ny4[i] * Hy + nz4[i] * Hz + nw4[i] * Hw)
+      if (dot4 <= cosCrit4) continue
+      const u = (dot4 - cosCrit4) * invSpan4
+      const prox = Math.exp(-d2 * 0.95)
+      const inten = u * u * (3 - 2 * u) * prox * (0.55 + 0.95 * bank[i]) * Math.min(1.6, strength)
+      if (inten < 0.05) continue
+      const sx = ox + gx * s
+      const sy = oy + gy * s
+      if (sx < -28 || sx > cw + 28 || sy < -28 || sy > ch + 28) continue
+      const len = (9 + 19 * u + 10 * bank[i]) * (s / 6.6)
+      out.push({
+        x: sx,
+        y: sy,
+        gx,
+        gy,
+        ang: Math.atan2(vy[i], vx[i]),
+        len,
+        wid: len * 0.40,
+        alpha: Math.min(0.94, inten * 0.92),
+        sprIdx: Math.min(11, Math.floor(u * 11.99)),
+        u
+      })
+      if (out.length >= 220) break
+    }
+    return out
+  }
+
+  // Zero-body 3D Pelagic Ghost Bait-Ball Bragg glint collector.
+  // All 720 3D glass fish and their circling predator have 0 diffuse body:
+  // only fish whose rolled flank normal hits |flank . bisector| > cosCrit3 flash.
+  function collectGlints3D (w, cw, ch, strength, cosCritOverride) {
+    const out = []
+    if (!w || !w.bait3d || strength <= 0.02) return out
+    const cosCrit3 = cosCritOverride !== undefined ? cosCritOverride : (0.922 - 0.022 * Math.min(1.6, strength))
+    if (cosCrit3 >= 1.0) return out
+    const invSpan3 = 1 / (1 - cosCrit3)
+    const t = w.time || 0
+    const fo = 0.68 * Math.max(cw, ch)
+    const sim3 = w.bait3d
+    const ez = sim3.EYE_Z
+    const sunX = 0.25 * fastSin(t * 0.22) + 0.14
+    const sunY = 0.22 * fastCos(t * 0.18) + 0.18
+    const sunZ = 1.0
+    const sunL = Math.hypot(sunX, sunY, sunZ)
+    const sx0 = sunX / sunL
+    const sy0 = sunY / sunL
+    const sz0 = sunZ / sunL
+    const pitch = 0.44
+    const cp = Math.cos(pitch)
+    const sp = Math.sin(pitch)
+    const { N, px, py, pz, vx, vy, vz, bx, by, bz, waveFl, fear } = sim3
+
+    for (let i = 0; i < N; i++) {
+      const x = px[i]
+      const y = py[i]
+      const z = pz[i]
+      const dz = z - ez
+      const pd = y * cp + dz * sp
+      if (pd < 2.0) continue
+      const spV = Math.hypot(vx[i], vy[i], vz[i]) || 1
+      const ux = vx[i] / spV
+      const uy = vy[i] / spV
+      const uz = vz[i] / spV
+      const fx = uy * bz[i] - uz * by[i]
+      const fy = uz * bx[i] - ux * bz[i]
+      const fz = ux * by[i] - uy * bx[i]
+      const fl = Math.hypot(fx, fy, fz) || 1
+      const vl = Math.hypot(x, y, dz) || 1
+      const ex = -x / vl
+      const ey = -y / vl
+      const ezv = -dz / vl
+      let hx = ex + sx0
+      let hy = ey + sy0
+      let hz = ezv + sz0
+      const hl = Math.hypot(hx, hy, hz) || 1
+      hx /= hl
+      hy /= hl
+      hz /= hl
+      const dot3 = Math.abs((fx * hx + fy * hy + fz * hz) / fl)
+      if (dot3 <= cosCrit3) continue
+
+      const sx = cw * 0.5 + fo * x / pd
+      const sy = ch * 0.5 - fo * (-y * sp + dz * cp) / pd
+      if (sx < -30 || sx > cw + 30 || sy < -30 || sy > ch + 30) continue
+      const u = (dot3 - cosCrit3) * invSpan3
+      const depthFade = clamp01(1.15 - pd / 28)
+      const boost = 0.55 + 0.95 * waveFl[i] + 0.65 * fear[i]
+      const inten = u * u * (3 - 2 * u) * depthFade * boost * Math.min(1.6, strength)
+      if (inten < 0.05) continue
+
+      const sx2 = cw * 0.5 + fo * (x + ux * 0.5) / pd
+      const sy2 = ch * 0.5 - fo * (-(y + uy * 0.5) * sp + (dz + uz * 0.5) * cp) / pd
+      const persp = (14.5 / pd) * (cw / 1280)
+      const len = (8 + 18 * u + 8 * waveFl[i]) * persp
+      out.push({
+        x: sx,
+        y: sy,
+        ang: Math.atan2(sy2 - sy, sx2 - sx),
+        len,
+        wid: len * 0.36,
+        alpha: Math.min(0.84, inten * 0.78),
+        sprIdx: Math.min(11, Math.floor(u * 11.99)),
+        u
+      })
+      if (out.length >= 64) break
+    }
+    return out
+  }
 
   const clock = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now())
 
-  // The mode: (canvas, env) to { draw, pointer, probe }. The cortical field
-  // is painted into an ImageData on a CPU canvas (adaptive 240x135 or
-  // 192x108), upscaled onto a full-pane CPU layer with behind-the-eyes
-  // grain, cortical-gated entity silk fiber bundles and restrained highlight
-  // bloom, then blitted once to the pane.
+  // The mode: (canvas, env) to { draw, pointer, probe, world }.
   function create (canvas) {
     const out = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d')
     const doc = typeof document !== 'undefined' ? document : null
@@ -1698,7 +3320,14 @@
     let gain = 1
     let burst = 0
     let immersion = 0
+    let overRes = 0
     let trip = 0
+    let wheelBoost = 0
+    let wheelTiltC = 0
+    let wheelTiltB = 0
+    let lastRises = 0
+    let lastGlints4D = 0
+    let lastGlints3D = 0
     let cost = 0
     let press = null
     let ow = 0
@@ -1709,13 +3338,11 @@
     let picks = 0
     let shed = 0
 
-    // The grid's place on a pane w by h: the scale and the offsets.
     function view (w, h) {
       const s = Math.max(w / GRID_W, h / GRID_H)
       return { s, ox: (w - GRID_W * s) / 2, oy: (h - GRID_H * s) / 2 }
     }
 
-    // A pane pixel to a grid point, or null before the pane has a size.
     function cell (x, y) {
       const w = canvas.width
       const h = canvas.height
@@ -1724,6 +3351,26 @@
       const gx = (x - v.ox) / v.s
       const gy = (y - v.oy) / v.s
       return [((gx % GRID_W) + GRID_W) % GRID_W, ((gy % GRID_H) + GRID_H) % GRID_H]
+    }
+
+    function drawGlintList (ctx, sprites, list, maxShocks) {
+      let shocksLeft = maxShocks
+      for (let i = 0; i < list.length; i++) {
+        const gl = list[i]
+        const spr = sprites[gl.sprIdx]
+        ctx.save()
+        ctx.translate(gl.x, gl.y)
+        ctx.rotate(gl.ang)
+        ctx.globalAlpha = gl.alpha
+        ctx.drawImage(spr, -gl.len, -gl.wid, gl.len * 2, gl.wid * 2)
+        ctx.restore()
+        if (shocksLeft > 0 && gl.u > 0.56) {
+          const gx = gl.gx !== undefined ? gl.gx : (cell(gl.x, gl.y) || [HALF_W, HALF_H])[0]
+          const gy = gl.gy !== undefined ? gl.gy : (cell(gl.x, gl.y) || [HALF_W, HALF_H])[1]
+          sim.injectShock(gx, gy, gl.u * 0.45, gl.u * TAU + sim.time)
+          shocksLeft--
+        }
+      }
     }
 
     return {
@@ -1739,13 +3386,21 @@
         const busy = Math.min(1, Math.max(0, L.busy || 0))
         const idle = Math.min(1, Math.max(0, L.idle || 0))
 
+        // Sound swells / musical rises fire synchronized 3D & 4D turning waves.
+        const rises = synth.rises || 0
+        if (rises > lastRises) {
+          lastRises = rises
+          sim.triggerWave(undefined, undefined, true)
+          burst = Math.min(1.0, burst + 0.16)
+        }
+
         for (const e of synth.since(mark)) {
           sim.event(e.kind, e.cls)
           events++
           if (e.kind === 1) burst = Math.min(0.75, burst + 0.05)
-          else if (e.kind === 2) burst = Math.min(0.88, burst + 0.11)
+          else if (e.kind === 2) burst = Math.min(0.90, burst + 0.12)
           else if (e.kind === 3) {
-            burst = Math.min(0.92, burst + 0.18)
+            burst = Math.min(0.95, burst + 0.18)
             immersion = Math.max(immersion, 0.22)
           } else if (e.kind === 4) {
             burst *= 0.35
@@ -1757,22 +3412,29 @@
           }
         }
 
-        // Update cortical excitability envelope: fast wake lifts out of
-        // eigengrau into fluids, sustained activity climbs across Turing
-        // morphogenesis, multi-scale folding and callosal synchronization,
-        // and rest dissolves smoothly back to eigengrau.
+        // Update cortical excitability + autonomous overdrive reservoir.
         burst *= Math.exp(-span / TRIP_DEFAULTS.BURST_DECAY_S)
         const rawAct = 0.44 * busy + 0.72 * Math.min(1, bass) + 0.62 * Math.min(1, treble) + 0.48 * burst
         const instant = clamp01(rawAct * (1 - idle))
         const immTarget = idle > 0.05 ? 0 : (instant > 0.15 ? clamp01((instant - 0.12) / 0.58) : 0)
         const immTau = immTarget > immersion ? TRIP_DEFAULTS.BUILD_S : (idle > 0.25 ? TRIP_DEFAULTS.IDLE_DECAY_S : TRIP_DEFAULTS.DECAY_S)
         immersion += (immTarget - immersion) * (1 - Math.exp(-span / immTau))
-        const tripGoal = clamp01((0.30 * instant + 0.78 * immersion) * (1 - 0.92 * idle))
+
+        const overTarget = (idle <= 0.05 && immersion > 0.52 && instant > 0.72) ? 0.85 : 0
+        const overTau = overTarget > overRes ? TRIP_DEFAULTS.OVER_BUILD_S : TRIP_DEFAULTS.OVER_DECAY_S
+        overRes += (overTarget - overRes) * (1 - Math.exp(-span / overTau))
+
+        if (idle > 0.85 && Math.abs(wheelBoost) > 1e-4) {
+          wheelBoost *= Math.exp(-span / TRIP_DEFAULTS.IDLE_DECAY_S)
+          if (Math.abs(wheelBoost) < 0.004) wheelBoost = 0
+        }
+
+        const baseGoal = (0.30 * instant + 0.78 * immersion + overRes) * (1 - 0.92 * idle)
+        const tripGoal = clampTrip(baseGoal + wheelBoost * (1 - 0.85 * idle))
         const tripTau = tripGoal > trip ? TRIP_DEFAULTS.ATTACK_S : (idle > 0.25 ? TRIP_DEFAULTS.IDLE_DECAY_S : TRIP_DEFAULTS.DECAY_S)
         trip += (tripGoal - trip) * (1 - Math.exp(-span / tripTau))
         if (idle > 0.95 && trip < 0.005) trip = 0
 
-        // The drive eases over about a third of a second.
         const k = 1 - Math.exp(-span * 3)
         force += (0.6 + 0.8 * bass - force) * k
         gain += (0.7 + 0.6 * treble - gain) * k
@@ -1781,8 +3443,16 @@
         sim.calm = idle
         sim.trip = trip
 
-        // Whole steps at the rate the session sets, the same a second at
-        // any frame rate.
+        // Apply optional 2D wheel tilt + audio spectral bias when active.
+        if (Math.abs(wheelTiltC) > 0.01 || Math.abs(wheelTiltB) > 0.01) {
+          const autoAxes = resolveAxes(sim, trip)
+          sim.tripCortical = clampTrip(autoAxes.tripCortical + wheelTiltC * (1 - 0.85 * idle) + 0.14 * (bass - treble) * smoothstep(0.3, 1.0, trip))
+          sim.tripClifford = clampTrip(autoAxes.tripClifford + wheelTiltB * (1 - 0.85 * idle) + 0.16 * (treble - bass) * smoothstep(0.3, 1.0, trip))
+        } else {
+          sim.tripCortical = null
+          sim.tripClifford = null
+        }
+
         const rate = P.STEP_HZ + P.BUSY_HZ * busy
         owed += span * rate
         let n = 0
@@ -1793,17 +3463,16 @@
         }
         if (n === STEP_CAP) owed = 0
 
-        const st = stages(trip)
+        const axes = resolveAxes(sim)
+        const st = stages(axes.maxTrip)
 
         if (buf && lg) {
-          // Adaptive cortical resolution: crisp 240x135 on larger panes
-          // while under budget, native 192x108 on compact panes or under load.
-          const wantHi = w >= 420 && h >= 250 && sim.active === sim.N && cost < 0.72 * BUDGET && trip > 0.12
+          const wantHi = w >= 420 && h >= 250 && sim.active === sim.N && cost < 0.72 * BUDGET && axes.maxTrip > 0.12
           ensureBuf(wantHi ? HI_W : GRID_W, wantHi ? HI_H : GRID_H)
 
           const dim = 1 - 0.22 * sim.calm
           fb.dt = span > 1e-4 ? span : 1 / 30
-          paintCortical(sim, pix, bw, bh, dim, trip, fb)
+          paintCortical(sim, pix, bw, bh, dim, undefined, fb)
           bg.putImageData(img, 0, 0)
           if (w !== ow || h !== oh) {
             ow = w
@@ -1826,50 +3495,27 @@
             lg.globalAlpha = 1
           }
 
-          // Silky continuous entity fiber bundles at native pane resolution:
-          // all active cohorts weave fine flowing strands along rivers and
-          // positive cortical ridges while leaving dark valleys velvety.
-          const sparkA = 0.06 + 0.15 * (1 - st.eigengrau) * (1 - 0.4 * sim.calm)
-          if (sparkA > 0.03) {
-            const spThresh2 = (0.36 * P.MAX_SPEED) * (0.36 * P.MAX_SPEED)
-            const pxA = sim.px
-            const pyA = sim.py
-            const vxA = sim.vx
-            const vyA = sim.vy
-            const cuA = sim.cu
-            const active = sim.active
-            const tail = v.s * (1.1 + 1.3 * st.fluid + 0.5 * st.turing)
-            const ridgeGate = st.turing > 0.10
-            const cuMin = -0.05 * (1 - st.turing)
-            const stride = active === sim.N ? 1 : 2
-            lg.globalCompositeOperation = 'lighter'
-            lg.globalAlpha = sparkA
-            lg.lineWidth = Math.max(0.75, v.s * (0.14 + 0.05 * st.fluid) * (1 - 0.22 * st.multiscale))
-            lg.lineCap = 'round'
-            for (let c = 0; c <= COHORTS; c++) {
-              if (c === SUB && sim.subLeft <= 0) continue
-              lg.strokeStyle = SPARK_CSS[c]
-              lg.beginPath()
-              const from = c === SUB ? sim.N : c
-              const end = c === SUB ? sim.N + SUB_N : active
-              const step = c === SUB ? stride : COHORTS * stride
-              for (let i = from; i < end; i += step) {
-                const svx = vxA[i]
-                const svy = vyA[i]
-                if (svx * svx + svy * svy < spThresh2) continue
-                const gx = pxA[i]
-                const gy = pyA[i]
-                if (ridgeGate && cuA[(gy | 0) * GRID_W + (gx | 0)] < cuMin) continue
-                const sx = v.ox + gx * v.s
-                const sy = v.oy + gy * v.s
-                if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue
-                lg.moveTo(sx, sy)
-                lg.lineTo(sx - svx * tail, sy - svy * tail)
-              }
-              lg.stroke()
+          // Zero-body 4D Hyper-Swarm & 3D Pelagic Ghost Bait-Ball Bragg
+          // specular shimmers (100% transparent except at critical angles).
+          const overMax = st.overdrive
+          const sh4 = smoothstep(0.18, 0.85, axes.maxTrip) * (0.95 + 0.48 * overMax) * (1 - 0.5 * sim.calm)
+          const sh3 = smoothstep(0.24, 0.95, axes.maxTrip) * (1.05 + 0.48 * overMax) * (1 - 0.5 * sim.calm)
+          const sprites = getBraggSprites(doc)
+          if (sprites && (sh4 > 0.02 || sh3 > 0.02)) {
+            const g4 = collectGlints4D(sim, w, h, sh4)
+            const g3 = collectGlints3D(sim, w, h, sh3)
+            lastGlints4D = g4.length
+            lastGlints3D = g3.length
+            if (g4.length || g3.length) {
+              lg.save()
+              lg.globalCompositeOperation = 'lighter'
+              drawGlintList(lg, sprites, g4, 7)
+              drawGlintList(lg, sprites, g3, 7)
+              lg.restore()
             }
-            lg.globalAlpha = 1
-            lg.globalCompositeOperation = 'source-over'
+          } else {
+            lastGlints4D = 0
+            lastGlints3D = 0
           }
 
           // Subtle luminous aura under an active pointer brush drag.
@@ -1884,13 +3530,12 @@
             lg.globalCompositeOperation = 'source-over'
           }
 
-          // Restrained jewel-preserving pyramid bloom (threshold: 2 squares
-          // highlights twice so deep velvet valleys stay dark and rich).
+          // Restrained jewel-preserving pyramid bloom.
           if (bloom) {
             bloom.apply(lg, layer, w, h, {
               threshold: 2,
-              strength: 0.14 + 0.24 * (1 - st.eigengrau) + 0.06 * Math.min(1, treble),
-              wide: 0.56 + 0.12 * st.multiscale,
+              strength: 0.14 + 0.26 * (1 - st.eigengrau) + 0.08 * overMax + 0.06 * Math.min(1, treble),
+              wide: 0.56 + 0.14 * st.multiscale + 0.08 * overMax,
               tight: 0.40 + 0.08 * st.fluid
             })
           }
@@ -1898,8 +3543,6 @@
           out.drawImage(layer, 0, 0)
         }
 
-        // Shed load: half the entities while a frame costs more than the
-        // budget of its time, all again once it costs under half.
         if (span > 0) {
           cost += ((clock() - t0) / (1000 * span) - cost) * 0.1
           if (cost > BUDGET && sim.active === sim.N) {
@@ -1911,14 +3554,28 @@
         }
       },
 
-      // A drag paints flow along its path, a click makes the cohort of
-      // the entity nearest it the parent of all.
-      pointer (kind, x, y, down) {
-        if (kind === 'wheel') return
+      // Hover updates foveal gaze & saccade collapse, wheel/pinch steers 2D
+      // Overdrive, drag paints flow and tilts 4D slice, click picks cohort and
+      // launches a Bragg wake shockwave.
+      pointer (kind, x, y, down, delta) {
         const c = cell(x, y)
         if (!c) return
+        if (kind === 'wheel') {
+          const step = typeof delta === 'number' && Number.isFinite(delta) ? delta : 1
+          wheelBoost = clamp(wheelBoost - step * 0.16, -0.75, 1.45)
+          const uX = canvas.width > 0 ? (x / canvas.width - 0.5) : 0
+          const uY = canvas.height > 0 ? (0.5 - y / canvas.height) : 0
+          wheelTiltC = clamp(wheelTiltC + (-step) * 0.18 * (0.35 + uX), -0.55, 0.55)
+          wheelTiltB = clamp(wheelTiltB + (-step) * 0.18 * (0.35 + uY), -0.55, 0.55)
+          return
+        }
+        if (kind === 'move' && !down && !press) {
+          sim.setGaze(c[0], c[1])
+          return
+        }
         if (kind === 'down') {
           presses++
+          sim.setGaze(c[0], c[1])
           press = { x, y, cx: c[0], cy: c[1], drag: false }
           return
         }
@@ -1938,7 +3595,8 @@
             if (dy > GRID_H / 2) dy -= GRID_H
             else if (dy < -GRID_H / 2) dy += GRID_H
             sim.brush(press.cx, press.cy, press.cx + dx, press.cy + dy)
-            burst = Math.min(0.92, burst + 0.03)
+            sim.setGaze(c[0], c[1])
+            burst = Math.min(0.95, burst + 0.03)
             press.cx = c[0]
             press.cy = c[1]
           }
@@ -1946,13 +3604,15 @@
         }
         if (!press.drag) {
           sim.pick(c[0], c[1])
+          sim.triggerWave(c[0], c[1], false)
+          sim.injectShock(c[0], c[1], 0.75, sim.time)
           picks++
         }
         press = null
       },
 
-      // For the tests and the live checks.
       probe () {
+        const axes = resolveAxes(sim)
         return {
           time: sim.time,
           steps: sim.steps,
@@ -1965,7 +3625,15 @@
           selected: sim.selected,
           cost,
           trip,
-          immersion
+          immersion,
+          tripCortical: axes.tripCortical,
+          tripClifford: axes.tripClifford,
+          tripMorphogen: axes.tripMorphogen,
+          overdrive: stages(axes.maxTrip).overdrive,
+          wheelBoost,
+          glints4D: lastGlints4D,
+          glints3D: lastGlints3D,
+          shocks: sim.shocks
         }
       },
 
@@ -1985,6 +3653,12 @@
     paintGrid,
     paintCortical,
     stages,
+    resolveAxes,
+    collectGlints4D,
+    collectGlints3D,
+    DKL_LM,
+    DKL_S,
+    MAX_TRIP,
     DEFAULTS,
     TRIP_DEFAULTS,
     GRID_W,
@@ -2002,4 +3676,4 @@
   }
   if (typeof module === 'object' && module.exports) module.exports = api
   else (root.VizCanvas = root.VizCanvas || {}).trails = create
-})(typeof window !== 'undefined' ? window : this)
+})(typeof window !== 'undefined' ? window : globalThis)
