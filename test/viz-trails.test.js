@@ -461,3 +461,72 @@ test('trails: pointer hover updates foveal gaze without picks and wheel steers 2
   assert.ok(p2.wheelBoost > 0.7, `expected positive wheelBoost, got ${p2.wheelBoost}`)
   assert.ok(p2.tripClifford > 0 || p2.tripCortical > 0, `expected steered 2D axes ${JSON.stringify(p2)}`)
 })
+
+test('trails: billowing cloth membrane evolves smooth anisotropic folds and stays bounded', () => {
+  const rest = T.world({ seed: 51, n: 600 })
+  rest.trip = 0
+  for (let k = 0; k < 40; k++) rest.step()
+  let restMax = 0
+  for (let i = 0; i < rest.clothS.length; i++) restMax = Math.max(restMax, Math.abs(rest.clothS[i]))
+  assert.ok(restMax < 0.05, `cloth did not stay quiet at rest: ${restMax}`)
+
+  const w = T.world({ seed: 52, n: 600 })
+  w.trip = 1.3
+  w.gustCloth(96, 54, 1.4)
+  for (let k = 0; k < 90; k++) w.step()
+
+  let maxAbs = 0
+  let sum = 0
+  let sq = 0
+  let cov = 0
+  for (let y = 0; y < H; y++) {
+    const row = y * W
+    for (let x = 0; x < W; x++) {
+      const a = w.clothS[row + x]
+      const b = w.clothS[row + ((x + 1) % W)]
+      assert.ok(Number.isFinite(a) && Math.abs(a) < 2.5, `clothS unbounded: ${a}`)
+      if (Math.abs(a) > maxAbs) maxAbs = Math.abs(a)
+      sum += a
+      sq += a * a
+      cov += a * b
+    }
+  }
+  const n = W * H
+  const mean = sum / n
+  const vari = sq / n - mean * mean
+  const corr = (cov / n - mean * mean) / Math.max(1e-9, vari)
+  assert.ok(maxAbs > 0.15, `cloth failed to billow: maxAbs=${maxAbs}`)
+  assert.ok(corr > 0.85, `cloth heightfield is not smooth: lag-1 corr=${corr}`)
+})
+
+test('trails: anamorphic shot-silk specular and Whitney fold shading carve fold shadows and highlight catenaries', () => {
+  const w = T.world({ seed: 57, n: 600 })
+  w.trip = 1.25
+  w.gustCloth(96, 54, 1.6)
+  for (let k = 0; k < 90; k++) w.step()
+
+  const wSilk = T.evalSilkSpecular(w, 1.25, 1.0)
+  assert.ok(wSilk > 0.9, `expected full silk weight at trip 1.25, got ${wSilk}`)
+  let minSh = 1
+  let maxSpec = 0
+  for (let i = 0; i < w.clothShadow.length; i++) {
+    const sh = w.clothShadow[i]
+    const sp = Math.max(w.clothSpecR[i], w.clothSpecG[i], w.clothSpecB[i])
+    assert.ok(Number.isFinite(sh) && sh > 0.15 && sh <= 1.2, `clothShadow[${i}]=${sh}`)
+    assert.ok(Number.isFinite(sp) && sp >= 0, `clothSpec[${i}]=${sp}`)
+    if (sh < minSh) minSh = sh
+    if (sp > maxSpec) maxSpec = sp
+  }
+  assert.ok(minSh < 0.88, `expected darkened drapery fold tucks, minShadow=${minSh}`)
+  assert.ok(maxSpec > 25, `expected bright anamorphic specular ribbons, maxSpec=${maxSpec}`)
+
+  // Deforming clothS alone measurably shifts rendered pixels while td/cu/cv stay fixed.
+  const pixA = new Uint32Array(W * H)
+  const pixB = new Uint32Array(W * H)
+  T.paintCortical(w, pixA, W, H, 1.0, 1.25)
+  for (let i = 0; i < w.clothS.length; i++) w.clothS[i] = -w.clothS[i]
+  T.paintCortical(w, pixB, W, H, 1.0, 1.25)
+  let changed = 0
+  for (let i = 0; i < pixA.length; i++) if (pixA[i] !== pixB[i]) changed++
+  assert.ok(changed > pixA.length * 0.4, `cloth curvature inversion changed only ${changed}/${pixA.length} px`)
+})

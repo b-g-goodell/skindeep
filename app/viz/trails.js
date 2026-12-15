@@ -32,6 +32,9 @@
   const CELLS = GRID_W * GRID_H
   const HALF_W = GRID_W * 0.5
   const HALF_H = GRID_H * 0.5
+  const CLOTH_W = 96
+  const CLOTH_H = 54
+  const CLOTH_CELLS = CLOTH_W * CLOTH_H
   const HI_W = 240
   const HI_H = 135
   const COHORTS = 6
@@ -1240,6 +1243,7 @@
     const seed = opts.seed === undefined ? 1 : opts.seed
     const rand = rng(seed)
     const cortRand = rng((seed ^ 0x9e3779b9) >>> 0)
+    const clothRand = rng((seed ^ 0xa5a5f00d) >>> 0)
     const N = opts.n || P.N
     const TOTAL = N + SUB_N
     const W = GRID_W
@@ -1297,6 +1301,24 @@
     const gLum = new Float32Array(CELLS)
     const gLM = new Float32Array(CELLS)
     const gS = new Float32Array(CELLS)
+
+    // Quarter-grid anisotropic billowing cloth membrane (96x54) and smooth
+    // full-grid (192x108) height, parallax drape, fold shadow, and specular RGB.
+    const clothZ = new Float32Array(CLOTH_CELLS)
+    const clothVz = new Float32Array(CLOTH_CELLS)
+    const clothTmp = new Float32Array(CLOTH_CELLS)
+    const clothH = new Float32Array(CELLS)
+    const clothS = new Float32Array(CELLS)
+    const clothDrapeX = new Float32Array(CELLS)
+    const clothDrapeY = new Float32Array(CELLS)
+    const clothShadow = new Float32Array(CELLS)
+    clothShadow.fill(1)
+    const clothSpecR = new Float32Array(CELLS)
+    const clothSpecG = new Float32Array(CELLS)
+    const clothSpecB = new Float32Array(CELLS)
+    for (let i = 0; i < CLOTH_CELLS; i++) {
+      clothZ[i] = 0.04 * (2 * clothRand() - 1)
+    }
 
     for (let i = 0; i < CELLS; i++) {
       cu[i] = 0.04 * (2 * cortRand() - 1)
@@ -1364,6 +1386,14 @@
       get gLum () { return gLum },
       get gLM () { return gLM },
       get gS () { return gS },
+      get clothZ () { return clothZ },
+      get clothS () { return clothS },
+      get clothDrapeX () { return clothDrapeX },
+      get clothDrapeY () { return clothDrapeY },
+      get clothShadow () { return clothShadow },
+      get clothSpecR () { return clothSpecR },
+      get clothSpecG () { return clothSpecG },
+      get clothSpecB () { return clothSpecB },
       get boxTmp () { return boxTmp },
       get ncu () { return ncu },
       get hyper () { return hyper },
@@ -1390,6 +1420,7 @@
       gazeManual: 0,
       saccadePulse: 0,
       shocks: 0,
+      clothAngle: clothRand() * TAU,
       // Entities updated, N or half of it when frames run long.
       active: N,
       hazard: P.HAZARD,
@@ -1477,6 +1508,141 @@
       w.gazeManual = 3.5
     }
 
+    // Stamp a localized wind-billow impulse into the quarter-grid cloth membrane.
+    w.gustCloth = function (gx, gy, impulse) {
+      const imp = clampTo(impulse || 0.85, 2.2)
+      const cx0 = ((((gx * 0.5) | 0) % CLOTH_W) + CLOTH_W) % CLOTH_W
+      const cy0 = ((((gy * 0.5) | 0) % CLOTH_H) + CLOTH_H) % CLOTH_H
+      const r = 7
+      for (let dy = -r; dy <= r; dy++) {
+        let yy = (cy0 + dy) % CLOTH_H
+        if (yy < 0) yy += CLOTH_H
+        const row = yy * CLOTH_W
+        for (let dx = -r; dx <= r; dx++) {
+          const q = (dx * dx + dy * dy) / (r * r)
+          if (q >= 1) continue
+          const env = (1 - q) * (1 - q)
+          let xx = (cx0 + dx) % CLOTH_W
+          if (xx < 0) xx += CLOTH_W
+          clothVz[row + xx] = clampTo(clothVz[row + xx] + imp * env * 2.6, 5.5)
+        }
+      }
+    }
+
+    // Advance the quarter-grid anisotropic developable cloth wave PDE and
+    // upsample trochoidal billowing sails smoothly onto GRID_W x GRID_H.
+    function stepCloth (hStep, axes, calm) {
+      const activeSilk = smoothstep(0.08, 0.55, axes.maxTrip) * (1 - 0.65 * calm)
+      const over = smoothstep(1.0, MAX_TRIP, axes.maxTrip)
+      if (activeSilk <= 0.005) {
+        const decay = Math.exp(-hStep * 2.4)
+        for (let i = 0; i < CLOTH_CELLS; i++) {
+          clothZ[i] *= decay
+          clothVz[i] *= decay
+        }
+        for (let i = 0; i < CELLS; i++) clothS[i] *= decay
+        return
+      }
+      const thetaW = w.clothAngle + w.time * 0.055
+      const cW = fastCos(thetaW)
+      const sW = fastSin(thetaW)
+      const cPar2 = 14.0
+      const cPerp2 = 64.0
+      const Axx = cPar2 * cW * cW + cPerp2 * sW * sW
+      const Ayy = cPar2 * sW * sW + cPerp2 * cW * cW
+      const Axy = (cPar2 - cPerp2) * cW * sW
+      const subH = hStep * 0.5
+      const damp = Math.exp(-subH * (1.25 + 0.5 * calm))
+      const kRest = 1.45
+      const swellGain = (5.2 + 3.2 * over) * activeSilk
+      const t = w.time
+      const pods = hyper.pods
+
+      for (let sub = 0; sub < 2; sub++) {
+        for (let y = 0; y < CLOTH_H; y++) {
+          const row = y * CLOTH_W
+          const up = (y === 0 ? CLOTH_H - 1 : y - 1) * CLOTH_W
+          const dn = (y === CLOTH_H - 1 ? 0 : y + 1) * CLOTH_W
+          for (let x = 0; x < CLOTH_W; x++) {
+            const i = row + x
+            const xl = x === 0 ? CLOTH_W - 1 : x - 1
+            const xr = x === CLOTH_W - 1 ? 0 : x + 1
+            const zc = clothZ[i]
+            const zxx = clothZ[row + xr] + clothZ[row + xl] - 2 * zc
+            const zyy = clothZ[dn + x] + clothZ[up + x] - 2 * zc
+            const zxy = 0.25 * (clothZ[dn + xr] - clothZ[dn + xl] - clothZ[up + xr] + clothZ[up + xl])
+            const anisoLap = Axx * zxx + 2 * Axy * zxy + Ayy * zyy
+
+            const uPar = x * cW + y * sW
+            const uPerp = -x * sW + y * cW
+            const swell = fastSin(uPar * 0.145 - t * 1.25 + 1.55 * fastSin(uPerp * 0.068 + t * 0.22)) +
+              0.48 * fastCos(uPar * 0.27 + uPerp * 0.05 - t * 1.85)
+
+            const acc = anisoLap - kRest * zc + swellGain * swell
+            clothVz[i] = clampTo((clothVz[i] + acc * subH) * damp, 6.0)
+            clothTmp[i] = clampTo(zc + clothVz[i] * subH, 2.4)
+          }
+        }
+        clothZ.set(clothTmp)
+      }
+
+      // Gentle localized wind-lift under active 4D pods crossing the slice.
+      for (let k = 0; k < pods.length; k++) {
+        const p = pods[k]
+        const dz = wrapAngle(p.z - hyper.z0)
+        const dw = wrapAngle(p.w - hyper.w0)
+        const prox = Math.exp(-(dz * dz + dw * dw) * 0.9) * activeSilk
+        if (prox < 0.12) continue
+        const px0 = ((p.x * 0.5) | 0) % CLOTH_W
+        const py0 = ((p.y * 0.5) | 0) % CLOTH_H
+        const sign = k % 2 ? 1 : -1
+        for (let dy = -4; dy <= 4; dy++) {
+          let yy = (py0 + dy) % CLOTH_H
+          if (yy < 0) yy += CLOTH_H
+          const row = yy * CLOTH_W
+          for (let dx = -4; dx <= 4; dx++) {
+            const q = (dx * dx + dy * dy) / 18
+            if (q >= 1) continue
+            let xx = (px0 + dx) % CLOTH_W
+            if (xx < 0) xx += CLOTH_W
+            clothVz[row + xx] = clampTo(clothVz[row + xx] + sign * (1 - q) * prox * 0.55, 5.5)
+          }
+        }
+      }
+
+      // Trochoidal wind-inflation shaping (broad puffed convex domes, pinched
+      // fold troughs) and bilinear upsample 96x54 -> 192x108 + C^2 smoothing.
+      let sumZ2 = 0
+      for (let i = 0; i < CLOTH_CELLS; i++) sumZ2 += clothZ[i] * clothZ[i]
+      const meanZ2 = sumZ2 / CLOTH_CELLS
+      for (let i = 0; i < CLOTH_CELLS; i++) {
+        const z = clothZ[i]
+        const sh = z + 0.30 * (z * z - meanZ2) / Math.sqrt(1 + z * z)
+        clothTmp[i] = sh / Math.sqrt(1 + 0.22 * sh * sh)
+      }
+      for (let y = 0; y < H; y++) {
+        const fy = (y + 0.5) * 0.5 - 0.5
+        const sy = fy < 0 ? fy + CLOTH_H : fy
+        const y0 = sy | 0
+        const y1 = y0 + 1 < CLOTH_H ? y0 + 1 : 0
+        const ty0 = sy - y0
+        const r0 = y0 * CLOTH_W
+        const r1 = y1 * CLOTH_W
+        const outRow = y * W
+        for (let x = 0; x < W; x++) {
+          const fx = (x + 0.5) * 0.5 - 0.5
+          const sx = fx < 0 ? fx + CLOTH_W : fx
+          const x0 = sx | 0
+          const x1 = x0 + 1 < CLOTH_W ? x0 + 1 : 0
+          const tx0 = sx - x0
+          const a = clothTmp[r0 + x0] + (clothTmp[r0 + x1] - clothTmp[r0 + x0]) * tx0
+          const b = clothTmp[r1 + x0] + (clothTmp[r1 + x1] - clothTmp[r1 + x0]) * tx0
+          clothH[outRow + x] = a + (b - a) * ty0
+        }
+      }
+      blurBox2D(clothH, clothS, boxTmp, 3, 2)
+    }
+
     // Inject a localized quadrature Gabor/vortex wake shockwave directly into
     // the Cortical (cu, cv) and Clifford (psiRe, psiIm) media when an
     // invisible 3D or 4D glass entity flashes at its critical Bragg angle.
@@ -1507,18 +1673,23 @@
           fl4[at] = Math.min(8, fl4[at] + env * 0.65)
         }
       }
+      w.gustCloth(gx, gy, st * 0.55)
       w.shocks++
     }
 
     w.triggerWave = function (gx, gy, offSlice) {
       hyper.triggerWave(gx, gy, offSlice)
       bait3d.triggerWave()
+      w.gustCloth(gx === undefined ? HALF_W : gx, gy === undefined ? HALF_H : gy, 0.95)
     }
 
     w.triggerRepulsor = function (gx, gy) {
       hyper.triggerRepulsor(gx, gy)
       bait3d.triggerAttack()
-      seedApoptosis(gx === undefined ? HALF_W : gx, gy === undefined ? HALF_H : gy, 1.35)
+      const tx0 = gx === undefined ? HALF_W : gx
+      const ty0 = gy === undefined ? HALF_H : gy
+      seedApoptosis(tx0, ty0, 1.35)
+      w.gustCloth(tx0, ty0, -1.4)
     }
 
     w.triggerPack = function () {
@@ -1811,10 +1982,11 @@
         }
       }
 
-      // 2. Step 3D Pelagic Ghost Bait-Ball when above rest.
+      // 2. Step 3D Pelagic Ghost Bait-Ball & billowing cloth membrane when above rest.
       if (axes.maxTrip > 0.08) {
         bait3d.step(hStep * (1 - 0.5 * calm))
       }
+      stepCloth(hStep, axes, calm)
 
       // 3. Step NDSU Virtual Morphogenesis hormone-grown alien lobes (F).
       if (axes.tripMorphogen > 0.02) {
@@ -2053,6 +2225,8 @@
       for (let k = 1; k <= n; k++) paint(x0 + dx * k / n, y0 + dy * k / n, dx / len, dy / len, amount, P.BRUSH_R, w.newest)
       hyper.tiltX = clampTo(hyper.tiltX + (dx / len) * 0.14, 1.4)
       hyper.tiltY = clampTo(hyper.tiltY + (dy / len) * 0.14, 1.4)
+      w.clothAngle += (dx * 0.004 - dy * 0.004)
+      w.gustCloth(x1, y1, 1.35)
     }
 
     w.pick = function (x, y) {
@@ -2469,6 +2643,189 @@
     gainC.set(ncu)
   }
 
+  // Precompute smooth 192x108 billowing shot-silk canopy fields from clothS:
+  //   1. Parallax foreshortened draping (clothDrapeX, clothDrapeY)
+  //   2. Full 2x2 Hessian (Zxx, Zxy, Zyy) -> Koenderink parabolic-line specular
+  //      catastrophe boost (K -> 0) and Whitney fold Jacobian (detJ -> 0)
+  //   3. Anamorphic Phantom-Cathedral reflection (R = V - 2(V.N)N into overhead
+  //      skylight bands + live Clifford Moire fringes)
+  //   4. Shot-silk warp/weft anisotropic microcylinder BRDF (Kajiya-Kay opponent
+  //      color-flip) and grazing Fresnel thin-film organza rims + tuck shadows.
+  function evalSilkSpecular (w, tripOverride, dimIn) {
+    const axes = typeof tripOverride === 'object' && tripOverride !== null ? tripOverride : resolveAxes(w, tripOverride)
+    const dim = dimIn === undefined ? 1 : dimIn
+    const wSilk = smoothstep(0.14, 0.62, axes.maxTrip)
+    const { clothS, clothDrapeX, clothDrapeY, clothShadow, clothSpecR, clothSpecG, clothSpecB, tx, ty, reNear, imNear } = w
+    if (wSilk <= 0.01) {
+      clothDrapeX.fill(0)
+      clothDrapeY.fill(0)
+      clothShadow.fill(1)
+      clothSpecR.fill(0)
+      clothSpecG.fill(0)
+      clothSpecB.fill(0)
+      return wSilk
+    }
+    const overMax = smoothstep(1.0, MAX_TRIP, axes.maxTrip)
+    const t = w.time || 0
+    const pal = PAL_TABLES[(w.palIdx || 0) % PAL_TABLES.length]
+    const palOff = (w.paletteShift || 0) + t * (0.014 + 0.024 * Math.min(2.0, axes.maxTrip))
+    const thetaW = (w.clothAngle || 0) + t * 0.055
+    const cosW = fastCos(thetaW)
+    const sinW = fastSin(thetaW)
+
+    // Orbiting 3D key-light direction and half-vector for dramatic drapery shading.
+    const lx0 = 0.62 * fastCos(t * 0.17) + 0.28
+    const ly0 = -0.58 + 0.26 * fastSin(t * 0.13)
+    const lz0 = 0.78
+    const lLen = Math.sqrt(lx0 * lx0 + ly0 * ly0 + lz0 * lz0)
+    const Lx = lx0 / lLen
+    const Ly = ly0 / lLen
+    const Lz = lz0 / lLen
+    const hlx0 = Lx
+    const hly0 = Ly
+    const hlz0 = Lz + 1.0
+    const hlLen = Math.sqrt(hlx0 * hlx0 + hly0 * hly0 + hlz0 * hlz0)
+    const HLx = hlx0 / hlLen
+    const HLy = hly0 / hlLen
+    const HLz = hlz0 / hlLen
+
+    const kS = 7.4 + 2.4 * overMax
+    const aF = 5.2 + 1.8 * overMax
+    const drapeScale = (8.8 + 4.0 * overMax) * wSilk
+    const specScale = wSilk * dim * (1.05 + 0.25 * overMax)
+    const hasClif = axes.tripClifford > 0.05
+
+    // Pre-pick opponent warp and weft shot-silk palette tints.
+    const wIdx = (((palOff + 0.08) * PAL_N) | 0) & 255
+    const eIdx = (((palOff + 0.56) * PAL_N) | 0) & 255
+    const wr0 = pal[wIdx * 3]
+    const wg0 = pal[wIdx * 3 + 1]
+    const wb0 = pal[wIdx * 3 + 2]
+    const er0 = pal[eIdx * 3]
+    const eg0 = pal[eIdx * 3 + 1]
+    const eb0 = pal[eIdx * 3 + 2]
+
+    for (let y = 0; y < GRID_H; y++) {
+      const row = y * GRID_W
+      const yU1 = (y === 0 ? GRID_H - 1 : y - 1) * GRID_W
+      const yD1 = (y === GRID_H - 1 ? 0 : y + 1) * GRID_W
+      const yU2 = ((y - 2 + GRID_H) % GRID_H) * GRID_W
+      const yD2 = ((y + 2) % GRID_H) * GRID_W
+      for (let x = 0; x < GRID_W; x++) {
+        const i = row + x
+        const xL1 = x === 0 ? GRID_W - 1 : x - 1
+        const xR1 = x === GRID_W - 1 ? 0 : x + 1
+        const xL2 = (x - 2 + GRID_W) % GRID_W
+        const xR2 = (x + 2) % GRID_W
+
+        const Z = clothS[i]
+        const Zx = 0.25 * (clothS[row + xR2] - clothS[row + xL2])
+        const Zy = 0.25 * (clothS[yD2 + x] - clothS[yU2 + x])
+        const Zxx = clothS[row + xR1] + clothS[row + xL1] - 2 * Z
+        const Zyy = clothS[yD1 + x] + clothS[yU1 + x] - 2 * Z
+        const Zxy = 0.25 * (clothS[yD1 + xR1] - clothS[yD1 + xL1] - clothS[yU1 + xR1] + clothS[yU1 + xL1])
+
+        // 1. Foreshortened parallax draping onto the 3D silk sheet.
+        clothDrapeX[i] = clampTo(-Zx * drapeScale * (1 + 0.35 * Z), 16)
+        clothDrapeY[i] = clampTo(-Zy * drapeScale * (1 + 0.35 * Z), 16)
+
+        // 2. 3D cloth normal & anamorphic reflection ray R = V - 2(V.N)N.
+        const nxS = -kS * Zx
+        const nyS = -kS * Zy
+        const Nz = 1 / Math.sqrt(1 + nxS * nxS + nyS * nyS)
+        const Nx = nxS * Nz
+        const Ny = nyS * Nz
+        const Rx = 2 * Nz * Nx
+        const Ry = 2 * Nz * Ny
+        const graz = 1 - Nz
+
+        // 3. Koenderink parabolic-line catastrophe factor (K -> 0 on curved folds).
+        const K = Zxx * Zyy - Zxy * Zxy
+        const F2 = Zxx * Zxx + 2 * Zxy * Zxy + Zyy * Zyy
+        const parabolic = (F2 / (F2 + 0.0018)) * Math.exp(-Math.abs(K) / (0.14 * F2 + 1e-5))
+
+        // 4. Whitney fold Jacobian (detJ -> 0) & true chiaroscuro drapery shadow:
+        // shadowed back-slopes and concave troughs plunge to deep velvet (0.24),
+        // while lit puffed sails lift gently (1.14) for unmistakable 3D curvature.
+        const detJ = (1 + aF * Zxx) * (1 + aF * Zyy) - (aF * Zxy) * (aF * Zxy)
+        const veilFold = Math.min(2.8, 1 / Math.sqrt(Math.max(0.05, Math.abs(detJ))) - 1)
+        const nDotL = Nx * Lx + Ny * Ly + Nz * Lz
+        const backSlope = clamp01((0.58 - nDotL) * 1.45)
+        const valleyDip = clamp01(-Z * 0.72)
+        const foldOccl = clamp01(0.58 * backSlope + 0.42 * valleyDip + 0.24 * clamp01(0.45 - detJ))
+        const puffLift = clamp01(Z * 0.55) * clamp01((nDotL - 0.35) * 1.4)
+        clothShadow[i] = 1 - wSilk * (0.74 * foldOccl - 0.14 * puffLift)
+
+        // Gate specular cleanly out of deep shadowed fold troughs so valleys stay obsidian.
+        const litGate = smoothstep(0.18, 0.78, nDotL)
+
+        // 5. Anamorphic Phantom-Cathedral reflection: razor-crisp overhead skylight
+        // bands + reflected Clifford Moire fringes stretched along fold rulings.
+        const b1 = 0.5 + 0.5 * fastCos(Rx * 6.8 + Ry * 3.9 - t * 0.40)
+        const b1_2 = b1 * b1
+        const b1_4 = b1_2 * b1_2
+        const band1 = b1_4 * b1_4 * b1_4
+        const b2 = 0.5 + 0.5 * fastCos(Ry * 8.2 - Rx * 3.1 + t * 0.29)
+        const b2_2 = b2 * b2
+        const b2_4 = b2_2 * b2_2
+        const band2 = b2_4 * b2_4 * b2_4 * b2_4
+        let clifEnv = 0
+        if (hasClif) {
+          const cr = sampleGrid(reNear, x + 32 * Rx, y + 32 * Ry)
+          const ci = sampleGrid(imNear, x + 32 * Rx, y + 32 * Ry)
+          const ca = Math.sqrt(cr * cr + ci * ci)
+          const cf = 0.5 + 0.5 * fastCos(ca * 5.2 - t * 0.7)
+          clifEnv = (ca / (ca + 0.75)) * cf * cf * cf * cf
+        }
+        const fres = 0.12 + 0.88 * graz * graz
+        const cathedral = (band1 * 1.05 + band2 * 0.85 + clifEnv * 0.55) * fres * (0.35 + 1.45 * parabolic) * (0.28 + 0.72 * litGate)
+
+        // 6. Sharp shot-silk warp/weft Kajiya-Kay anisotropic microcylinder sheen.
+        // Zero flat ambient veil: fires strictly along narrow silk sheen cones.
+        const twX = tx[i] + 0.26 * cosW
+        const twY = ty[i] + 0.26 * sinW
+        const twZ = -(twX * Nx + twY * Ny) / (Nz > 0.2 ? Nz : 0.2)
+        const twL = Math.sqrt(twX * twX + twY * twY + twZ * twZ) || 1
+        const t1x = twX / twL
+        const t1y = twY / twL
+        const t1z = twZ / twL
+        const t2x = Ny * t1z - Nz * t1y
+        const t2y = Nz * t1x - Nx * t1z
+        const t2z = Nx * t1y - Ny * t1x
+        const nDotH = Math.max(0, Nx * HLx + Ny * HLy + Nz * HLz)
+        const nh3 = nDotH * nDotH * nDotH
+        const d1 = t1x * HLx + t1y * HLy + t1z * HLz
+        const s1 = Math.max(0, 1 - d1 * d1)
+        const s1_4 = (s1 * s1) * (s1 * s1)
+        const warpSheen = s1_4 * s1_4 * s1_4 * s1_4 * nh3 * litGate
+        const d2 = t2x * HLx + t2y * HLy + t2z * HLz
+        const s2 = Math.max(0, 1 - d2 * d2)
+        const s2_4 = (s2 * s2) * (s2 * s2)
+        const s2_8 = s2_4 * s2_4
+        const weftSheen = s2_8 * s2_8 * s2_8 * nh3 * litGate
+
+        // 7. Grazing thin-film gossamer organza fold rim (optical path shift 1 - Nz).
+        const graz3 = graz * graz * graz
+        const rimEnergy = graz3 * (0.55 + 1.25 * veilFold) * (0.55 + 0.95 * parabolic)
+        const fIdx = (((palOff + 0.28 + 1.05 * graz) * PAL_N) | 0) & 255
+        const fo = fIdx * 3
+        const fr0 = pal[fo]
+        const fg0 = pal[fo + 1]
+        const fb0 = pal[fo + 2]
+
+        const cAmp = cathedral * 128
+        const wAmp = warpSheen * 74
+        const eAmp = weftSheen * 92
+        const rAmp = rimEnergy * 115
+
+        clothSpecR[i] = (cAmp * (0.48 + 0.58 * fr0) + wAmp * (0.12 + 0.95 * wr0) + eAmp * (0.18 + 0.95 * er0) + rAmp * (0.28 + 0.82 * fr0)) * specScale
+        clothSpecG[i] = (cAmp * (0.50 + 0.55 * fg0) + wAmp * (0.12 + 0.95 * wg0) + eAmp * (0.18 + 0.95 * eg0) + rAmp * (0.28 + 0.82 * fg0)) * specScale
+        clothSpecB[i] = (cAmp * (0.56 + 0.50 * fb0) + wAmp * (0.12 + 0.95 * wb0) + eAmp * (0.18 + 0.95 * eb0) + rAmp * (0.28 + 0.82 * fb0)) * specScale
+      }
+    }
+    return wSilk
+  }
+
   // Render the unified hypercortical emergent field into pix (W * H 0xAABBGGRR).
   // Pass 1: nonlinear optical coupling of Cortical (C) + Clifford Moire (B) +
   //   NDSU Morphogen lobes (F) with 2x and 4x Overdrive octaves, foveated
@@ -2501,7 +2858,9 @@
     const gaborGain = smoothstep(0.16, 0.85, maxTrip) * (0.85 + 0.55 * overMax)
     const useGabor = gaborGain > 0.02
     if (useGabor) accumGabors(w, gaborGain)
-    const { warpX, warpY, gainC, gLum, gLM, gS } = w
+    const { warpX, warpY, gainC, gLum, gLM, gS, clothDrapeX, clothDrapeY, clothShadow, clothSpecR, clothSpecG, clothSpecB } = w
+    const wSilk = evalSilkSpecular(w, axes, dim)
+    const useSilk = wSilk > 0.015
 
     const gR = GROUND_TRIP[0] + (GROUND_REST[0] - GROUND_TRIP[0]) * wEig
     const gG = GROUND_TRIP[1] + (GROUND_REST[1] - GROUND_TRIP[1]) * wEig
@@ -2625,6 +2984,10 @@
 
       let gx1 = gxb + clifWarpX
       let gy1 = gyb + clifWarpY
+      if (useSilk) {
+        gx1 += clothDrapeX[bi00] * bw00 + clothDrapeX[bi10] * bw10 + clothDrapeX[bi01] * bw01 + clothDrapeX[bi11] * bw11
+        gy1 += clothDrapeY[bi00] * bw00 + clothDrapeY[bi10] * bw10 + clothDrapeY[bi01] * bw01 + clothDrapeY[bi11] * bw11
+      }
       if (useTunnel && rG > 0.5) {
         const invRG = 1 / (rG + 22)
         const dirX = dxG * invRG
@@ -2634,7 +2997,7 @@
         gy1 += (dirY * tunnelZoom * breathe + dirX * tunnelSpin) * (0.4 + 0.6 * ecc)
       }
 
-      if (useFluid || useB || useTunnel || !native) {
+      if (useFluid || useB || useSilk || useTunnel || !native) {
         let bx = gx1 % GRID_W
         if (bx < 0) bx += GRID_W
         let by = gy1 % GRID_H
@@ -3062,6 +3425,18 @@
             g += sheen * pal[fo + 1]
             b += sheen * pal[fo + 2]
           }
+        }
+
+        // Billowing shot-silk canopy fold shadows + anamorphic Phantom-Cathedral
+        // specular catenaries, Kajiya-Kay warp/weft sheen, and Whitney organza rims.
+        if (useSilk) {
+          const gxbS = gxBase[i]
+          const gybS = gyBase[i]
+          const shS = sampleGrid(clothShadow, gxbS, gybS)
+          const vgS = vig[i]
+          r = r * shS + sampleGrid(clothSpecR, gxbS, gybS) * vgS
+          g = g * shS + sampleGrid(clothSpecG, gxbS, gybS) * vgS
+          b = b * shS + sampleGrid(clothSpecB, gxbS, gybS) * vgS
         }
 
         if (usePal) {
@@ -3652,6 +4027,7 @@
     evalRule,
     paintGrid,
     paintCortical,
+    evalSilkSpecular,
     stages,
     resolveAxes,
     collectGlints4D,
@@ -3663,6 +4039,8 @@
     TRIP_DEFAULTS,
     GRID_W,
     GRID_H,
+    CLOTH_W,
+    CLOTH_H,
     HI_W,
     HI_H,
     COHORTS,
