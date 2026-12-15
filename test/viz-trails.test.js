@@ -215,21 +215,23 @@ test('trails: the picture neither collapses, nor goes even, nor races', () => {
   }
 })
 
-test('trails: psychedelic stages progress smoothly from behind-the-eyes rest to peak and stay bounded', () => {
+test('trails: emergent cortical regimes progress smoothly from rest to peak, self-organize and stay bounded', () => {
   const s0 = T.stages(0)
   const s1 = T.stages(0.28)
-  const s2 = T.stages(0.50)
+  const s2 = T.stages(0.55)
   const s3 = T.stages(0.75)
   const s4 = T.stages(1.0)
   assert.equal(s0.eigengrau, 1)
-  assert.equal(s0.fractal, 0)
-  assert.equal(s0.figures, 0)
-  assert.ok(s1.fluid > 0.5 && s1.fractal === 0, `fluid stage ${JSON.stringify(s1)}`)
-  assert.ok(s2.fabric > 0.7 && s2.botanical > 0.6, `fabric/plant stage ${JSON.stringify(s2)}`)
-  assert.ok(s3.fractal > 0.7 && s3.figures < 0.1, `fractal stage ${JSON.stringify(s3)}`)
-  assert.ok(s4.eigengrau === 0 && s4.fractal === 1 && s4.figures === 1 && s4.chorus === 1, `peak stage ${JSON.stringify(s4)}`)
+  assert.equal(s0.turing, 0)
+  assert.equal(s0.multiscale, 0)
+  assert.equal(s0.callosal, 0)
+  assert.equal(s0.palinopsia, 0)
+  assert.ok(s1.fluid > 0.5 && s1.multiscale === 0 && s1.callosal === 0, `fluid regime ${JSON.stringify(s1)}`)
+  assert.ok(s2.turing > 0.7 && s2.callosal === 0, `turing regime ${JSON.stringify(s2)}`)
+  assert.ok(s3.multiscale > 0.7 && s3.callosal < 0.4, `multiscale regime ${JSON.stringify(s3)}`)
+  assert.ok(s4.eigengrau === 0 && s4.fluid === 1 && s4.turing === 1 && s4.multiscale === 1 && s4.callosal === 1 && s4.palinopsia === 1, `peak regime ${JSON.stringify(s4)}`)
 
-  // Simulation remains strictly bounded even at peak trip = 1 with events.
+  // Simulation and cortical fields remain strictly bounded even at peak trip = 1 with events.
   const w = T.world({ seed: 14, n: 1500 })
   w.trip = 1
   w.force = 2
@@ -239,9 +241,76 @@ test('trails: psychedelic stages progress smoothly from behind-the-eyes rest to 
     w.step()
   }
   bounded(w, 'peak trip')
+  for (let i = 0; i < w.cu.length; i++) {
+    assert.ok(Number.isFinite(w.cu[i]) && Math.abs(w.cu[i]) < 1.6, `cu[${i}] ${w.cu[i]}`)
+    assert.ok(Number.isFinite(w.cv[i]) && Math.abs(w.cv[i]) < 1.6, `cv[${i}] ${w.cv[i]}`)
+  }
+
+  // Genuine cortical emergence: at trip = 0.80, cu and cv develop rich
+  // spatial Turing-Hopf contrast and quadrature without going flat.
+  const stdOf = arr => {
+    let mean = 0
+    for (let i = 0; i < arr.length; i++) mean += arr[i]
+    mean /= arr.length
+    let sq = 0
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i] - mean
+      sq += d * d
+    }
+    return Math.sqrt(sq / arr.length)
+  }
+  const bilatCorr = arr => {
+    let sx = 0
+    let sy = 0
+    let sxx = 0
+    let syy = 0
+    let sxy = 0
+    let n = 0
+    for (let y = 0; y < H; y++) {
+      const row = y * W
+      for (let x = 0; x < W / 2; x++) {
+        const a = arr[row + x]
+        const b = arr[row + (W - 1 - x)]
+        sx += a
+        sy += b
+        sxx += a * a
+        syy += b * b
+        sxy += a * b
+        n++
+      }
+    }
+    const num = sxy - (sx * sy) / n
+    const den = Math.sqrt(Math.max(1e-12, (sxx - (sx * sx) / n) * (syy - (sy * sy) / n)))
+    return num / den
+  }
+
+  const wTur = T.world({ seed: 19, n: 1500 })
+  wTur.trip = 0.80
+  for (let k = 0; k < 220; k++) wTur.step()
+  const stdU = stdOf(wTur.cu)
+  const stdV = stdOf(wTur.cv)
+  assert.ok(stdU > 0.12 && stdV > 0.08, `emergent cortical contrast stdU=${stdU}, stdV=${stdV}`)
+
+  // Callosal coupling at trip = 0.95 increases bilateral correlation over
+  // trip = 0.30 while staying imperfect (< 0.99, dynamic rather than mirrored).
+  const wLow = T.world({ seed: 23, n: 1500 })
+  wLow.trip = 0.30
+  const wHigh = T.world({ seed: 23, n: 1500 })
+  wHigh.trip = 0.95
+  for (let k = 0; k < 240; k++) {
+    if (k % 40 === 0) {
+      wLow.event(2, (k / 40) % COHORTS)
+      wHigh.event(2, (k / 40) % COHORTS)
+    }
+    wLow.step()
+    wHigh.step()
+  }
+  const corrLow = bilatCorr(wLow.cu)
+  const corrHigh = bilatCorr(wHigh.cu)
+  assert.ok(corrHigh > corrLow + 0.15 && corrHigh < 0.99, `callosal correlation low=${corrLow}, high=${corrHigh}`)
 
   // Rest (eigengrau) is lower-contrast and dimmer than active psychedelic
-  // stages while staying comfortably non-blank (peak > 40).
+  // stages while staying comfortably non-blank (peak > 45).
   const stats = (trip, dim) => {
     const pix = new Uint32Array(W * H)
     T.paintCortical(w, pix, W, H, dim, trip)
