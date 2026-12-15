@@ -509,16 +509,25 @@ test('trails: anamorphic shot-silk specular and Whitney fold shading carve fold 
   assert.ok(wSilk > 0.9, `expected full silk weight at trip 1.25, got ${wSilk}`)
   let minSh = 1
   let maxSpec = 0
+  let maxRefl = 0
+  let maxCoat = 0
   for (let i = 0; i < w.clothShadow.length; i++) {
     const sh = w.clothShadow[i]
     const sp = Math.max(w.clothSpecR[i], w.clothSpecG[i], w.clothSpecB[i])
-    assert.ok(Number.isFinite(sh) && sh > 0.15 && sh <= 1.2, `clothShadow[${i}]=${sh}`)
+    const rf = Math.hypot(w.clothReflX[i], w.clothReflY[i])
+    const ct = w.clothCoat[i]
+    assert.ok(Number.isFinite(sh) && sh >= 0.12 && sh <= 1.25, `clothShadow[${i}]=${sh}`)
     assert.ok(Number.isFinite(sp) && sp >= 0, `clothSpec[${i}]=${sp}`)
+    assert.ok(Number.isFinite(rf) && Number.isFinite(ct) && ct >= 0 && ct <= 1.001, `clothCoat[${i}]=${ct}`)
     if (sh < minSh) minSh = sh
     if (sp > maxSpec) maxSpec = sp
+    if (rf > maxRefl) maxRefl = rf
+    if (ct > maxCoat) maxCoat = ct
   }
-  assert.ok(minSh < 0.88, `expected darkened drapery fold tucks, minShadow=${minSh}`)
-  assert.ok(maxSpec > 25, `expected bright anamorphic specular ribbons, maxSpec=${maxSpec}`)
+  assert.ok(minSh < 0.48, `expected deep velvet drapery fold creases, minShadow=${minSh}`)
+  assert.ok(maxSpec > 85, `expected crisp anamorphic specular ribbons, maxSpec=${maxSpec}`)
+  assert.ok(maxRefl > 4.0, `expected anamorphic live reflection displacement, maxRefl=${maxRefl}`)
+  assert.ok(maxCoat > 0.30, `expected grazing Fresnel organza coat, maxCoat=${maxCoat}`)
 
   // Deforming clothS alone measurably shifts rendered pixels while td/cu/cv stay fixed.
   const pixA = new Uint32Array(W * H)
@@ -528,5 +537,5 @@ test('trails: anamorphic shot-silk specular and Whitney fold shading carve fold 
   T.paintCortical(w, pixB, W, H, 1.0, 1.25)
   let changed = 0
   for (let i = 0; i < pixA.length; i++) if (pixA[i] !== pixB[i]) changed++
-  assert.ok(changed > pixA.length * 0.4, `cloth curvature inversion changed only ${changed}/${pixA.length} px`)
+  assert.ok(changed > pixA.length * 0.55, `cloth curvature inversion changed only ${changed}/${pixA.length} px`)
 })
