@@ -39,11 +39,12 @@
 .lcd-led .lamp { width: 12px; height: 12px; border-radius: 1px; }
 .lcd-led .label { font-size: 16px; }
 
-.marquee { overflow: hidden; justify-content: center; align-items: flex-start; }
+.marquee { overflow: hidden; justify-content: center; align-items: flex-start; contain: paint; }
 .marquee .value {
   font: 16px/20px Silkscreen, monospace; color: #3cff3c; letter-spacing: 1px; text-transform: uppercase;
-  animation: scroll 9s linear infinite; padding-left: 100%;
+  animation: scroll 9s linear infinite; padding-left: 100%; will-change: transform;
 }
+.marquee.nodata .value { animation-play-state: paused; padding-left: 0; }
 @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 
 .analyzer { flex-direction: column-reverse; gap: 2px; }
