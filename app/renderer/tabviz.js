@@ -59,6 +59,7 @@ window.TabViz = (function () {
   // Only these tabs keep a canvas.
   function keep (ids) {
     for (const id of tabs.keys()) if (!ids.has(id)) tabs.delete(id)
+    wake()
   }
 
   // One frame of numbers per tab, { k, n, e, u, q }, n as the pane's:
@@ -80,8 +81,10 @@ window.TabViz = (function () {
         s.cur.hue = kind === 2 ? CLASS_HUE[f.e[i + 1]] ?? 200 : KIND_HUE[kind] ?? 160
         s.cur.lit = 1
         s.flash = 1
+        s.settled = false
       }
     }
+    wake()
   }
 
   // Advance by dt seconds: ease the levels and add to the open column.
@@ -150,11 +153,19 @@ window.TabViz = (function () {
     }
   }
 
-  let prev = performance.now()
+  let prev = 0
   let acc = 0
+  let raf = 0
   const strip = document.getElementById('tabs')
+  const active = () => !strip.hidden && [...tabs.values()].some(s => !(s.settled && s.doneTarget === 1))
+  function wake () {
+    if (raf || !active()) return
+    prev = performance.now()
+    raf = requestAnimationFrame(loop)
+  }
   function loop (now) {
-    const dt = Math.min(0.1, (now - prev) / 1000)
+    raf = 0
+    const dt = Math.min(0.1, Math.max(0, (now - prev) / 1000))
     prev = now
     if (!strip.hidden) {
       for (const s of tabs.values()) step(s, dt)
@@ -169,9 +180,8 @@ window.TabViz = (function () {
         }
       }
     }
-    requestAnimationFrame(loop)
+    if (active()) raf = requestAnimationFrame(loop)
   }
-  requestAnimationFrame(loop)
   window.skinned.onTabViz(feed)
 
   // For the live checks: each tab's state.

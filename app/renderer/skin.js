@@ -301,6 +301,7 @@ window.SkinView = (function () {
     const now = performance.now()
     for (const w of widgets) w.update(snap, now)
     mark()
+    wake()
   }
 
   function mark () {
@@ -308,8 +309,10 @@ window.SkinView = (function () {
     const items = lastSnap['checklist.items']
     const has = Array.isArray(items) && items.length > 0
     const off = listOff && widgets.some(w => w.toggle)
-    stageEl.classList.toggle('checklist', has && !off)
-    stageEl.classList.toggle('checklist-off', has && off)
+    const showList = has && !off
+    const showOff = has && off
+    if (stageEl.classList.contains('checklist') !== showList) stageEl.classList.toggle('checklist', showList)
+    if (stageEl.classList.contains('checklist-off') !== showOff) stageEl.classList.toggle('checklist-off', showOff)
     for (const w of widgets) if (w.toggle) w.toggle.show(off)
   }
 
@@ -402,14 +405,21 @@ window.SkinView = (function () {
     return out
   }
 
-  let prev = performance.now()
+  let prev = 0
+  let raf = 0
   function loop (now) {
+    raf = 0
     const dt = (now - prev) / 1000
     prev = now
-    for (const w of widgets) w.frame(now, dt)
-    requestAnimationFrame(loop)
+    let moving = false
+    for (const w of widgets) if (w.frame(now, dt)) moving = true
+    if (moving) raf = requestAnimationFrame(loop)
   }
-  requestAnimationFrame(loop)
+  function wake () {
+    if (raf || !widgets.length) return
+    prev = performance.now()
+    raf = requestAnimationFrame(loop)
+  }
 
   return { apply, update, setDials, setListOff, onPick, onKeys, onDrag, splits, panels: panelBoxes, state, stageClasses: () => stageEl ? [...stageEl.classList] : [], styleTerminal, setSettings, texts, terminalTheme: () => terminal && terminal.theme, scale: () => scale, laid: () => laid }
 })()
