@@ -22,6 +22,28 @@ function div (cls, parent, text) {
   return e
 }
 
+// Frame and metric writes touch the DOM only when the value changes,
+// so idle widgets cost no layout or repaint.
+function setText (node, v) {
+  if (node.__text !== v) node.textContent = node.__text = v
+}
+function setAttr (el, k, v) {
+  const m = el.__attrs || (el.__attrs = {})
+  if (m[k] !== v) el.setAttribute(k, m[k] = v)
+}
+function setStyle (el, k, v) {
+  const m = el.__styles || (el.__styles = {})
+  if (m[k] !== v) el.style[k] = m[k] = v
+}
+function setClass (el, cls, on) {
+  const m = el.__classes || (el.__classes = {})
+  const b = !!on
+  if (m[cls] !== b) {
+    m[cls] = b
+    el.classList.toggle(cls, b)
+  }
+}
+
 function format (v, fmt) {
   if (v === null || v === undefined) return '--'
   if (typeof v === 'string' || fmt === 'text') return String(v)
@@ -78,9 +100,10 @@ class Spring {
   }
 
   // Semi-implicit Euler in substeps of at most 1/240 s, so a slow frame
-  // never makes the spring unstable.
+  // never makes the spring unstable. Snaps to exact rest once settled.
   step (dt) {
     if (this.v === null || this.target === null) return this.v
+    if (this.v === this.target && this.vel === 0) return this.v
     const total = Math.min(Math.max(dt, 0), 0.1)
     const n = Math.max(1, Math.ceil(total * 240))
     const h = total / n
@@ -89,7 +112,15 @@ class Spring {
       this.vel += a * h
       this.v += this.vel * h
     }
+    if (Math.abs(this.target - this.v) <= 1e-4 && Math.abs(this.vel) <= 1e-4) {
+      this.v = this.target
+      this.vel = 0
+    }
     return this.v
+  }
+
+  moving () {
+    return this.v !== null && this.target !== null && (this.v !== this.target || this.vel !== 0)
   }
 }
 
@@ -148,20 +179,21 @@ function gauge (spec) {
     update (snap) {
       raw = valueOf(snap, spec.bind)
       sp.set(typeof raw === 'number' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      setClass(el, 'nodata', raw === null)
       for (const { m, line } of marks) {
         const mv = m.bind ? valueOf(snap, m.bind) : m.value
-        if (typeof mv !== 'number') { line.setAttribute('visibility', 'hidden'); continue }
+        if (typeof mv !== 'number') { setAttr(line, 'visibility', 'hidden'); continue }
         const a = a0 + (a1 - a0) * frac(mv)
         const [x0, y0] = polar(50, 50, r + th / 2 + 1, a)
         const [x1, y1] = polar(50, 50, r - th / 2 - 1, a)
-        Object.entries({ x1: x0, y1: y0, x2: x1, y2: y1, visibility: 'visible' }).forEach(([k, v]) => line.setAttribute(k, v))
+        Object.entries({ x1: x0, y1: y0, x2: x1, y2: y1, visibility: 'visible' }).forEach(([k, v]) => setAttr(line, k, v))
       }
     },
     frame (now, dt) {
       const v = sp.step(dt)
-      fill.setAttribute('stroke-dasharray', `${(frac(v) * 100).toFixed(2)} 100`)
-      txt.textContent = format(v === null ? raw : v, spec.format)
+      setAttr(fill, 'stroke-dasharray', `${(frac(v) * 100).toFixed(2)} 100`)
+      setText(txt, format(v === null ? raw : v, spec.format))
+      return sp.moving()
     }
   }
 }
@@ -192,15 +224,16 @@ function needle (spec) {
     update (snap) {
       raw = valueOf(snap, spec.bind)
       sp.set(typeof raw === 'number' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      setClass(el, 'nodata', raw === null)
       resets(snap, spec.resets)
     },
     frame (now, dt) {
       const v = sp.step(dt)
       const f = v === null ? 0 : (v - (spec.min || 0)) / ((spec.max !== undefined ? spec.max : 100) - (spec.min || 0))
       const a = a0 + (a1 - a0) * Math.max(-0.04, Math.min(1.04, f))
-      g.setAttribute('transform', `rotate(${a.toFixed(2)} 50 70)`)
-      val.textContent = format(v === null ? raw : v, spec.format)
+      setAttr(g, 'transform', `rotate(${a.toFixed(2)} 50 70)`)
+      setText(val, format(v === null ? raw : v, spec.format))
+      return sp.moving()
     }
   }
 }
@@ -226,12 +259,13 @@ function knob (spec) {
     update (snap) {
       raw = valueOf(snap, spec.bind)
       sp.set(typeof raw === 'number' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      setClass(el, 'nodata', raw === null)
     },
     frame (now, dt) {
       const v = sp.step(dt)
-      turn.setAttribute('transform', `rotate(${(a0 + (a1 - a0) * frac(v)).toFixed(2)} 50 50)`)
-      val.textContent = format(v === null ? raw : v, spec.format)
+      setAttr(turn, 'transform', `rotate(${(a0 + (a1 - a0) * frac(v)).toFixed(2)} 50 50)`)
+      setText(val, format(v === null ? raw : v, spec.format))
+      return sp.moving()
     }
   }
 }
@@ -250,8 +284,8 @@ function resetsOf (el, spec) {
   box.append(word, left)
   return (snap, name) => {
     const at = name ? valueOf(snap, name) : null
-    box.classList.toggle('nodata', at === null)
-    left.textContent = at === null ? '--' : format(at, 'until')
+    setClass(box, 'nodata', at === null)
+    setText(left, at === null ? '--' : format(at, 'until'))
   }
 }
 
@@ -265,8 +299,8 @@ function fallbackOf (el, spec) {
   return snap => {
     const f = spec.fallback
     const use = f && valueOf(snap, spec.bind) === null && valueOf(snap, f.bind) !== null
-    el.classList.toggle('fallback', !!use)
-    if (label && f) label.textContent = use && f.label ? f.label : spec.label
+    setClass(el, 'fallback', !!use)
+    if (label && f) setText(label, use && f.label ? f.label : spec.label)
     return use ? Object.assign({}, spec, f) : spec
   }
 }
@@ -293,22 +327,27 @@ function bar (spec) {
   }
   const sp = new Spring(spec.damping !== undefined ? spec.damping : 1)
   let raw = null
+  let lastLit = -1
   return {
     el,
     update (snap) {
       const s = inForce(snap)
       raw = valueOf(snap, s.bind)
       sp.set(typeof raw === 'number' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      setClass(el, 'nodata', raw === null)
       resets(snap, s.resets)
     },
     frame (now, dt) {
       const f = frac(sp.step(dt))
-      if (fill) fill.style[vertical ? 'height' : 'width'] = (f * 100).toFixed(2) + '%'
+      if (fill) setStyle(fill, vertical ? 'height' : 'width', (f * 100).toFixed(2) + '%')
       else {
         const lit = Math.round(f * n)
-        segs.forEach((s, i) => s.classList.toggle('on', i < lit))
+        if (lit !== lastLit) {
+          lastLit = lit
+          segs.forEach((s, i) => setClass(s, 'on', i < lit))
+        }
       }
+      return sp.moving()
     }
   }
 }
@@ -324,7 +363,7 @@ function led (spec) {
     el,
     update (snap, now) {
       const v = valueOf(snap, spec.bind)
-      el.classList.toggle('nodata', v === null)
+      setClass(el, 'nodata', v === null)
       if (spec.pulse) {
         if (typeof v === 'number' && last !== null && v > last) pulseAt = now
         last = typeof v === 'number' ? v : last
@@ -333,9 +372,11 @@ function led (spec) {
       }
     },
     frame (now) {
-      let on = spec.pulse ? now - pulseAt < (spec.pulseMs || 250) : lit
-      if (on && spec.blink) on = Math.floor(now / spec.blink) % 2 === 0
-      lamp.classList.toggle('on', on)
+      const pulsing = !!spec.pulse && now - pulseAt < (spec.pulseMs || 250)
+      const active = spec.pulse ? pulsing : lit
+      const on = active && spec.blink ? Math.floor(now / spec.blink) % 2 === 0 : active
+      setClass(lamp, 'on', on)
+      return pulsing || (active && !!spec.blink)
     }
   }
 }
@@ -357,6 +398,7 @@ function readout (spec) {
   const resets = resetsOf(el, spec)
   const inForce = fallbackOf(el, spec)
   const sp = new Spring(spec.damping !== undefined ? spec.damping : 1, 4)
+  const smooth = spec.format !== 'text' && spec.format !== 'duration' && spec.format !== 'until'
   let raw = null
   const affix = s => (spec.prefix || '') + s + (spec.suffix || '')
   const dials = spec.format === 'text' ? null : clickable(el, spec.bind)
@@ -366,13 +408,14 @@ function readout (spec) {
     update (snap) {
       const s = inForce(snap)
       raw = valueOf(snap, s.bind)
-      sp.set(typeof raw === 'number' && spec.format !== 'text' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      sp.set(typeof raw === 'number' && smooth ? raw : null)
+      setClass(el, 'nodata', raw === null)
       resets(snap, s.resets)
     },
     frame (now, dt) {
       const v = sp.step(dt)
-      val.textContent = affix(format(v === null ? raw : v, spec.format))
+      setText(val, affix(format(v === null ? raw : v, spec.format)))
+      return sp.moving()
     }
   }
 }
@@ -409,11 +452,11 @@ function effort (spec) {
       raw = valueOf(snap, spec.bind)
       if (typeof raw !== 'number') raw = null
       const name = valueOf(snap, 'effort.name')
-      el.classList.toggle('nodata', raw === null)
-      val.textContent = raw === null ? '--' : String(name || raw)
-      pip.forEach((p, i) => p.classList.toggle('on', raw !== null && i < raw))
+      setClass(el, 'nodata', raw === null)
+      setText(val, raw === null ? '--' : String(name || raw))
+      pip.forEach((p, i) => setClass(p, 'on', raw !== null && i < raw))
     },
-    frame () {}
+    frame () { return false }
   }
 }
 
@@ -431,26 +474,28 @@ function sprite (spec) {
   let runAt = 0
   const show = i => {
     const p = n > 1 ? (i / (n - 1)) * 100 : 0
-    img.style.backgroundPosition = column ? `0 ${p}%` : `${p}% 0`
+    setStyle(img, 'backgroundPosition', column ? `0 ${p}%` : `${p}% 0`)
   }
   return {
     el,
     update (snap) {
       raw = valueOf(snap, spec.bind)
       sp.set(typeof raw === 'number' ? raw : null)
-      el.classList.toggle('nodata', raw === null)
+      setClass(el, 'nodata', raw === null)
     },
     frame (now, dt) {
       const v = sp.step(dt)
       if (spec.mode === 'run') {
-        if (typeof raw === 'number' && raw > 0 && now - runAt > 1000 / (spec.fps || 12)) {
+        const running = typeof raw === 'number' && raw > 0
+        if (running && now - runAt > 1000 / (spec.fps || 12)) {
           runFrame = (runFrame + 1) % n
           runAt = now
         }
         show(runFrame)
-      } else {
-        show(Math.round(frac(v) * (n - 1)))
+        return running
       }
+      show(Math.round(frac(v) * (n - 1)))
+      return sp.moving()
     }
   }
 }
@@ -496,7 +541,7 @@ function list (spec) {
     update (snap) {
       const v = valueOf(snap, spec.bind)
       items = Array.isArray(v) ? v.slice(0, spec.rows || v.length) : []
-      el.classList.toggle('nodata', !items.length)
+      setClass(el, 'nodata', !items.length)
       const key = JSON.stringify(items)
       if (key === drawn) return
       drawn = key
@@ -507,7 +552,7 @@ function list (spec) {
         div('text', row, String(it.text))
       }
     },
-    frame () {}
+    frame () { return false }
   }
 }
 
@@ -529,12 +574,12 @@ function balanceItem (spec, item) {
   return {
     el,
     update (i, available) {
-      val.textContent = money(i.amount, i.currency)
-      note.textContent = available === 0 ? 'too low to call' : ''
-      note.classList.toggle('nodata', available !== 0)
-      el.classList.toggle('unavailable', available === 0)
+      setText(val, money(i.amount, i.currency))
+      setText(note, available === 0 ? 'too low to call' : '')
+      setClass(note, 'nodata', available !== 0)
+      setClass(el, 'unavailable', available === 0)
     },
-    frame () {}
+    frame () { return false }
   }
 }
 
@@ -554,14 +599,14 @@ function peakItem (spec) {
   return {
     el,
     update (on, at) {
-      label.textContent = on ? 'peak price' : 'off-peak'
-      word.textContent = on ? 'ends ' : 'peak in '
-      left.textContent = at === null ? '--' : format(at, 'until')
-      box.classList.toggle('nodata', at === null)
-      el.classList.toggle('on', !!on)
-      lamp.classList.toggle('on', !!on)
+      setText(label, on ? 'peak price' : 'off-peak')
+      setText(word, on ? 'ends ' : 'peak in ')
+      setText(left, at === null ? '--' : format(at, 'until'))
+      setClass(box, 'nodata', at === null)
+      setClass(el, 'on', !!on)
+      setClass(lamp, 'on', !!on)
     },
-    frame () {}
+    frame () { return false }
   }
 }
 
@@ -648,13 +693,17 @@ function limits (spec) {
         const at = valueOf(snap, 'limits.peak_changes_at')
         meters[meters.length - 1].w.update(peak, typeof at === 'number' ? at : null)
       }
-      el.classList.toggle('nodata', !meters.length)
-      el.classList.toggle('provider', balances.length + (peak !== null) > 0)
+      setClass(el, 'nodata', !meters.length)
+      setClass(el, 'provider', balances.length + (peak !== null) > 0)
     },
     frame (now, dt) {
-      for (const m of meters) m.w.frame(now, dt)
+      let moving = false
+      for (const m of meters) if (m.w.frame(now, dt)) moving = true
+      return moving
     }
   }
 }
 
-window.Widgets = { gauge, needle, knob, bar, led, readout, sprite, list, effort, limits, format, Spring }
+const Widgets = { gauge, needle, knob, bar, led, readout, sprite, list, effort, limits, format, Spring }
+if (typeof window !== 'undefined') window.Widgets = Widgets
+if (typeof module === 'object' && module.exports) module.exports = Widgets
